@@ -2568,16 +2568,36 @@ async def manejar_target(ws_url):
 async def bucle_principal():
     tareas_activas = {}
     entorno_anterior = None
+    entorno_actual = "desktop"
     juego_anterior = ""
     gamescope_anterior = None
     tarea_vigilante = None
     ultimo_estado_rgb = None
     tiempo_cambio_entorno = 0.0
     global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64
+    prev_wall = time.time()
+    prev_mono = time.monotonic()
 
 
     while True:
         try:
+            now_wall = time.time()
+            now_mono = time.monotonic()
+            if (now_wall - prev_wall) - (now_mono - prev_mono) > 5.0:
+                for t_old in list(tareas_activas.values()):
+                    t_old.cancel()
+                tareas_activas.clear()
+                t_esp = time.monotonic()
+                while time.monotonic() - t_esp < 10.0:
+                    if os.path.exists("/run/ally-native-control.sock"):
+                        break
+                    await asyncio.sleep(0.2)
+                if JUEGO_ACTUAL_ID:
+                    await ejecutar_ally_async(["set_juego_activo", JUEGO_ACTUAL_ID], modo="game")
+                else:
+                    await ejecutar_ally_async(["aplicar_modo", entorno_anterior or "game"], modo=entorno_anterior or "game")
+            prev_wall = now_wall
+            prev_mono = now_mono
             targets = await asyncio.to_thread(obtener_targets)
             urls_actuales = set()
             for t in targets:

@@ -108,12 +108,11 @@ echo "25" ; echo "# $(msg 'Limpiando versiones anteriores...' 'Cleaning up previ
 if [ -f /etc/ally-center.json ] && [ ! -f "$ALLY_CONFIG" ]; then
     sudo cp /etc/ally-center.json "$ALLY_CONFIG"
 fi
-if systemctl is-enabled --quiet ally-center.service 2>/dev/null || [ -f /etc/systemd/system/ally-center.service ]; then
-    sudo systemctl disable --now ally-center.service 2>/dev/null || true
-    sudo rm -f /etc/systemd/system/ally-center.service /etc/systemd/system-sleep/ally-center /etc/sudoers.d/ally-center
-    sudo rm -rf /etc/ally-center /run/ally-center
-    sudo systemctl daemon-reload
-fi
+sudo systemctl disable --now ally-center.service 2>/dev/null || true
+sudo rm -f /etc/systemd/system/ally-center.service /etc/systemd/system-sleep/ally-center /usr/lib/systemd/system-sleep/ally-center /etc/sudoers.d/ally-center
+sudo rm -rf /etc/ally-center /run/ally-center
+sudo systemctl daemon-reload
+
 if kpackagetool6 -t Plasma/Applet -l 2>/dev/null | grep -q "org.ally.center"; then
     kpackagetool6 -t Plasma/Applet -r org.ally.center 2>/dev/null || true
 fi
@@ -168,7 +167,6 @@ After=multi-user.target power-profiles-daemon.service
 
 [Service]
 Type=simple
-ExecStartPre=/bin/sleep 5
 ExecStart=/usr/bin/python3 $ALLY_SCRIPT --daemon
 Restart=always
 RestartSec=1
@@ -194,20 +192,35 @@ case "$1" in
                 echo "auto" > "$card/power_dpm_force_performance_level" 2>/dev/null || true
             fi
         done
+        for hw in /sys/class/hwmon/hwmon*; do
+            if [ -f "$hw/name" ] && grep -qi "asus" "$hw/name" 2>/dev/null; then
+                for pwm in "$hw"/pwm*_enable; do
+                    [ -w "$pwm" ] && echo 2 > "$pwm" 2>/dev/null || true
+                done
+            fi
+        done
         ;;
     post)
-        sleep 1
-        for i in 1 2 3 4 5 6 7 8 9 10; do
+        i=0
+        while [ "$i" -lt 40 ]; do
             gpu_ok=1
             for card in /sys/class/drm/card*/device; do
                 if [ -f "$card/power_dpm_force_performance_level" ] && [ ! -w "$card/pp_od_clk_voltage" ]; then
                     gpu_ok=0
                 fi
             done
-            if [ -w "/sys/firmware/acpi/platform_profile" ] && [ "$gpu_ok" -eq 1 ]; then
+            hwmon_ok=0
+            for hw in /sys/class/hwmon/hwmon*; do
+                if [ -f "$hw/name" ] && grep -qi "asus" "$hw/name" 2>/dev/null; then
+                    hwmon_ok=1
+                    break
+                fi
+            done
+            if [ -w "/sys/firmware/acpi/platform_profile" ] && [ "$gpu_ok" -eq 1 ] && [ "$hwmon_ok" -eq 1 ]; then
                 break
             fi
-            sleep 1
+            sleep 0.25
+            i=$((i + 1))
         done
         systemctl start ally-native-control.service 2>/dev/null || /usr/bin/python3 /etc/ally-native-control/ally_native_control.py boot
         ;;

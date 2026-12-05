@@ -980,6 +980,29 @@ def atender_cliente(conn):
     finally:
         conn.close()
 
+def esperar_hardware_listo(timeout=10.0):
+    inicio = time.monotonic()
+    while time.monotonic() - inicio < timeout:
+        acpi_ok = os.path.exists("/sys/firmware/acpi/platform_profile")
+        drm_ok = os.path.exists("/dev/dri/renderD128")
+        hwmon_ok = False
+        try:
+            for h in os.listdir("/sys/class/hwmon"):
+                name_p = f"/sys/class/hwmon/{h}/name"
+                if os.path.exists(name_p):
+                    with open(name_p, "r") as f:
+                        if "asus" in f.read().lower():
+                            hwmon_ok = True
+                            break
+        except Exception:
+            pass
+        if acpi_ok and drm_ok and hwmon_ok:
+            time.sleep(0.5)
+            return True
+        time.sleep(0.25)
+    return False
+
+
 def iniciar_demonio():
     global DEMONIO_ACTIVO
     if os.geteuid() != 0:
@@ -999,6 +1022,7 @@ def iniciar_demonio():
             os.remove(CACHE_TICK_FILE)
         except Exception:
             pass
+    esperar_hardware_listo(10.0)
     if soporta_rgb():
         for _ in range(12):
             if any(n.startswith("hidraw") for n in os.listdir("/dev")):
