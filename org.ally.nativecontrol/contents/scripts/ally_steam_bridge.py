@@ -349,7 +349,7 @@ JS_INJECT = """
         timerAplicandoJuego = setTimeout(() => {
             aplicandoPerfilJuego = false;
             actualizarUI();
-        }, 1300);
+        }, 2200);
     }
     let estado = {
         modelo: "Ally X Native Control",
@@ -1518,6 +1518,7 @@ JS_INJECT = """
                 const items = typeof __allyObtenerItemsNivel === "function" ? __allyObtenerItemsNivel() : [];
                 const idx = items.indexOf(btnGameToggle);
                 if (idx >= 0 && typeof __allyEnfocarItem === "function") __allyEnfocarItem(idx);
+                window.__allyForzarHasta = Date.now() + 3000;
                 enviarComando({
                     cmd: "toggle_perfil_juego",
                     app_id: estado.juego_activo_id,
@@ -1538,6 +1539,7 @@ JS_INJECT = """
                 const items = typeof __allyObtenerItemsNivel === "function" ? __allyObtenerItemsNivel() : [];
                 const idx = items.indexOf(btnGameToggle);
                 if (idx >= 0 && typeof __allyEnfocarItem === "function") __allyEnfocarItem(idx);
+                window.__allyForzarHasta = Date.now() + 3000;
                 enviarComando({
                     cmd: "borrar_perfil_juego",
                     app_id: estado.juego_activo_id
@@ -2373,7 +2375,8 @@ JS_INJECT = """
     window.__allyActualizarEstado = (jsonStr) => {
         try {
             const nuevo = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
-            const editandoReciente = window.__allyUltimaEdicion && (Date.now() - window.__allyUltimaEdicion < 2500);
+            const forzarAhora = window.__allyForzarHasta && (Date.now() < window.__allyForzarHasta);
+            const editandoReciente = !forzarAhora && window.__allyUltimaEdicion && (Date.now() - window.__allyUltimaEdicion < 2500);
             if (editandoReciente) {
                 estado.temp = nuevo.temp;
                 estado.watts = nuevo.watts;
@@ -2536,6 +2539,8 @@ async def manejar_target(ws_url):
                         aid = str(payload.get("app_id", "")).strip()
                         val = "1" if payload.get("val") else "0"
                         if aid:
+                            print("TOGGLE_OK:", aid, val, flush=True)
+                            JUEGO_ACTUAL_ID = aid
                             await ejecutar_ally_async(["toggle_perfil_juego", aid, val], modo="game")
                             st_str = await asyncio.to_thread(leer_estado_str)
                             await ws.send(json.dumps({
@@ -2546,6 +2551,7 @@ async def manejar_target(ws_url):
                     elif cmd == "borrar_perfil_juego":
                         aid = str(payload.get("app_id", "")).strip()
                         if aid:
+                            JUEGO_ACTUAL_ID = aid
                             await ejecutar_ally_async(["borrar_perfil_juego", aid], modo="game")
                             st_str = await asyncio.to_thread(leer_estado_str)
                             await ws.send(json.dumps({
@@ -2555,9 +2561,9 @@ async def manejar_target(ws_url):
                             }))
 
 
-    except Exception:
-        pass
 
+    except Exception as e:
+        print("ERR_WS:", e, flush=True)
 
 async def bucle_principal():
     tareas_activas = {}
