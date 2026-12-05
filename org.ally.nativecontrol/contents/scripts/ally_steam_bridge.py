@@ -7,8 +7,10 @@ import time
 import urllib.request
 import websockets
 import shutil
-import subprocess
-import time as _time
+import base64
+import glob
+import re
+import struct
 
 SCRIPT_ALLY = "/etc/ally-native-control/ally_native_control.py"
 SCRIPT_ESTADO = os.path.expanduser("~/.local/share/plasma/plasmoids/org.ally.nativecontrol/contents/scripts/estado.sh")
@@ -49,7 +51,8 @@ async def ejecutar_ally_async(args, modo="game"):
     await asyncio.to_thread(ejecutar_ally, args, modo)
     ULTIMO_CMD_TS = time.monotonic()
 
-
+JUEGO_ACTUAL_ID = ""
+JUEGO_ICONO_B64 = ""
 
 def leer_estado_str():
     res_sh = subprocess.run(["/bin/sh", SCRIPT_ESTADO], capture_output=True, text=True)
@@ -57,14 +60,197 @@ def leer_estado_str():
     try:
         with open(CONFIG_SISTEMA, "r") as f:
             cfg = json.load(f)
-            fuente = cfg if cfg.get("sync_modos", True) else cfg.get("perfiles_modo", {}).get("game", cfg)
             datos["sync_modos"] = cfg.get("sync_modos", True)
-            for k in ("curva", "tdp_manual", "tdp", "tdp_boost", "perfil", "boost", "bateria_80", "rgb_modo", "rgb", "rgb_brillo", "rgb_vel", "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "smt", "gpu_manual", "gpu_max"):
+            fuente = cfg if datos["sync_modos"] else cfg.get("perfiles_modo", {}).get("game", cfg)
+
+            jid = JUEGO_ACTUAL_ID
+            datos["juego_activo_id"] = jid
+            datos["juego_icono_b64"] = JUEGO_ICONO_B64 if jid else ""
+            pj = cfg.get("perfiles_juego", {}).get(jid) if jid else None
+            datos["juego_tiene_perfil"] = isinstance(pj, dict)
+            datos["juego_perfil_activo"] = bool(pj.get("activo", False)) if isinstance(pj, dict) else False
+
+            if datos["juego_perfil_activo"] and isinstance(pj, dict):
+                fuente = dict(fuente)
+                fuente.update(pj)
+
+            for k in ("curva", "tdp_manual", "tdp", "tdp_boost", "perfil", "boost", "bateria_80", "rgb_modo", "rgb", "rgb_brillo", "rgb_vel", "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "smt", "gpu_manual", "gpu_max", "vib_pct", "vib_activa"):
                 if k in fuente:
                     datos[k] = fuente[k]
     except Exception:
         pass
     return json.dumps(datos)
+
+
+def _dimensiones_imagen(ruta):
+    try:
+        with open(ruta, "rb") as f:
+            cab = f.read(32)
+            if cab.startswith(b"\x89PNG\r\n\x1a\n") and len(cab) >= 24:
+                w, h = struct.unpack(">LL", cab[16:24])
+                return w, h
+            if cab.startswith(b"\xff\xd8"):
+                f.seek(2)
+                while True:
+                    b = f.read(1)
+                    if not b:
+                        break
+                    while b == b"\xff":
+                        b = f.read(1)
+                    if not b:
+                        break
+                    marker = b[0]
+                    if marker in (0xC0, 0xC1, 0xC2, 0xC3):
+                        f.read(3)
+                        h, w = struct.unpack(">HH", f.read(4))
+                        return w, h
+                    if marker in (0xD8, 0xD9):
+                        continue
+                    seg_len = struct.unpack(">H", f.read(2))[0]
+                    f.seek(seg_len - 2, 1)
+    except Exception:
+        pass
+    return 0, 0
+
+
+def obtener_icono_juego_b64(app_id):
+    if not app_id or not str(app_id).isdigit():
+        return ""
+    aid = str(app_id)
+    bases = [
+        os.path.expanduser("~/.local/share/Steam/appcache/librarycache"),
+        os.path.expanduser("~/.steam/steam/appcache/librarycache"),
+        os.path.expanduser("~/.var/app/com.valvesoftware.Steam/.local/share/Steam/appcache/librarycache"),
+    ]
+    candidatos = []
+    for base in bases:
+        if not os.path.isdir(base):
+            continue
+        for pat in (
+            os.path.join(base, f"{aid}_icon.*"),
+            os.path.join(base, aid, "*icon*"),
+            os.path.join(base, aid, "*", "*icon*"),
+            os.path.join(base, aid, "*.jpg"),
+            os.path.join(base, aid, "*.png"),
+            os.path.join(base, aid, "*", "*.jpg"),
+            os.path.join(base, aid, "*", "*.png"),
+        ):
+            candidatos.extend(glob.glob(pat))
+
+    for grid_dir in glob.glob(os.path.expanduser("~/.local/share/Steam/userdata/*/config/grid")):
+        candidatos.extend(glob.glob(os.path.join(grid_dir, f"{aid}*")))
+
+    mejor_ruta = ""
+    mejor_puntaje = -1
+    vistos = set()
+
+    for ruta in candidatos:
+        if ruta in vistos or not os.path.isfile(ruta):
+            continue
+        vistos.add(ruta)
+        tam = os.path.getsize(ruta)
+        if tam < 300 or tam > 400_000:
+            continue
+        w, h = _dimensiones_imagen(ruta)
+        if w <= 0 or h <= 0:
+            continue
+        ratio = w / float(h)
+        es_cuadrado = 0.85 <= ratio <= 1.18
+        es_raiz_appid = os.path.basename(os.path.dirname(ruta)) == aid
+        puntaje = 0
+        if "icon" in os.path.basename(ruta).lower():
+            puntaje += 500
+        if es_raiz_appid and es_cuadrado:
+            puntaje += 3000 + w
+        elif es_cuadrado:
+            puntaje += 1000 + min(w, 512)
+        else:
+            puntaje += min(w, 300)
+        if puntaje > mejor_puntaje:
+            mejor_puntaje = puntaje
+            mejor_ruta = ruta
+
+    if mejor_ruta:
+        try:
+            mime = "image/png" if mejor_ruta.lower().endswith(".png") else "image/jpeg"
+            with open(mejor_ruta, "rb") as img_f:
+                b64 = base64.b64encode(img_f.read()).decode("ascii")
+            return f"data:{mime};base64,{b64}"
+        except Exception:
+            pass
+    return ""
+
+
+def obtener_juegos_steam_instalados():
+    steam_dirs = [
+        os.path.expanduser("~/.local/share/Steam"),
+        os.path.expanduser("~/.steam/steam"),
+        os.path.expanduser("~/.var/app/com.valvesoftware.Steam/.local/share/Steam"),
+    ]
+    steam_root = next((d for d in steam_dirs if os.path.isdir(os.path.join(d, "steamapps"))), None)
+    if not steam_root:
+        return set()
+
+    bibliotecas = [os.path.join(steam_root, "steamapps")]
+    vdf_path = os.path.join(steam_root, "steamapps", "libraryfolders.vdf")
+    if os.path.isfile(vdf_path):
+        try:
+            with open(vdf_path, "r", encoding="utf-8", errors="ignore") as f:
+                contenido = f.read()
+            for ruta_lib in re.findall(r'"path"\s+"([^"]+)"', contenido):
+                sa_dir = os.path.join(ruta_lib.replace("\\\\", "\\"), "steamapps")
+                # Seguridad: si alguna biblioteca (ej. microSD) no está montada, abortamos limpieza
+                if not os.path.isdir(sa_dir):
+                    return set()
+                if sa_dir not in bibliotecas:
+                    bibliotecas.append(sa_dir)
+        except Exception:
+            return set()
+
+    instalados = set()
+    for lib in bibliotecas:
+        for acf in glob.glob(os.path.join(lib, "appmanifest_*.acf")):
+            nombre = os.path.basename(acf)
+            aid = nombre.replace("appmanifest_", "").replace(".acf", "")
+            if aid.isdigit():
+                instalados.add(aid)
+    return instalados
+
+
+
+
+_ULTIMO_PID_JUEGO = ""
+
+def _leer_appid_pid(pid):
+    for archivo, pat in (("cmdline", r'(?:AppId|SteamAppId)=(\d+)'), ("environ", r'(?:SteamAppId|SteamGameId)=(\d+)')):
+        try:
+            with open(f"/proc/{pid}/{archivo}", "rb") as f:
+                txt = f.read().decode("utf-8", errors="ignore")
+            m = re.search(pat, txt)
+            if m and m.group(1) != "0":
+                return m.group(1)
+        except Exception:
+            pass
+    return ""
+
+
+def detectar_appid_en_proc():
+    global _ULTIMO_PID_JUEGO
+    if _ULTIMO_PID_JUEGO:
+        aid = _leer_appid_pid(_ULTIMO_PID_JUEGO)
+        if aid:
+            return aid
+        _ULTIMO_PID_JUEGO = ""
+    try:
+        for p in os.listdir("/proc"):
+            if p.isdigit():
+                aid = _leer_appid_pid(p)
+                if aid:
+                    _ULTIMO_PID_JUEGO = p
+                    return aid
+    except Exception:
+        pass
+    return ""
 
 
 def cargar_bloque_i18n():
@@ -126,7 +312,7 @@ def reproducir_sfx_steam(tipo):
     ruta = SFX_FILES.get(tipo)
     if not SFX_PLAYER or not ruta:
         return
-    ahora = _time.monotonic()
+    ahora = time.monotonic()
     if (ahora - _SFX_LAST_TS) < 0.04:
         return
     _SFX_LAST_TS = ahora
@@ -154,13 +340,23 @@ JS_INJECT = """
     const t = (k) => ALLY_DICT[k] || ALLY_FALLBACK[k] || k;
     const TEMPS = Array.of(30, 40, 50, 60, 70, 80, 90, 100);
     const CURVA_DEF = Array.of(15, 25, 40, 55, 70, 85, 95, 100);
+
+    let aplicandoPerfilJuego = false;
+    let timerAplicandoJuego = null;
+    function iniciarBloqueoAplicando() {
+        aplicandoPerfilJuego = true;
+        if (timerAplicandoJuego) clearTimeout(timerAplicandoJuego);
+        timerAplicandoJuego = setTimeout(() => {
+            aplicandoPerfilJuego = false;
+            actualizarUI();
+        }, 1300);
+    }
     let estado = {
         modelo: "Ally X Native Control",
         soporta_rgb: true,
         soporta_vib: true,
         vib_activa: true,
-        vib_izq: 100,
-        vib_der: 100,
+        vib_pct: 100,
         sync_modos: true,
         perfil: 2,
         tdp_manual: false,
@@ -191,7 +387,11 @@ JS_INJECT = """
         gpu_manual: false,
         gpu_max: 1800,
         gpu_min_mhz: 800,
-        gpu_max_mhz: 2700
+        gpu_max_mhz: 2700,
+        juego_activo_id: "",
+        juego_tiene_perfil: false,
+        juego_perfil_activo: false,
+        juego_icono_b64: ""
     };
 
     let tabActiva = "tdp";
@@ -385,6 +585,18 @@ JS_INJECT = """
                     width: 20px !important;
                     height: 20px !important;
                 }
+                @keyframes allySpin { to { transform: rotate(360deg); } }
+                @keyframes allyPulseBorder {
+                    0%, 100% { border-color: rgba(26, 159, 255, 0.45); box-shadow: 0 0 0 rgba(26, 159, 255, 0); }
+                    50% { border-color: rgba(26, 159, 255, 0.95); box-shadow: 0 0 10px rgba(26, 159, 255, 0.28); }
+                }
+                .ally-spinner {
+                    display: inline-block; width: 11px; height: 11px;
+                    border: 2px solid rgba(255,255,255,0.28); border-top-color: #ffffff;
+                    border-radius: 50%; animation: allySpin 0.7s linear infinite;
+                    vertical-align: -1px; margin-right: 5px;
+                }
+                .ally-game-bar-applying { animation: allyPulseBorder 1s ease-in-out infinite !important; }
 
             </style>
             <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px;">
@@ -422,6 +634,21 @@ JS_INJECT = """
                 <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.07); margin-top: 6px; padding-top: 5px; font-size: 11px;">
                     <span style="color: #8b929a;"><span id="ally-tel-bat-lbl">🔋 ${t("consumption")}:</span> <strong id="ally-tel-bat-watts" style="color: #dcdedf;">0.0 W</strong></span>
                     <span style="color: #8b929a;"><span id="ally-tel-tiempo-lbl">${t("remaining")}:</span> <strong id="ally-tel-bat-tiempo" style="color: #66c0f4;">AC</strong></span>
+                </div>
+            </div>
+            <div id="ally-game-bar" style="background: #1b2838; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; opacity: 0.45; pointer-events: none; transition: opacity 0.15s;">
+                <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                    <div id="ally-game-icon-wrap" style="width: 22px; height: 22px; border-radius: 4px; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #0e141b; border: 1px solid rgba(255,255,255,0.12);">
+                        <img id="ally-game-icon" src="" style="display: none; width: 100%; height: 100%; object-fit: cover; filter: grayscale(100%); opacity: 0.55; transition: filter 0.2s, opacity 0.2s;" />
+                        <span id="ally-game-icon-fallback" style="font-size: 13px; filter: grayscale(100%); opacity: 0.6;">🎮</span>
+                    </div>
+                    <span style="font-size: 11.5px; color: #dcdedf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        ${t("current_config") || "Configuración actual"}: <strong id="ally-game-cfg-lbl" style="color: #8b929a;">${t("global_cfg") || "Global"}</strong>
+                    </span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                    <button id="ally-btn-game-del" title="Eliminar perfil" style="display: none; background: rgba(231, 76, 60, 0.16); border: 1px solid rgba(231, 76, 60, 0.5); color: #ff6b6b; border-radius: 4px; padding: 3px 7px; font-size: 11px; font-weight: 700; cursor: pointer;">🗑️</button>
+                    <button id="ally-btn-game-toggle" style="background: #2a475e; color: #8b929a; border: none; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px; cursor: pointer;">OFF</button>
                 </div>
             </div>
 
@@ -1250,7 +1477,7 @@ JS_INJECT = """
             actualizarUI();
             enviarComando({
                 cmd: "vibracion",
-                val: estado.vib_izq || 100,
+                val: estado.vib_pct || 100,
                 activa: estado.vib_activa !== false ? 1 : 0,
                 probar: probar || ""
             });
@@ -1270,8 +1497,7 @@ JS_INJECT = """
             vibSlider.oninput = () => {
                 window.__allyUltimaEdicion = Date.now();
                 const v = Math.max(10, Math.min(100, parseInt(vibSlider.value, 10) || 100));
-                estado.vib_izq = v;
-                estado.vib_der = v;
+                estado.vib_pct = v;
                 actualizarUI();
             };
             vibSlider.onchange = () => {
@@ -1279,12 +1505,56 @@ JS_INJECT = """
             };
         }
 
+        const btnGameToggle = box.querySelector("#ally-btn-game-toggle");
+        if (btnGameToggle) {
+            btnGameToggle.onclick = () => {
+                if (aplicandoPerfilJuego) return;
+                if (!estado.juego_activo_id) return;
+                const nuevoAct = !estado.juego_perfil_activo;
+                estado.juego_perfil_activo = nuevoAct;
+                if (nuevoAct) estado.juego_tiene_perfil = true;
+                iniciarBloqueoAplicando();
+                actualizarUI();
+                const items = typeof __allyObtenerItemsNivel === "function" ? __allyObtenerItemsNivel() : [];
+                const idx = items.indexOf(btnGameToggle);
+                if (idx >= 0 && typeof __allyEnfocarItem === "function") __allyEnfocarItem(idx);
+                enviarComando({
+                    cmd: "toggle_perfil_juego",
+                    app_id: estado.juego_activo_id,
+                    val: nuevoAct ? 1 : 0
+                });
+            };
+        }
+
+        const btnGameDel = box.querySelector("#ally-btn-game-del");
+        if (btnGameDel) {
+            btnGameDel.onclick = () => {
+                if (aplicandoPerfilJuego) return;
+                if (!estado.juego_activo_id) return;
+                estado.juego_perfil_activo = false;
+                estado.juego_tiene_perfil = false;
+                iniciarBloqueoAplicando();
+                actualizarUI();
+                const items = typeof __allyObtenerItemsNivel === "function" ? __allyObtenerItemsNivel() : [];
+                const idx = items.indexOf(btnGameToggle);
+                if (idx >= 0 && typeof __allyEnfocarItem === "function") __allyEnfocarItem(idx);
+                enviarComando({
+                    cmd: "borrar_perfil_juego",
+                    app_id: estado.juego_activo_id
+                });
+            };
+        }
+
+
+
         return box;
     }
 
     function actualizarUI() {
         const sec = document.getElementById("ally-center-qam-section");
         if (!sec) return;
+        const hayJuego = Boolean(estado.juego_activo_id);
+        const perfilJuegoOn = hayJuego && Boolean(estado.juego_perfil_activo);
 
         // Ocultar pestaña y panel RGB en modelos sin iluminación RGB (ej. ROG Xbox Ally)
         const tieneRgb = estado.soporta_rgb !== false;
@@ -1302,7 +1572,7 @@ JS_INJECT = """
         if (vibSec) {
             vibSec.style.display = tieneVib ? "block" : "none";
             const vAct = estado.vib_activa !== false;
-            const vPct = Math.max(10, Math.min(100, parseInt(estado.vib_izq, 10) || 100));
+            const vPct = Math.max(10, Math.min(100, parseInt(estado.vib_pct, 10) || 100));
             const vBadge = sec.querySelector("#ally-vib-activo-badge");
             const vVal = sec.querySelector("#ally-vib-val");
             const vWrap = sec.querySelector("#ally-vib-slider-wrap");
@@ -1336,6 +1606,8 @@ JS_INJECT = """
             btnSync.style.borderColor = sOn ? "#66c0f4" : "#f5b041";
             btnSync.style.background = sOn ? "rgba(102, 192, 244, 0.18)" : "rgba(245, 176, 65, 0.16)";
             btnSync.style.color = sOn ? "#66c0f4" : "#f5b041";
+            btnSync.style.opacity = perfilJuegoOn ? "0.4" : "1";
+            btnSync.style.pointerEvents = perfilJuegoOn ? "none" : "auto";
         }
         sec.querySelector("#ally-tel-ac").textContent = estado.ac_conectado ? "AC" : "BAT";
         sec.querySelector("#ally-tel-temp").textContent = `${estado.temp ?? "--"} °C`;
@@ -1629,6 +1901,65 @@ JS_INJECT = """
         velSl.style.background = `linear-gradient(to right, #66c0f4 ${pctVel}%, #3b5b78 ${pctVel}%)`;
         velSl.style.setProperty("--vel-pct", `${pctVel}%`);
         sec.querySelector("#ally-rgb-vel-val").textContent = velAct === 1 ? t("slow") : (velAct === 3 ? t("fast") : t("medium"));
+
+
+
+        const gameBar = sec.querySelector("#ally-game-bar");
+        if (gameBar) {
+            if (aplicandoPerfilJuego) {
+                gameBar.classList.add("ally-game-bar-applying");
+            } else {
+                gameBar.classList.remove("ally-game-bar-applying");
+            }
+            gameBar.style.opacity = hayJuego ? "1" : "0.45";
+            gameBar.style.pointerEvents = hayJuego ? "auto" : "none";
+            gameBar.style.borderColor = perfilJuegoOn ? "rgba(102, 192, 244, 0.55)" : "rgba(255,255,255,0.08)";
+
+            const imgEl = sec.querySelector("#ally-game-icon");
+            const fbEl = sec.querySelector("#ally-game-icon-fallback");
+            if (imgEl && fbEl) {
+                if (hayJuego && estado.juego_icono_b64) {
+                    if (imgEl.src !== estado.juego_icono_b64) imgEl.src = estado.juego_icono_b64;
+                    imgEl.style.display = "block";
+                    imgEl.style.filter = perfilJuegoOn ? "none" : "grayscale(100%)";
+                    imgEl.style.opacity = perfilJuegoOn ? "1" : "0.55";
+                    fbEl.style.display = "none";
+                } else {
+                    imgEl.style.display = "none";
+                    fbEl.style.display = "flex";
+                    fbEl.style.filter = perfilJuegoOn ? "none" : "grayscale(100%)";
+                    fbEl.style.opacity = perfilJuegoOn ? "1" : "0.5";
+                }
+            }
+
+            const cfgLbl = sec.querySelector("#ally-game-cfg-lbl");
+            if (cfgLbl) {
+                cfgLbl.textContent = perfilJuegoOn ? (t("game_cfg") || "Juego") : (t("global_cfg") || "Global");
+                cfgLbl.style.color = perfilJuegoOn ? "#66c0f4" : "#8b929a";
+            }
+
+            const btnTog = sec.querySelector("#ally-btn-game-toggle");
+            if (btnTog) {
+                btnTog.style.pointerEvents = aplicandoPerfilJuego ? "none" : "auto";
+                if (aplicandoPerfilJuego) {
+                    btnTog.innerHTML = `<span class="ally-spinner"></span>${t("applying") || "Aplicando..."}`;
+                    btnTog.style.background = "rgba(102, 192, 244, 0.25)";
+                    btnTog.style.color = "#ffffff";
+                } else {
+                    btnTog.textContent = perfilJuegoOn ? "ON" : "OFF";
+                    btnTog.style.background = perfilJuegoOn ? "#66c0f4" : "#2a475e";
+                    btnTog.style.color = perfilJuegoOn ? "#0e141b" : "#8b929a";
+                }
+            }
+
+            const btnDel = sec.querySelector("#ally-btn-game-del");
+            if (btnDel) {
+                btnDel.style.display = (hayJuego && estado.juego_tiene_perfil) ? "inline-block" : "none";
+                btnDel.style.pointerEvents = aplicandoPerfilJuego ? "none" : "auto";
+                btnDel.style.opacity = aplicandoPerfilJuego ? "0.45" : "1";
+            }
+        }
+
     }
 
     function __allyPintarRellenoSlider(sl) {
@@ -1699,6 +2030,12 @@ JS_INJECT = """
         if (btnSfx && __allyEsEditable(btnSfx)) items.push(btnSfx);
         const btnSync = document.getElementById("ally-btn-sync-modos");
         if (btnSync && __allyEsEditable(btnSync)) items.push(btnSync);
+
+        const btnGameDel = document.getElementById("ally-btn-game-del");
+        if (btnGameDel && __allyEsEditable(btnGameDel)) items.push(btnGameDel);
+        const btnGameTog = document.getElementById("ally-btn-game-toggle");
+        if (btnGameTog && __allyEsEditable(btnGameTog)) items.push(btnGameTog);
+
 
         cont.querySelectorAll(sel).forEach(el => {
             if (!__allyEsEditable(el)) return;
@@ -2098,7 +2435,6 @@ JS_INJECT = """
         destino.appendChild(sec);
         enviarComando({ cmd: "estado" });
     }
-
     if (window.__allyMountTimer) clearInterval(window.__allyMountTimer);
     window.__allyMountTimer = setInterval(intentarMontarEnConfigRapida, 400);
 
@@ -2114,6 +2450,7 @@ JS_INJECT = """
 
 
 async def manejar_target(ws_url):
+    global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64
     if not ws_url.startswith(("ws://127.0.0.1:", "ws://localhost:")):
         return
     try:
@@ -2172,7 +2509,7 @@ async def manejar_target(ws_url):
                         val_v = str(max(10, min(100, int(payload.get("val", 100)))))
                         act_v = "1" if int(payload.get("activa", 1)) else "0"
                         prob_v = str(payload.get("probar", ""))
-                        cmd_args = ["vibracion", val_v, val_v, "1", act_v]
+                        cmd_args = ["vibracion", val_v, act_v]
                         if prob_v in ("ambos", "izq", "der"):
                             cmd_args.append(prob_v)
                         await ejecutar_ally_async(cmd_args)
@@ -2180,6 +2517,42 @@ async def manejar_target(ws_url):
                         await ejecutar_ally_async(["sync_modos", str(payload.get("val", "1"))], modo="game")
                     elif cmd == "sfx":
                         reproducir_sfx_steam(str(payload.get("tipo", "")))
+                    elif cmd == "set_juego_activo":
+                        aid = str(payload.get("app_id", "")).strip()
+                        if aid:
+                            JUEGO_ACTUAL_ID = aid
+                            JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, aid)
+                            await ejecutar_ally_async(["set_juego_activo", aid], modo="game")
+                        else:
+                            JUEGO_ACTUAL_ID = ""
+                            JUEGO_ICONO_B64 = ""
+                            await ejecutar_ally_async(["set_juego_activo", "none"], modo="game")
+                        await ws.send(json.dumps({
+                            "id": 11,
+                            "method": "Runtime.evaluate",
+                            "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps({'juego_activo_id': JUEGO_ACTUAL_ID, 'juego_icono_b64': JUEGO_ICONO_B64})})"}
+                        }))
+                    elif cmd == "toggle_perfil_juego":
+                        aid = str(payload.get("app_id", "")).strip()
+                        val = "1" if payload.get("val") else "0"
+                        if aid:
+                            await ejecutar_ally_async(["toggle_perfil_juego", aid, val], modo="game")
+                            st_str = await asyncio.to_thread(leer_estado_str)
+                            await ws.send(json.dumps({
+                                "id": 60,
+                                "method": "Runtime.evaluate",
+                                "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(st_str)})"}
+                            }))
+                    elif cmd == "borrar_perfil_juego":
+                        aid = str(payload.get("app_id", "")).strip()
+                        if aid:
+                            await ejecutar_ally_async(["borrar_perfil_juego", aid], modo="game")
+                            st_str = await asyncio.to_thread(leer_estado_str)
+                            await ws.send(json.dumps({
+                                "id": 61,
+                                "method": "Runtime.evaluate",
+                                "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(st_str)})"}
+                            }))
 
 
     except Exception:
@@ -2189,10 +2562,13 @@ async def manejar_target(ws_url):
 async def bucle_principal():
     tareas_activas = {}
     entorno_anterior = None
+    juego_anterior = ""
     gamescope_anterior = None
     tarea_vigilante = None
     ultimo_estado_rgb = None
     tiempo_cambio_entorno = 0.0
+    global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64
+
 
     while True:
         try:
@@ -2230,8 +2606,32 @@ async def bucle_principal():
                 tiempo_cambio_entorno = time.monotonic()
 
                 if entorno_actual == "desktop":
-                    await asyncio.sleep(1.0)
-                await ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual)
+                    await ejecutar_ally_async(["set_juego_activo", "none"], "desktop")
+                    await asyncio.sleep(1.8)
+                    await ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual)
+                else:
+                    await ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual)
+                    ids_inst = await asyncio.to_thread(obtener_juegos_steam_instalados)
+                    if ids_inst:
+                        await ejecutar_ally_async(["limpiar_huerfanos", ",".join(ids_inst)], "game")
+
+            juego_actual = await asyncio.to_thread(detectar_appid_en_proc) if entorno_actual == "game" else ""
+            if juego_actual != juego_anterior:
+                juego_anterior = juego_actual
+                JUEGO_ACTUAL_ID = juego_actual
+                JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, juego_actual) if juego_actual else ""
+                await ejecutar_ally_async(["set_juego_activo", juego_actual or "none"], entorno_actual)
+                for ws_url in list(tareas_activas.keys()):
+                    try:
+                        async with websockets.connect(ws_url) as ws_tmp:
+                            await ws_tmp.send(json.dumps({
+                                "id": 99,
+                                "method": "Runtime.evaluate",
+                                "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(json.dumps({'juego_activo_id': juego_actual, 'juego_icono_b64': JUEGO_ICONO_B64}))})"}
+                            }))
+                    except Exception:
+                        pass
+
             else:
                 gamescope_anterior = gamescope_actual
 

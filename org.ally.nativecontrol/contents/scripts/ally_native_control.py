@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import struct
 
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
 RUN_DIR = "/run/ally-native-control"
@@ -20,30 +21,54 @@ os.makedirs(RUN_DIR, mode=0o755, exist_ok=True)
 LOCK_FILE = f"{RUN_DIR}/ally_native_control.lock"
 CACHE_TRAMO_FILE = f"{RUN_DIR}/ally_temp_tramo"
 CACHE_TICK_FILE = f"{RUN_DIR}/ally_rgb_tick_cache"
-CACHE_RGB_FILE = f"{RUN_DIR}/ally_rgb_cache"
 MODO_ACTUAL = "desktop"
-
+JUEGO_ACTIVO_ID = None
+MAX_PERFILES_JUEGO = 2000
+ULTIMA_ACCION_MANUAL = 0.0
+DEMONIO_ACTIVO = True
 SOCKET_PATH = "/run/ally-native-control.sock"
 GRACIA_MANUAL_SEG = 3.0
 CMD_LOCK = threading.Lock()
-ULTIMA_ACCION_MANUAL = 0.0
-DEMONIO_ACTIVO = True
+
+
+GENERACION_HW = 0
+def aplicar_hardware_async():
+    global GENERACION_HW
+    GENERACION_HW += 1
+    gen_objetivo = GENERACION_HW
+
+    def _worker():
+        if gen_objetivo != GENERACION_HW:
+            return
+        with CMD_LOCK:
+            if gen_objetivo != GENERACION_HW:
+                return
+            restaurar_boot()
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 COMANDOS_VALIDOS = {
     "estado", "perfil", "tdp", "boost", "bateria", "smt", "gpu",
-    "guardar_curva", "curva", "auto", "ambos", "cpu_fan", "gpu_fan",
+    "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan",
     "rgb", "rgb_live", "rgb_tick", "sync_modos", "aplicar_modo",
-    "boot", "vibracion", "ayuda"
+    "boot", "vibracion", "ayuda",
+    "set_juego_activo", "toggle_perfil_juego", "borrar_perfil_juego", "limpiar_huerfanos"
 }
 
 CLAVES_PERFIL = (
-    "curva", "tdp_manual", "tdp", "tdp_boost", "perfil", "boost",
+    "tdp_manual", "tdp", "tdp_boost", "perfil", "boost",
     "bateria_80", "smt", "gpu_manual", "gpu_max",
-    "rgb_modo", "rgb", "rgb_brillo", "rgb_vel",
-    "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct",
-    "vib_izq", "vib_der", "vib_vincular", "vib_activa"
+    "rgb_modo", "rgb", "rgb_brillo", "rgb_vel", "rgb_activo",
+    "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "curva",
+    "vib_pct", "vib_activa"
 )
 
+CLAVES_JUEGO = (
+    "tdp_manual", "tdp", "tdp_boost", "perfil", "boost",
+    "smt", "gpu_manual", "gpu_max",
+    "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "curva",
+    "vib_pct", "vib_activa"
+)
 
 
 def detectar_hardware():
@@ -75,12 +100,11 @@ def soporta_rgb():
     return HW_INFO["soporta_rgb"]
 
 def soporta_vibracion():
-    import glob
+
     return any(os.path.exists(p) for p in glob.glob("/sys/bus/hid/devices/*0B05*/vibration_intensity"))
 
 
 def emitir_pulso_vibracion(pct=100):
-    import glob, fcntl, struct
     EVIOCGBIT_FF = 0x80104535
     fuerza = max(0x1800, min(0xFFFF, int(0xFFFF * int(pct) / 100)))
     fds = []
@@ -109,14 +133,11 @@ def emitir_pulso_vibracion(pct=100):
                 pass
 
 
-def ajustar_vibracion(izq_pct, der_pct=None, vincular=True, activa=True, probar=""):
-    import glob
-    pct = max(10, min(100, int(izq_pct)))
+def ajustar_vibracion(pct, activa=True, probar=""):
+    pct = max(10, min(100, int(pct)))
     activa = bool(activa)
 
-    guardar_estado_sistema("vib_izq", pct)
-    guardar_estado_sistema("vib_der", pct)
-    guardar_estado_sistema("vib_vincular", True)
+    guardar_estado_sistema("vib_pct", pct)
     guardar_estado_sistema("vib_activa", activa)
 
     hw_val = 0 if not activa else round(pct * 64 / 100)
@@ -135,6 +156,7 @@ def ajustar_vibracion(izq_pct, der_pct=None, vincular=True, activa=True, probar=
 
     if activa and probar:
         threading.Thread(target=emitir_pulso_vibracion, args=(pct,), daemon=True).start()
+
 
 
 def buscar_hwmon(nombre_objetivo):
@@ -262,8 +284,13 @@ def leer_estado():
             cfg = cargar_estado_sistema()
             sync = cfg.get("sync_modos", True)
             datos["sync_modos"] = sync
-            fuente = cfg if sync else cfg["perfiles_modo"]["desktop"]
-            for k in ("curva", "modo_fan", "tdp_manual", "tdp", "tdp_boost", "perfil", "boost", "bateria_80", "rgb_modo", "rgb", "rgb_brillo", "rgb_vel", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "smt", "gpu_manual", "gpu_max"):
+            datos["juego_activo_id"] = JUEGO_ACTIVO_ID or ""
+            pj = cfg.get("perfiles_juego", {}).get(JUEGO_ACTIVO_ID) if JUEGO_ACTIVO_ID else None
+            datos["juego_tiene_perfil"] = isinstance(pj, dict)
+            datos["juego_perfil_activo"] = bool(pj.get("activo", False)) if isinstance(pj, dict) else False
+
+            fuente = resolver_config_efectiva(cfg)
+            for k in CLAVES_PERFIL:
                 if k in fuente:
                     datos[k] = fuente[k]
             if "tdp" in datos:
@@ -271,6 +298,7 @@ def leer_estado():
                 datos["tdp"] = max(7, min(max_w_ui, int(datos["tdp"])))
         except Exception:
             pass
+
 
     print(json.dumps(datos))
 
@@ -524,6 +552,14 @@ def ajustar_perfil(indice):
 
 
 
+def obtener_perfil_juego_activo(estado):
+    if MODO_ACTUAL != "game" or not JUEGO_ACTIVO_ID:
+        return None
+    pj = estado.get("perfiles_juego", {}).get(JUEGO_ACTIVO_ID)
+    if isinstance(pj, dict) and pj.get("activo", False):
+        return pj
+    return None
+
 def cargar_estado_sistema():
     estado = {}
     if os.path.exists(CONFIG_SISTEMA):
@@ -539,11 +575,22 @@ def cargar_estado_sistema():
     for m in ("desktop", "game"):
         if not isinstance(estado["perfiles_modo"].get(m), dict):
             estado["perfiles_modo"][m] = {k: estado[k] for k in CLAVES_PERFIL if k in estado}
+    if not isinstance(estado.get("perfiles_juego"), dict):
+        estado["perfiles_juego"] = {}
     return estado
 
 
 def guardar_estado_sistema(clave, valor):
     estado = cargar_estado_sistema()
+    pj_activo = obtener_perfil_juego_activo(estado)
+
+    # Si hay un perfil de juego activo en modo game, aislar escritura solo a ese juego
+    if pj_activo is not None and clave in CLAVES_JUEGO:
+        pj_activo[clave] = valor
+        pj_activo["ultimo_uso"] = int(time.time())
+        escribir_json_atomico(CONFIG_SISTEMA, estado)
+        return
+
     perfiles = estado["perfiles_modo"]
     if estado.get("sync_modos", True):
         estado[clave] = valor
@@ -558,9 +605,6 @@ def guardar_estado_sistema(clave, valor):
             estado[clave] = valor
 
     escribir_json_atomico(CONFIG_SISTEMA, estado)
-
-
-LED_RGB_DIR = "/sys/class/leds/ally:rgb:joystick_rings"
 
 MODOS_HW_AURA = {
     "fijo": 0x00,
@@ -592,7 +636,7 @@ def calibrar_color_mcu(r, g, b):
     return r, g_cal, b_cal
 
 
-def escribir_led_rgb(r, g, b, brillo_pct, guardar_mcu=True, modo_hw=0x00, vel=2):
+def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2):
     if not soporta_rgb():
         return
     pct = max(0, min(100, int(brillo_pct)))
@@ -636,8 +680,6 @@ def ajustar_rgb(modo, r, g, b, brillo_pct, activo=True, vel=2):
     guardar_estado_sistema("rgb_brillo", brillo)
     guardar_estado_sistema("rgb_activo", activo_bool)
     guardar_estado_sistema("rgb_vel", vel_int)
-    if os.path.exists(CACHE_RGB_FILE):
-        os.remove(CACHE_RGB_FILE)
     if os.path.exists(CACHE_TRAMO_FILE):
         os.remove(CACHE_TRAMO_FILE)
     rc, gc, bc = calcular_color_dinamico(modo_valido, *rgb_list)
@@ -731,10 +773,8 @@ def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
 def restaurar_boot():
     if not os.path.exists(CONFIG_SISTEMA):
         return
-    try:
-        with open(CONFIG_SISTEMA, "r") as f:
-            estado = json.load(f)
-    except Exception:
+    estado = resolver_config_efectiva()
+    if not estado:
         return
 
     if estado.get("tdp_manual") and "tdp" in estado:
@@ -787,11 +827,10 @@ def restaurar_boot():
 
     if soporta_vibracion():
         ajustar_vibracion(
-            estado.get("vib_izq", 100),
-            estado.get("vib_der", 100),
-            estado.get("vib_vincular", True),
+            estado.get("vib_pct", estado.get("vib_izq", 100)),
             estado.get("vib_activa", True),
         )
+
 
 def registrar_actividad_manual():
     global ULTIMA_ACCION_MANUAL
@@ -815,9 +854,22 @@ def validar_argumentos_cli(argv):
         return False, "Falta comando"
     return True, ""
 
+def resolver_config_efectiva(est=None):
+    if est is None:
+        est = cargar_estado_sistema()
+    base = dict(est if est.get("sync_modos", True) else est["perfiles_modo"].get(MODO_ACTUAL, est))
+    for k in CLAVES_PERFIL:
+        if k not in base and k in est:
+            base[k] = est[k]
+    pj = obtener_perfil_juego_activo(est)
+    if pj is not None:
+        for k in CLAVES_JUEGO:
+            if k in pj:
+                base[k] = pj[k]
+    return base
+
 
 def vigilar_hardware():
-    ac_prev = cargador_conectado()
     while DEMONIO_ACTIVO:
         time.sleep(1.0)
         if time.monotonic() - ULTIMA_ACCION_MANUAL < GRACIA_MANUAL_SEG:
@@ -826,7 +878,7 @@ def vigilar_hardware():
             continue
         try:
             est = cargar_estado_sistema()
-            st = est if est.get("sync_modos", True) else est["perfiles_modo"].get(MODO_ACTUAL, est)
+            st = resolver_config_efectiva(est)
             ac_actual = cargador_conectado()
             if soporta_rgb():
                 m = st.get("rgb_modo", "fijo")
@@ -838,7 +890,7 @@ def vigilar_hardware():
                     firma = f"{rc},{gc},{bc},{br},{m_hw}"
                     prev = open(CACHE_TICK_FILE).read().strip() if os.path.exists(CACHE_TICK_FILE) else ""
                     if firma != prev:
-                        escribir_led_rgb(rc, gc, bc, br, guardar_mcu=False, modo_hw=m_hw, vel=v_hw)
+                        escribir_led_rgb(rc, gc, bc, br, modo_hw=m_hw, vel=v_hw)
                         with open(CACHE_TICK_FILE, "w") as cf:
                             cf.write(firma)
             ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
@@ -1004,7 +1056,7 @@ def cliente_socket(argv):
 
 
 def ejecutar_cli():
-    global MODO_ACTUAL
+    global MODO_ACTUAL, JUEGO_ACTIVO_ID
     args = list(sys.argv)
     args.pop(0)
     if "--modo" in args:
@@ -1022,9 +1074,10 @@ def ejecutar_cli():
     if comando not in ("estado", "rgb_tick", "boot", "ayuda"):
         registrar_actividad_manual()
 
-    if comando not in ("estado", "ayuda"):
-        lock_fd = open(LOCK_FILE, "w")
-        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+    if comando in ("tdp", "perfil", "boost", "bateria", "smt", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "vibracion"):
+        global GENERACION_HW
+        GENERACION_HW += 1
+
 
     if comando == "estado":
         leer_estado()
@@ -1095,16 +1148,15 @@ def ejecutar_cli():
             vel_live = int(args[5]) if len(args) >= 6 else 2
             rc, gc, bc = calcular_color_dinamico(m_rgb, int(r_s), int(g_s), int(b_s))
             m_hw, v_hw = resolver_modo_vel(m_rgb, vel_live)
-            escribir_led_rgb(rc, gc, bc, int(br_s), guardar_mcu=False, modo_hw=m_hw, vel=v_hw)
+            escribir_led_rgb(rc, gc, bc, int(br_s), modo_hw=m_hw, vel=v_hw)
         sys.exit(0)
-    elif comando == "vibracion" and len(args) >= 4:
-        izq_v = int(args[0])
-        der_v = int(args[1])
-        vinc_v = str(args[2]).lower() in ("1", "true", "si")
-        act_v = str(args[3]).lower() in ("1", "true", "si")
-        probar_v = args[4] if len(args) >= 5 else ""
-        ajustar_vibracion(izq_v, der_v, vinc_v, act_v, probar_v)
+    elif comando == "vibracion" and len(args) >= 2:
+        pct_v = int(args[0])
+        act_v = str(args[1]).lower() in ("1", "true", "si")
+        probar_v = args[2] if len(args) >= 3 else ""
+        ajustar_vibracion(pct_v, act_v, probar_v)
         sys.exit(0)
+
 
     elif comando == "rgb_tick":
         if soporta_rgb():
@@ -1120,7 +1172,7 @@ def ejecutar_cli():
                 firma = f"{rc},{gc},{bc},{br},{m_hw}"
                 prev = open(cache_file).read().strip() if os.path.exists(cache_file) else ""
                 if firma != prev:
-                    escribir_led_rgb(rc, gc, bc, br, guardar_mcu=False, modo_hw=m_hw, vel=v_hw)
+                    escribir_led_rgb(rc, gc, bc, br, modo_hw=m_hw, vel=v_hw)
                     with open(cache_file, "w") as cf:
                         cf.write(firma)
         sys.exit(0)
@@ -1157,15 +1209,77 @@ def ejecutar_cli():
             else:
                 guardar_estado_sistema("gpu_pct", pct)
             est_actual = cargar_estado_sistema()
-            st = est_actual if est_actual.get("sync_modos", True) else est_actual["perfiles_modo"].get(MODO_ACTUAL, est_actual)
+            st = resolver_config_efectiva(est_actual)
             c_pct = pct if comando == "cpu_fan" else int(st.get("cpu_pct", 50))
             g_pct = pct if comando == "gpu_fan" else int(st.get("gpu_pct", 50))
             aplicar_puntos_separados(carpeta_curva, [c_pct] * 8, [g_pct] * 8)
 
-    elif comando == "curva" and args:
-        puntos = list(int(x) for x in args.pop(0).split(","))
-        if len(puntos) == 8:
-            aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), puntos)
+    elif comando == "set_juego_activo" and args:
+        raw_id = str(args.pop(0)).strip()
+        if raw_id == "none" or not raw_id.isdigit() or len(raw_id) > 20:
+            JUEGO_ACTIVO_ID = None
+        else:
+            JUEGO_ACTIVO_ID = raw_id
+        aplicar_hardware_async()
+        sys.exit(0)
+
+    elif comando == "toggle_perfil_juego" and len(args) >= 2:
+        app_id = str(args[0]).strip()
+        activar = str(args[1]).strip() == "1"
+        es_steam = (str(args[2]).strip() == "1") if len(args) >= 3 else (len(app_id) <= 9)
+        if app_id.isdigit() and len(app_id) <= 20:
+            est = cargar_estado_sistema()
+            perfiles_j = est["perfiles_juego"]
+            if activar:
+                if app_id not in perfiles_j:
+                    if len(perfiles_j) >= MAX_PERFILES_JUEGO:
+                        sys.exit(1)
+                    base_actual = resolver_config_efectiva(est)
+                    nuevo_p = {k: base_actual[k] for k in CLAVES_JUEGO if k in base_actual}
+                    nuevo_p["activo"] = True
+                    nuevo_p["es_steam"] = es_steam
+                    nuevo_p["ultimo_uso"] = int(time.time())
+                    perfiles_j[app_id] = nuevo_p
+                else:
+                    perfiles_j[app_id]["activo"] = True
+                    perfiles_j[app_id]["ultimo_uso"] = int(time.time())
+                JUEGO_ACTIVO_ID = app_id
+            else:
+                if app_id in perfiles_j:
+                    perfiles_j[app_id]["activo"] = False
+                if JUEGO_ACTIVO_ID == app_id:
+                    JUEGO_ACTIVO_ID = None
+            escribir_json_atomico(CONFIG_SISTEMA, est)
+            aplicar_hardware_async()
+        sys.exit(0)
+
+    elif comando == "borrar_perfil_juego" and args:
+        app_id = str(args[0]).strip()
+        if app_id.isdigit() and len(app_id) <= 20:
+            est = cargar_estado_sistema()
+            if app_id in est["perfiles_juego"]:
+                est["perfiles_juego"].pop(app_id, None)
+                escribir_json_atomico(CONFIG_SISTEMA, est)
+                if JUEGO_ACTIVO_ID == app_id:
+                    JUEGO_ACTIVO_ID = None
+                aplicar_hardware_async()
+        sys.exit(0)
+
+    elif comando == "limpiar_huerfanos" and args:
+        ids_instalados = {x.strip() for x in args[0].split(",") if x.strip().isdigit()}
+        # Regla de seguridad: nunca limpiar si llega lista vacía (posible disco/SD desmontado)
+        if ids_instalados:
+            est = cargar_estado_sistema()
+            perfiles_j = est["perfiles_juego"]
+            a_borrar = [
+                aid for aid, data in perfiles_j.items()
+                if isinstance(data, dict) and data.get("es_steam", True) and aid not in ids_instalados
+            ]
+            if a_borrar:
+                for aid in a_borrar:
+                    perfiles_j.pop(aid, None)
+                escribir_json_atomico(CONFIG_SISTEMA, est)
+        sys.exit(0)
 
     else:
         print("Uso: ally_native_control.py [--modo desktop|game] <comando> [args]")

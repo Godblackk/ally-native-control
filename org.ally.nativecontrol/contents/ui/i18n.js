@@ -69,7 +69,12 @@ var STRINGS = {
         vibration: "Vibración",
         link_motors: "Vincular motores",
         left_motor: "Motor Izquierdo",
-        right_motor: "Motor Derecho"
+        right_motor: "Motor Derecho",
+        current_config: "Perfil actual",
+        applying: "Aplicando...",
+        global_cfg: "Global",
+        game_cfg: "Juego"
+
     },
     en: {
         sync_on: "Sync ON",
@@ -139,7 +144,11 @@ var STRINGS = {
         vibration: "Vibration",
         link_motors: "Link motors",
         left_motor: "Left Motor",
-        right_motor: "Right Motor"
+        right_motor: "Right Motor",
+        current_config: "Current profile",
+        applying: "Applying...",
+        global_cfg: "Global",
+        game_cfg: "Game"
     },
     pt: {
         sync_on: "Sync ON",
@@ -209,7 +218,11 @@ var STRINGS = {
         vibration: "Vibração",
         link_motors: "Vincular motores",
         left_motor: "Motor Esquerdo",
-        right_motor: "Motor Direito"
+        right_motor: "Motor Direito",
+        current_config: "Perfil atual",
+        applying: "Aplicando...",
+        global_cfg: "Global",
+        game_cfg: "Jogo"
     },
     fr: {
         sync_on: "Sync ON",
@@ -279,7 +292,11 @@ var STRINGS = {
         vibration: "Vibration",
         link_motors: "Lier les moteurs",
         left_motor: "Moteur Gauche",
-        right_motor: "Moteur Droit"
+        right_motor: "Moteur Droit",
+        current_config: "Profil actuel",
+        applying: "Application...",
+        global_cfg: "Global",
+        game_cfg: "Jeu"
     },
     de: {
         sync_on: "Sync ON",
@@ -349,7 +366,11 @@ var STRINGS = {
         vibration: "Vibration",
         link_motors: "Motoren koppeln",
         left_motor: "Linker Motor",
-        right_motor: "Rechter Motor"
+        right_motor: "Rechter Motor",
+        current_config: "Aktuelles Profil",
+        applying: "Anwenden...",
+        global_cfg: "Global",
+        game_cfg: "Spiel"
     },
     ja: {
         sync_on: "Sync ON",
@@ -419,7 +440,11 @@ var STRINGS = {
         vibration: "振動",
         link_motors: "モーターを連動",
         left_motor: "左モーター",
-        right_motor: "右モーター"
+        right_motor: "右モーター",
+        current_config: "現在のプロファイル",
+        applying: "適用中...",
+        global_cfg: "グローバル",
+        game_cfg: "ゲーム"
     },
     zh: {
         sync_on: "Sync ON",
@@ -489,7 +514,11 @@ var STRINGS = {
         vibration: "震动",
         link_motors: "同步双马达",
         left_motor: "左马达",
-        right_motor: "右马达"
+        right_motor: "右马达",
+        current_config: "当前配置",
+        applying: "应用中...",
+        global_cfg: "全局",
+        game_cfg: "游戏"
     }
 };
 

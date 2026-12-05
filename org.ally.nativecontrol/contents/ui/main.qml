@@ -36,16 +36,14 @@ PlasmoidItem {
     property bool syncModos: true
     property bool soportaVib: true
     property bool vibActiva: true
-    property bool vibVincular: true
-    property int vibIzq: 100
-    property int vibDer: 100
+    property int vibPct: 100
 
     function aplicarVibracion(probar) {
         pausarSync()
-        let der = root.vibVincular ? root.vibIzq : root.vibDer
         let sufijo = probar ? (" " + probar) : ""
-        ejecutarComando("vibracion " + root.vibIzq + " " + der + " " + (root.vibVincular ? "1" : "0") + " " + (root.vibActiva ? "1" : "0") + sufijo)
+        ejecutarComando("vibracion " + root.vibPct + " " + (root.vibActiva ? "1" : "0") + sufijo)
     }
+
 
     Timer {
         id: timerBloqueo
@@ -219,9 +217,8 @@ PlasmoidItem {
                         if (info.gpu_manual !== undefined) root.gpuManual = info.gpu_manual
                         if (info.gpu_max !== undefined) root.gpuMaxMhz = info.gpu_max
                         if (info.vib_activa !== undefined) root.vibActiva = info.vib_activa
-                        if (info.vib_vincular !== undefined) root.vibVincular = info.vib_vincular
-                        if (info.vib_izq !== undefined) root.vibIzq = info.vib_izq
-                        if (info.vib_der !== undefined) root.vibDer = info.vib_der
+                        if (info.vib_pct !== undefined) root.vibPct = info.vib_pct
+
 
 
                     }
@@ -1496,7 +1493,7 @@ PlasmoidItem {
                             }
                         }
                         PlasmaComponents.Label {
-                            text: root.vibActiva ? (root.vibIzq + "%") : "OFF"
+                            text: root.vibActiva ? (root.vibPct + "%") : "OFF"
                             font.pointSize: 9
                             font.bold: true
                             opacity: root.vibActiva ? 1.0 : 0.5
@@ -1508,11 +1505,10 @@ PlasmoidItem {
                         enabled: root.vibActiva
                         opacity: root.vibActiva ? 1.0 : 0.45
                         from: 10; to: 100; stepSize: 5
-                        value: Math.max(10, root.vibIzq)
+                        value: Math.max(10, root.vibPct)
                         onMoved: {
                             pausarSync()
-                            root.vibIzq = value
-                            root.vibDer = value
+                            root.vibPct = value
                         }
                         onPressedChanged: if (!pressed) root.aplicarVibracion("ambos")
                     }
