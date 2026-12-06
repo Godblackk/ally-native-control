@@ -34,9 +34,9 @@ The project is split into three decoupled layers to keep memory usage minimal, a
 ## 2. Kernel Interfaces (`ally_native_control.py`)
 
 ### 2.1 Model Detection (`detect_hardware`)
-Reads `/sys/devices/virtual/dmi/id/product_name` to automatically identify the handheld, set safe TDP limits, and determine RGB lighting support:
-* **`RC72LA` / `Ally X` (ROG Ally X) and `RC71L` / `Ally` (ROG Ally Z1 / Z1 Extreme):** TDP range from `7W` to **`25W` on battery** and up to **`30W` on AC power**, with RGB control enabled.
-* **`ASUS ROG Xbox Ally / Ally X` (`RC73` / `RC73XA`):** Native support for TDP, power, and fans via `asus-armoury` and `hwmon`; RGB lighting control is automatically hidden and disabled on these models.
+* **`RC72LA` / `Ally X` (ROG Ally X) and `RC71L` / `Ally` (ROG Ally Z1 / Z1 Extreme):** TDP range from `7W` to **`25W` on battery** and up to **`30W` on AC power**, dynamic GPU clock cap (`800–2700 MHz` on Z1E / Ally X, `800–2500 MHz` on Z1), with RGB lighting and haptic vibration enabled.
+* **`ASUS ROG Xbox Ally` (`RC73YA`, Ryzen Z2 A):** TDP up to `20W` (`24W` Boost), dynamic GPU clock (`400–1800 MHz`); automatically hides RGB and vibration UI sections when the kernel does not expose those HID nodes.
+* **`ASUS ROG Xbox Ally X` (`RC73XA`, Ryzen AI Z2 Extreme):** TDP up to `35W`, dynamic GPU clock (`800–2900 MHz`); dynamically adapts the UI based on available kernel HID interfaces.
 
 ### 2.2 Power Profiles, TDP, Boost & Battery (`sysfs`)
 * **ACPI Profile:** `/sys/firmware/acpi/platform_profile` (`low-power` / `quiet`, `balanced`, `performance`).
@@ -48,7 +48,6 @@ Reads `/sys/devices/virtual/dmi/id/product_name` to automatically identify the h
 * **Battery Care (80%):** `/sys/class/power_supply/BAT0/charge_control_end_threshold` (`80` or `100`).
 * **CPU Multi-Threading (SMT):** `/sys/devices/system/cpu/smt/control` (`on` / `off`).
 * **Max GPU Clock (iGPU):** `/sys/class/drm/card*/device/pp_od_clk_voltage` (writes upper clock cap `s 1 <MHz>` + commit `c` within dynamic range `800–2700 MHz`, or automatic reset `r` + `c`).
-
 
 ### 2.3 Thermal Fan Curves (`asus_custom_fan_curve`)
 Dynamically locates the `hwmon` node whose `name` attribute matches `asus_custom_fan_curve`:
@@ -84,6 +83,8 @@ To prevent conflicts with SteamUI's spatial focus system (`GamepadUI`), the inje
 * **Level and sub-card navigation:** Allows moving across controls, smoothly adjusting sliders by holding left/right, and switching tabs with `LB` / `RB`.
 * **Interactive SVG thermal fan curve graph:** Renders the 8 temperature/speed nodes with a live thermal dot (`estado.temp`), supporting direct touch dragging or per-node gamepad editing, switchable via a persistent native selector (`localStorage`) with the slider view.
 * **Native UI sound effects (`deck_ui_*.wav`):** Automatically detects local Steam audio assets (`~/.local/share/Steam/steamui/sounds/` native or Flatpak) and plays them asynchronously with zero latency via `pw-play`/`paplay`, featuring anti-overlap throttling (`40 ms`) and a persistent quick mute toggle (`ally_sfx_mute`) in the header.
+* **Per-game isolated profiles (`perfiles_juegos`):** Detects the active Steam `AppID` (ignoring helper launchers such as Rockstar, EA, or Ubisoft to preserve the actual game) and renders a navigable sub-section in the QAM (`A` enters directly onto the safe `ON/OFF` toggle, `B` exits) with a dynamic `Applying...` state tied to real hardware confirmation plus a `1 s` anti-spam guard.
+* **Native UI sound effects (`deck_ui_*.wav`):** Automatically detects local Steam audio assets (`~/.local/share/Steam/steamui/sounds/` native or Flatpak) and plays them asynchronously with zero latency via `pw-play`/`paplay`, featuring anti-overlap throttling (`40 ms`) and global persistent muting (`sonido_ui` in `/etc/ally-native-control.json`) across reboots and suspend cycles.
 
 ---
 

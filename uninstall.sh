@@ -81,6 +81,7 @@ sudo python3 /etc/ally-native-control/ally_native_control.py bateria 0 2>/dev/nu
 sudo systemctl disable --now ally-native-control.service 2>/dev/null || true
 sudo rm -f /etc/systemd/system/ally-native-control.service
 sudo rm -f /etc/systemd/system-sleep/ally-native-control
+sudo rm -f /usr/lib/systemd/system-sleep/ally-center 2>/dev/null || true
 sudo rm -rf /etc/ally-native-control
 sudo systemctl daemon-reload
 

@@ -161,8 +161,11 @@
 * **🎮 Native Game Mode Integration (Steam CEF):**
   * Seamlessly integrated into the Quick Access Menu (QAM) inside Steam Big Picture / Game Mode.
   * Full controller navigation using either the built-in handheld controls or external gamepads.
+* **🎮 Isolated Per-Game Profiles (`perfiles_juegos`):**
+  * Automatically detects the active Steam title (ignoring helper launchers such as Rockstar, EA, or Ubisoft) and stores independent TDP, CPU, GPU, fan curve, RGB, and vibration settings per game.
+  * Safe QAM sub-section (`A` lands directly on the `ON/OFF` toggle, `B` exits) with a dynamic `Applying...` indicator tied to real hardware confirmation plus a `1 s` anti-spam guard.
 * **🔊 Native UI Sound Effects (Steam Deck UI):**
-  * Instantly plays official Steam Big Picture audio cues when navigating, switching tabs, moving sliders, or hitting boundaries, featuring a quick header mute toggle and automatic audio backend detection.
+    * Instantly plays official Steam Big Picture sound effects when navigating, switching tabs, adjusting sliders, or reaching limits, featuring a quick persistent global mute button (`sonido_ui`) that survives reboots, shutdowns, and suspend cycles.
 * **❄️ Custom Fan Curves:**
   * Interactive 8-point temperature/speed curve graph (`pwm1_auto_point*`) with live thermal indicator, touch and gamepad editing, switchable slider view, and presets (Silent, Balanced, Turbo) in both Desktop and Game Mode.
 * **🌈 RGB Lighting & Haptic Vibration:**
@@ -176,6 +179,7 @@
 * **🔒 `sudo`-less Background Daemon & Smart Protection:**
   * **Instant Response (`Unix Domain Socket`):** Direct in-memory IPC (`< 1 ms`) via a dedicated `allycontrol` group without spawning `sudo` processes on every slider change.
   * **AC Charger & System Profile Persistence:** Automatically detects AC plug/unplug events or external ACPI profile overrides and immediately restores both your **TDP limit** and **custom fan curve/speed**.
+  * **Hardened `s2idle` Suspend/Resume & Adaptive Boot:** Releases manual GPU clock caps and returns fans to automatic mode prior to suspend, and actively polls `sysfs`/`hwmon`/`amdgpu` on boot or resume (with zero hardcoded delays) to restore the active profile without hangs.
 
 
 ---
@@ -191,7 +195,7 @@
 ### Hardware & System Compatibility
 
 * **ASUS ROG Ally (Z1 / Z1 Extreme - 2023) and Ally X (2024):** Full support for TDP adjustment (**up to 25W on battery / 30W plugged in**), fan curve control, native RGB lighting, and 80% battery charge limit.
-* **ASUS ROG Xbox Ally / Ally X (2025):** Native support for TDP, power, fan, and vibration control via `asus-armoury` and `hwmon`. *(Note: **RGB lighting controls are automatically hidden** on this model while keeping the vibration section visible when supported by the kernel).*
+* **ASUS ROG Xbox Ally (`RC73YA`) / Ally X (`RC73XA`):** Native support for TDP control (`up to 20 W` / `24 W Boost` on Xbox Ally and `up to 35 W` on Xbox Ally X), dynamic GPU clock caps (`400–1800 MHz` and `800–2900 MHz` respectively), power limits, and fan curves via `asus-armoury` and `hwmon`. *(Note: **RGB and Vibration sections are hidden automatically** when the kernel does not expose those HID nodes).*
 
 
 ### ⚠️ Note on Other Control Managers

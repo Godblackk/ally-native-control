@@ -33,9 +33,10 @@ El proyecto está dividido en tres capas desacopladas para garantizar seguridad,
 ## 2. Interfaces de Kernel y Hardware (`ally_native_control.py`)
 
 ### 2.1. Detección de Modelo (`detectar_hardware`)
-Lee `/sys/devices/virtual/dmi/id/product_name` para identificar automáticamente la consola, ajustar sus límites seguros de TDP y determinar si soporta iluminación RGB:
-* **`RC72LA` / `Ally X` (ROG Ally X) y `RC71L` / `Ally` (ROG Ally Z1 / Z1 Extreme):** Rango TDP de `7W` a **`25W` en batería** y hasta **`30W` conectado a corriente AC**, con control RGB habilitado.
-* **ASUS ROG Xbox Ally / Ally X (`RC73` / `RC73XA`):** Soporte nativo para TDP, energía y ventiladores mediante `asus-armoury` y `hwmon`; el control de iluminación RGB se oculta y desactiva automáticamente en estos modelos.
+* **`RC72LA` / `Ally X` (ROG Ally X) y `RC71L` / `Ally` (ROG Ally Z1 / Z1 Extreme):** Rango TDP de `7W` a **`25W` en batería** y hasta **`30W` conectado a corriente AC**, reloj GPU dinámico (`800–2700 MHz` en Z1E / Ally X, `800–2500 MHz` en Z1) y control RGB + vibración háptica habilitados.
+* **ASUS ROG Xbox Ally (`RC73YA`, Ryzen Z2 A):** Rango TDP hasta `20W` (`24W` Boost), reloj GPU dinámico (`400–1800 MHz`); oculta automáticamente las secciones de RGB y vibración cuando el kernel no expone dichos nodos HID.
+* **ASUS ROG Xbox Ally X (`RC73XA`, Ryzen AI Z2 Extreme):** Rango TDP hasta `35W`, reloj GPU dinámico (`800–2900 MHz`); adapta automáticamente la interfaz según los nodos HID disponibles en el kernel.
+
 
 ### 2.2. Perfiles de Energía, TDP, Boost y Batería (`sysfs`)
 * **Perfil ACPI:** `/sys/firmware/acpi/platform_profile` (`low-power` / `quiet`, `balanced`, `performance`).
@@ -83,6 +84,8 @@ Para evitar conflictos con el sistema de foco espacial de SteamUI (`GamepadUI`),
 * **Navegación por niveles y subtarjetas:** Permite desplazarse entre controles, ajustar sliders de forma continua manteniendo pulsada izquierda/derecha y cambiar de pestaña con `LB` / `RB`.
 * **Gráfica interactiva SVG de curva térmica:** Renderiza en tiempo real los 8 puntos de temperatura/velocidad con indicador térmico activo (`estado.temp`), permitiendo arrastrar nodos por pantalla táctil o editarlos punto por punto con el mando, alternando mediante selector nativo persistente (`localStorage`) con la vista de deslizadores.
 * **Sonidos nativos de interfaz (`deck_ui_*.wav`):** Detecta automáticamente los efectos de audio locales de Steam (`~/.local/share/Steam/steamui/sounds/` nativo o Flatpak) y los reproduce sin latencia mediante `pw-play`/`paplay` de forma asíncrona con control anti-solapamiento (`40 ms`) y botón rápido de silencio persistente (`ally_sfx_mute`) en la cabecera.
+* **Perfiles aislados por juego (`perfiles_juegos`):** Detecta el `AppID` activo de Steam (ignorando launchers auxiliares como Rockstar, EA o Ubisoft para conservar el juego real) y muestra una subsección navegable en el QAM (`A` entra directo al interruptor seguro `ON/OFF`, `B` sale) con indicador dinámico `Aplicando...` ligado a la confirmación real del hardware más un margen anti-spam de `1 s`.
+* **Sonidos nativos de interfaz (`deck_ui_*.wav`):** Detecta automáticamente los efectos de audio locales de Steam (`~/.local/share/Steam/steamui/sounds/` nativo o Flatpak) y los reproduce sin latencia mediante `pw-play`/`paplay` de forma asíncrona con control anti-solapamiento (`40 ms`) y silencio global persistente (`sonido_ui` en `/etc/ally-native-control.json`) que sobrevive a reinicios y suspensiones.
 
 ---
 
@@ -98,7 +101,7 @@ Guarda todas las preferencias del usuario mediante escritura atómica (`tempfile
 
 ### 4.2. Servicios `systemd` y Hooks de Energía
 * **`ally-native-control.service`:** Servicio `systemd` a nivel de sistema ejecutado como `root`. Mantiene el socket Unix activo, supervisa transiciones de cargador AC y condiciones térmicas en segundo plano, y reaplica la última configuración al iniciar (`boot`).
-* **`/etc/systemd/system-sleep/ally-native-control`:** Hook de suspensión ubicado en `/etc/` (totalmente compatible con sistemas de archivos inmutables como SteamOS y Bazzite) que detiene el demonio antes de suspender (`pre`) y lo reinicia tras despertar (`post`) para restaurar límites de TDP, curvas de ventilación, LEDs RGB y ganancia de vibración.
+* **`/etc/systemd/system-sleep/ally-native-control`:** Hook de suspensión ubicado en `/etc/` (compatible con sistemas inmutables como SteamOS y Bazzite) que antes de dormir (`pre`) libera el reloj manual de GPU (`r` + `c` y `auto`) y devuelve los ventiladores a modo automático (`pwm*_enable = 2`) para evitar bloqueos en `s2idle`, y al despertar (`post`) sondea activamente `sysfs`/`hwmon`/`amdgpu` (`esperar_hardware_listo`) antes de restaurar el perfil activo.
 * **`ally-steam-bridge.service`:** Servicio `systemd --user` que conecta el QAM de Steam Big Picture con el socket del demonio sin requerir privilegios elevados.
 
 ---

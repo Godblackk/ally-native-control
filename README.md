@@ -160,8 +160,11 @@
 * **🎮 Integración Nativa con Modo Juego (Steam CEF):**
   * Aparece integrado en el panel lateral de acceso rápido (QAM) dentro de Steam Big Picture / Modo Juego.
   * Manejo completo de la interfaz con mandos, tanto los integrados de la consola como mandos externos.
+* **🎮 Perfiles Aislados por Juego (`perfiles_juegos`):**
+  * Detecta automáticamente el juego activo en Steam (ignorando launchers auxiliares como Rockstar, EA o Ubisoft) y permite guardar configuraciones independientes de TDP, CPU, GPU, ventiladores, RGB y vibración por cada título.
+  * Subsección segura en el QAM (`A` entra directo al interruptor `ON/OFF`, `B` sale) con indicador dinámico `Aplicando...` ligado a la confirmación real del hardware más un margen anti-spam de `1 s`.
 * **🔊 Sonidos Nativos de Interfaz (Steam Deck UI):**
-  * Reproduce de forma instantánea los efectos de sonido oficiales de Steam Big Picture al navegar, cambiar pestañas, ajustar deslizadores o alcanzar topes, con botón rápido de silencio en la cabecera y detección automática del sistema de audio.
+  * Reproduce de forma instantánea los efectos de sonido oficiales de Steam Big Picture al navegar, cambiar pestañas, ajustar deslizadores o alcanzar topes, con botón rápido de silencio global persistente (`sonido_ui`) que sobrevive a reinicios, apagados y suspensiones.
 * **❄️ Curvas de Ventilación Personalizadas:**
   * Gráfica interactiva de 8 puntos de temperatura/velocidad (`pwm1_auto_point*`) con punto térmico en vivo, edición táctil o con mando, vista alternativa de deslizadores y preajustes (Silencioso, Equilibrado, Turbo), tanto en Escritorio como en Modo Juego.
 * **🌈 Iluminación RGB y Vibración Háptica:**
@@ -175,8 +178,7 @@
 * **🔒 Demon Persistente sin `sudo` y Protección Inteligente:**
   * **Respuesta Instantánea (`Unix Domain Socket`):** Comunicación directa en memoria (`< 1 ms`) mediante grupo dedicado `allycontrol`, sin abrir procesos `sudo` en cada ajuste.
   * **Persistencia ante Cargador AC y Perfiles del Sistema:** Detecta automáticamente cuando conectas o desconectas el cargador (o cuando el sistema cambia el perfil ACPI) y restaura al instante tanto tu **límite de TDP** como **tu curva/velocidad de ventiladores**.
-
-
+  * **Suspensión (`s2idle`) y Arranque Adaptativo Blindados:** Libera los límites manuales de GPU y devuelve los ventiladores a modo automático antes de suspender, y sondea activamente `sysfs`/`hwmon`/`amdgpu` al arrancar o despertar (sin tiempos fijos) para restaurar el perfil activo sin cuelgues.
 
 ---
 
@@ -192,7 +194,8 @@
 ### Compatibilidad de Hardware y Sistemas
 
 * **ASUS ROG Ally (Z1 / Z1 Extreme - 2023) y Ally X (2024):** Compatibilidad completa con ajuste de TDP (**hasta 25W en batería / 30W en corriente**), control de ventiladores, iluminación RGB nativa y límite de carga al 80%.
-* **ASUS ROG Xbox Ally / Ally X (2025):** Soporte nativo para control de TDP, energía, ventiladores y vibración mediante `asus-armoury` y `hwmon`. *(Nota: los controles de iluminación **RGB se ocultan automáticamente** en este modelo, conservando la sección de vibración cuando el kernel la expone).*
+* **ASUS ROG Xbox Ally (`RC73YA`) / Ally X (`RC73XA`):** Soporte nativo para control de TDP (`hasta 20 W` / `24 W Boost` en Xbox Ally y `hasta 35 W` en Xbox Ally X), frecuencia GPU dinámica (`400–1800 MHz` y `800–2900 MHz` respectivamente), energía y ventiladores mediante `asus-armoury` y `hwmon`. *(Nota: las secciones de **RGB y Vibración se ocultan automáticamente** cuando el kernel no expone dichos nodos HID).*
+
 
 
 ### ⚠️ Nota sobre Otros Gestores de Control
