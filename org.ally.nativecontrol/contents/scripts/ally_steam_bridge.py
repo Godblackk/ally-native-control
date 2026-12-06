@@ -1595,8 +1595,10 @@ JS_INJECT = """
         const tienePerif = tieneRgb || tieneVib;
         const tabRgbBtn = sec.querySelector("#ally-tab-rgb");
         if (tabRgbBtn) tabRgbBtn.style.display = tienePerif ? "flex" : "none";
-        const rgbControls = sec.querySelector("#ally-rgb-controls");
-        if (rgbControls) rgbControls.style.display = tieneRgb ? "block" : "none";
+        const rgbRow = sec.querySelector("#ally-row-rgb-activo");
+        if (rgbRow) rgbRow.style.display = tieneRgb ? "flex" : "none";
+        const rgbControles = sec.querySelector("#ally-rgb-controls");
+        if (rgbControles) rgbControles.style.display = tieneRgb ? "block" : "none";
         if (!tienePerif && tabActiva === "rgb" && sec.__activarPestana) {
             sec.__activarPestana("tdp");
         }
@@ -1604,6 +1606,9 @@ JS_INJECT = """
         const vibSec = sec.querySelector("#ally-vib-section");
         if (vibSec) {
             vibSec.style.display = tieneVib ? "block" : "none";
+            vibSec.style.marginTop = tieneRgb ? "12px" : "0";
+            vibSec.style.paddingTop = tieneRgb ? "12px" : "0";
+            vibSec.style.borderTop = tieneRgb ? "1px solid #2a475e" : "none";
             const vAct = estado.vib_activa !== false;
             const vPct = Math.max(10, Math.min(100, parseInt(estado.vib_pct, 10) || 100));
             const vBadge = sec.querySelector("#ally-vib-activo-badge");
@@ -2240,7 +2245,7 @@ JS_INJECT = """
                             if (el.dataset && el.dataset.activo === "1") return true;
                             const bg = (el.style.backgroundColor || el.style.background || "").toLowerCase();
                             const bd = (el.style.borderColor || el.style.border || "").toLowerCase();
-                            return bg.includes("102, 192, 244") || bg.includes("#66c0f4") || bg.includes("42, 71, 94") || bg.includes("#2a475e") || bd.includes("102, 192, 244") || bd.includes("#66c0f4");
+                            return bg.includes("102, 192, 244") || bg.includes("#66c0f4") || bg.includes("42, 71, 94") || bg.includes("#2a475e")|| bd.includes("102, 192, 244") || bd.includes("#66c0f4");
                     });
                     __allyEnfocarElemento(activo || h.at(0));
                 }
