@@ -73,6 +73,8 @@ PlasmoidItem {
     property var curvaPuntos: Array(15, 25, 40, 55, 70, 85, 95, 100)
     signal curvaActualizada()
 
+    property int cpuMhz: 0
+    property int gpuMhz: 0
     property int cpuRpm: 0
     property int gpuRpm: 0
     property int cpuTemp: 0
@@ -176,6 +178,8 @@ PlasmoidItem {
                         root.tabActual = 0
                     }
                     if (info.soporta_vib !== undefined) root.soportaVib = Boolean(info.soporta_vib)
+                    root.cpuMhz = info.cpu_mhz || 0
+                    root.gpuMhz = info.gpu_mhz || 0
                     root.cpuRpm = info.cpu_rpm || 0
                     root.gpuRpm = info.gpu_rpm || 0
                     root.cpuTemp = info.temp || 0
@@ -388,41 +392,83 @@ PlasmoidItem {
                 }
             }
 
-            // Telemetría compacta en una sola franja
-            RowLayout {
+            // Tarjeta de telemetría en 6 columnas holgadas para KDE Plasma
+            Rectangle {
                 Layout.fillWidth: true
-                spacing: Kirigami.Units.smallSpacing
+                implicitHeight: telGrid.implicitHeight + 12
+                radius: 6
+                color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
+                border.width: 1
+                border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1)
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    PlasmaComponents.Label { text: "CPU"; opacity: 0.6; font.pointSize: 8 }
-                    PlasmaComponents.Label { text: root.cpuRpm + " RPM"; font.pointSize: 9; font.bold: true }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    PlasmaComponents.Label { text: "GPU"; opacity: 0.6; font.pointSize: 8 }
-                    PlasmaComponents.Label { text: root.gpuRpm + " RPM"; font.pointSize: 9; font.bold: true }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    PlasmaComponents.Label { text: "APU"; opacity: 0.6; font.pointSize: 8 }
+                GridLayout {
+                    id: telGrid
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    columns: 6
+                    columnSpacing: 6
+                    rowSpacing: 2
+
+                    // Fila 1: Títulos
+                    PlasmaComponents.Label { text: "CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                    PlasmaComponents.Label { text: "GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                    PlasmaComponents.Label { text: "APU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                    PlasmaComponents.Label { text: t("consumption"); opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                    PlasmaComponents.Label { text: "Fan CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                    PlasmaComponents.Label { text: "Fan GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+
+                    // Fila 2: Valores en una sola línea uniforme
+                    PlasmaComponents.Label {
+                        text: root.cpuMhz + " MHz"
+                        font.pointSize: 8.5
+                        font.bold: true
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    PlasmaComponents.Label {
+                        text: root.gpuMhz + " MHz"
+                        font.pointSize: 8.5
+                        font.bold: true
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                    }
                     PlasmaComponents.Label {
                         text: root.cpuTemp + " °C"
-                        font.pointSize: 9
+                        font.pointSize: 8.5
                         font.bold: true
-                        color: root.cpuTemp >= 80 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                        color:  root.cpuTemp >= 86 ? "#ef4444" : // Rojo (>= 86 °C)
+                                root.cpuTemp >= 76 ? "#f97316" : // Naranja (76 - 85 °C)
+                                root.cpuTemp >= 66 ? "#eab308" : // Amarillo (66 - 75 °C)
+                                root.cpuTemp >= 49 ? "#22c55e" : // Verde (49 - 65 °C)
+                                                    "#38bdf8"   // Cian / Azul (<= 48 °C)
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    PlasmaComponents.Label {
+                        text: root.apuWatts + " W"
+                        font.pointSize: 8.5
+                        font.bold: true
+                        color: Kirigami.Theme.positiveTextColor
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    PlasmaComponents.Label {
+                        text: root.cpuRpm + " RPM"
+                        font.pointSize: 8.5
+                        font.bold: true
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    PlasmaComponents.Label {
+                        text: root.gpuRpm + " RPM"
+                        font.pointSize: 8.5
+                        font.bold: true
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
                     }
                 }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    PlasmaComponents.Label { text: t("consumption"); opacity: 0.6; font.pointSize: 8 }
-                    PlasmaComponents.Label { text: root.apuWatts + " W"; font.pointSize: 8.5; font.bold: true }
-                }
             }
+
 
             RowLayout {
                 Layout.fillWidth: true

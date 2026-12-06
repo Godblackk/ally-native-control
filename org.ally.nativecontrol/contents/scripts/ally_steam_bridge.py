@@ -392,6 +392,8 @@ JS_INJECT = """
         bat_tiempo: "AC",
         temp: "--",
         watts: "--",
+        cpuMhz: 0,
+        gpuMhz: 0,
         cpu_rpm: 0,
         gpu_rpm: 0,
         curva: CURVA_DEF.slice(),
@@ -631,27 +633,28 @@ JS_INJECT = """
             </div>
 
             <div style="background: #1b2838; border-radius: 6px; padding: 7px 6px; margin-bottom: 10px;">
-                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center;">
-                    <div>
-                        <div style="font-size: 10px; color: #8b929a;">CPU</div>
-                        <strong id="ally-tel-cpu" style="font-size: 11px; color: #d6eaf8;">0 RPM</strong>
+                <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; text-align: center; align-items: start;">
+                    <div style="display: flex; flex-direction: column; align-items: center;">
+                        <div style="font-size: 9.5px; color: #8b929a;">CPU</div>
+                        <strong id="ally-tel-cpu" style="font-size: 9.5px; color: #d6eaf8;">0 MHz</strong>
                     </div>
-                    <div>
-                        <div style="font-size: 10px; color: #8b929a;">GPU</div>
-                        <strong id="ally-tel-gpu" style="font-size: 11px; color: #d6eaf8;">0 RPM</strong>
+                    <div style="display: flex; flex-direction: column; align-items: center;">
+                        <div style="font-size: 9.5px; color: #8b929a;">GPU</div>
+                        <strong id="ally-tel-gpu" style="font-size: 9.5px; color: #d6eaf8;">0 MHz</strong>
                     </div>
-                    <div>
-                        <div style="font-size: 10px; color: #8b929a;">APU</div>
-                        <strong id="ally-tel-temp" style="font-size: 11px; color: #f5b041;">-- °C</strong>
+                    <div style="display: flex; flex-direction: column; align-items: center;">
+                        <div style="font-size: 9.5px; color: #8b929a;">APU</div>
+                        <strong id="ally-tel-temp" style="font-size: 10.5px; color: #f5b041;">-- °C</strong>
                     </div>
-                    <div>
-                        <div style="font-size: 10px; color: #8b929a;">Chip</div>
-                        <strong id="ally-tel-watts" style="font-size: 11px; color: #58d68d;">-- W</strong>
+                    <div style="display: flex; flex-direction: column; align-items: center;">
+                        <div style="font-size: 9.5px; color: #8b929a;">Chip</div>
+                        <strong id="ally-tel-watts" style="font-size: 10.5px; color: #58d68d;">-- W</strong>
                     </div>
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.07); margin-top: 6px; padding-top: 5px; font-size: 11px;">
-                    <span style="color: #8b929a;"><span id="ally-tel-bat-lbl">🔋 ${t("consumption")}:</span> <strong id="ally-tel-bat-watts" style="color: #dcdedf;">0.0 W</strong></span>
-                    <span style="color: #8b929a;"><span id="ally-tel-tiempo-lbl">${t("remaining")}:</span> <strong id="ally-tel-bat-tiempo" style="color: #66c0f4;">AC</strong></span>
+                    <div style="display: flex; flex-direction: column; align-items: center;">
+                        <div style="font-size: 9.5px; color: #8b929a;">Fans</div>
+                        <div id="ally-tel-fan-cpu" style="font-size: 7.5px; font-weight: 700; color: #d6eaf8; line-height: 1.05;">C: 0</div>
+                        <div id="ally-tel-fan-gpu" style="font-size: 7.5px; font-weight: 700; color: #d6eaf8; line-height: 1.05;">G: 0</div>
+                    </div>
                 </div>
             </div>
             <div id="ally-game-bar" data-subcard="1" style="background: #1b2838; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; opacity: 0.45; pointer-events: none; transition: opacity 0.15s;">
@@ -1648,10 +1651,21 @@ JS_INJECT = """
             btnSync.style.pointerEvents = perfilJuegoOn ? "none" : "auto";
         }
         sec.querySelector("#ally-tel-ac").textContent = estado.ac_conectado ? "AC" : "BAT";
-        sec.querySelector("#ally-tel-temp").textContent = `${estado.temp ?? "--"} °C`;
+        const tempVal = Number(estado.temp ?? 0);
+        const tempEl = sec.querySelector("#ally-tel-temp");
+        tempEl.textContent = `${estado.temp ?? "--"} °C`;
+        tempEl.style.color = tempVal >= 86 ? "#ef4444" : // Rojo (>= 86 °C)
+                             tempVal >= 76 ? "#f97316" : // Naranja (76 - 85 °C)
+                             tempVal >= 66 ? "#eab308" : // Amarillo (66 - 75 °C)
+                             tempVal >= 49 ? "#58d68d" : // Verde (49 - 65 °C)
+                                             "#38bdf8";  // Cian / Azul (<= 48 °C)
         sec.querySelector("#ally-tel-watts").textContent = `${estado.watts ?? "--"} W`;
-        sec.querySelector("#ally-tel-cpu").textContent = `${estado.cpu_rpm ?? 0} RPM`;
-        sec.querySelector("#ally-tel-gpu").textContent = `${estado.gpu_rpm ?? 0} RPM`;
+        sec.querySelector("#ally-tel-cpu").textContent = `${estado.cpu_mhz ?? 0} MHz`;
+        sec.querySelector("#ally-tel-gpu").textContent = `${estado.gpu_mhz ?? 0} MHz`;
+        const fanCpuEl = sec.querySelector("#ally-tel-fan-cpu");
+        const fanGpuEl = sec.querySelector("#ally-tel-fan-gpu");
+        if (fanCpuEl) fanCpuEl.textContent = `C: ${estado.cpu_rpm ?? 0}`;
+        if (fanGpuEl) fanGpuEl.textContent = `G: ${estado.gpu_rpm ?? 0}`;
         const acEl = sec.querySelector("#ally-tel-ac");
         const pctBat = estado.bat_pct ?? 100;
         if (estado.ac_conectado) {
@@ -2423,6 +2437,8 @@ JS_INJECT = """
             if (editandoReciente) {
                 estado.temp = nuevo.temp;
                 estado.watts = nuevo.watts;
+                estado.cpu_mhz = nuevo.cpu_mhz;
+                estado.gpu_mhz = nuevo.gpu_mhz;
                 estado.cpu_rpm = nuevo.cpu_rpm;
                 estado.gpu_rpm = nuevo.gpu_rpm;
                 estado.ac_conectado = nuevo.ac_conectado;

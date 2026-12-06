@@ -173,14 +173,13 @@
   * **Vibration Intensity Control (`10%–100%` + ON/OFF):** Hardware MCU gain adjustment (`vibration_intensity` + `apply_all`) with an instant haptic test pulse (`EV_FF` / `FF_RUMBLE`) when releasing the slider, fully synced between Desktop and Game Mode.
 * **🔋 Battery Health & Real-Time Monitoring:**
   * Charge limit set to **80%** (Battery Care) or **100%** (Full Charge).
-  * Live telemetry: CPU/GPU temperatures, RPM for both fans, APU package power draw, battery percentage, and charging status.
+  * Real-time telemetry: live **CPU and GPU frequencies in MHz**, APU temperature with dynamic RGB matching, fan RPM, APU power draw, and battery status.
 * **🌐 Automatic Multi-Language Support:**
   * Automatically detects your system language and adapts both the Desktop and Game Mode interfaces into **Spanish, English, Portuguese, French, German, Japanese, and Simplified Chinese** *(defaulting to **English** for any other language)*.
 * **🔒 `sudo`-less Background Daemon & Smart Protection:**
   * **Instant Response (`Unix Domain Socket`):** Direct in-memory IPC (`< 1 ms`) via a dedicated `allycontrol` group without spawning `sudo` processes on every slider change.
   * **AC Charger & System Profile Persistence:** Automatically detects AC plug/unplug events or external ACPI profile overrides and immediately restores both your **TDP limit** and **custom fan curve/speed**.
-  * **Hardened `s2idle` Suspend/Resume & Adaptive Boot:** Releases manual GPU clock caps and returns fans to automatic mode prior to suspend, and actively polls `sysfs`/`hwmon`/`amdgpu` on boot or resume (with zero hardcoded delays) to restore the active profile without hangs.
-
+  * **Hardened `s2idle` Suspend, Shutdown (`SIGTERM`) & Adaptive Boot:** Resets manual GPU caps and fans before suspend/shutdown (`Before=shutdown.target`), polling `sysfs`/`amdgpu` on boot or resume.
 
 ---
 
@@ -246,13 +245,6 @@
   ```
 
 </details>
-
----
-
-## 📚 Technical Documentation
-
-Want to know how `sudoers` privilege isolation, the Steam WebSocket bridge, or kernel `sysfs` paths work under the hood?  
-👉 Check out the **[Technical Architecture Guide (ARQUITECTURA.en.md)](ARQUITECTURA.en.md)**.
 
 ---
 

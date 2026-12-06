@@ -164,12 +164,15 @@ echo "70" ; echo "# $(msg 'Iniciando demonio de hardware y protección de perfil
 printf "[Unit]
 Description=Ally Native Control Hardware Daemon
 After=multi-user.target power-profiles-daemon.service
+Before=shutdown.target reboot.target halt.target
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/python3 $ALLY_SCRIPT --daemon
 Restart=always
 RestartSec=1
+TimeoutStopSec=3s
+KillMode=control-group
 
 [Install]
 WantedBy=multi-user.target
@@ -247,6 +250,8 @@ Type=simple
 ExecStart=/usr/bin/python3 $PLASMOID_DIR/contents/scripts/ally_steam_bridge.py
 Restart=always
 RestartSec=3
+TimeoutStopSec=2s
+KillMode=control-group
 
 [Install]
 WantedBy=default.target

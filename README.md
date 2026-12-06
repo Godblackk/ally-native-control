@@ -172,13 +172,13 @@
   * **Control de Intensidad de Vibración (`10%–100%` + ON/OFF):** Ajuste de ganancia hardware del controlador (`vibration_intensity` + `apply_all`) con pulso háptico instantáneo de prueba (`EV_FF` / `FF_RUMBLE`) al ajustar el deslizador y sincronización entre Escritorio y Modo Juego.
 * **🔋 Salud de Batería y Monitorización en Tiempo Real:**
   * Límite de carga al **80%** (Cuidado de batería) o **100%** (Carga completa).
-  * Telemetría directa: temperatura de CPU/GPU, RPM de ambos ventiladores, consumo energético del paquete APU, porcentaje y estado de batería.
+  * Telemetría directa en tiempo real: frecuencias de **CPU y GPU en MHz**, temperatura APU con colores RGB dinámicos, RPM de ventiladores, consumo energético y estado de batería.
 * **🌐 Soporte Multi-idioma Automático:**
   * Detecta automáticamente el idioma del sistema y adapta la interfaz de escritorio y Modo Juego en **Español, Inglés, Portugués, Francés, Alemán, Japonés y Chino Simplificado** *(con **Inglés** por defecto para cualquier otro idioma)*.
 * **🔒 Demon Persistente sin `sudo` y Protección Inteligente:**
   * **Respuesta Instantánea (`Unix Domain Socket`):** Comunicación directa en memoria (`< 1 ms`) mediante grupo dedicado `allycontrol`, sin abrir procesos `sudo` en cada ajuste.
   * **Persistencia ante Cargador AC y Perfiles del Sistema:** Detecta automáticamente cuando conectas o desconectas el cargador (o cuando el sistema cambia el perfil ACPI) y restaura al instante tanto tu **límite de TDP** como **tu curva/velocidad de ventiladores**.
-  * **Suspensión (`s2idle`) y Arranque Adaptativo Blindados:** Libera los límites manuales de GPU y devuelve los ventiladores a modo automático antes de suspender, y sondea activamente `sysfs`/`hwmon`/`amdgpu` al arrancar o despertar (sin tiempos fijos) para restaurar el perfil activo sin cuelgues.
+  * **Suspensión (`s2idle`), Apagado (`SIGTERM`) y Arranque Adaptativo Blindados:** Libera límites de GPU y restablece ventiladores en suspensión/apagado (`Before=shutdown.target`), sondeando `sysfs`/`amdgpu` al iniciar o despertar.
 
 ---
 

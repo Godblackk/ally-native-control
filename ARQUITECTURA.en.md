@@ -82,7 +82,6 @@ To prevent conflicts with SteamUI's spatial focus system (`GamepadUI`), the inje
 * **Selective event interception:** Captures controller inputs (`UP`, `DOWN`, `LEFT`, `RIGHT`, `A`, `B`, `LB`, `RB`) whenever navigation inside the Ally section is active, allowing the user to exit with `B`, with the **Steam / QAM (`...`)** buttons, or by navigating back from the first item.
 * **Level and sub-card navigation:** Allows moving across controls, smoothly adjusting sliders by holding left/right, and switching tabs with `LB` / `RB`.
 * **Interactive SVG thermal fan curve graph:** Renders the 8 temperature/speed nodes with a live thermal dot (`estado.temp`), supporting direct touch dragging or per-node gamepad editing, switchable via a persistent native selector (`localStorage`) with the slider view.
-* **Native UI sound effects (`deck_ui_*.wav`):** Automatically detects local Steam audio assets (`~/.local/share/Steam/steamui/sounds/` native or Flatpak) and plays them asynchronously with zero latency via `pw-play`/`paplay`, featuring anti-overlap throttling (`40 ms`) and a persistent quick mute toggle (`ally_sfx_mute`) in the header.
 * **Per-game isolated profiles (`perfiles_juegos`):** Detects the active Steam `AppID` (ignoring helper launchers such as Rockstar, EA, or Ubisoft to preserve the actual game) and renders a navigable sub-section in the QAM (`A` enters directly onto the safe `ON/OFF` toggle, `B` exits) with a dynamic `Applying...` state tied to real hardware confirmation plus a `1 s` anti-spam guard.
 * **Native UI sound effects (`deck_ui_*.wav`):** Automatically detects local Steam audio assets (`~/.local/share/Steam/steamui/sounds/` native or Flatpak) and plays them asynchronously with zero latency via `pw-play`/`paplay`, featuring anti-overlap throttling (`40 ms`) and global persistent muting (`sonido_ui` in `/etc/ally-native-control.json`) across reboots and suspend cycles.
 
@@ -99,7 +98,7 @@ Stores all user preferences via atomic writes (`tempfile` + `os.replace`) to pre
 * Haptic vibration configuration (`vib_activa`, `vib_vincular`, `vib_izq`, `vib_der`).
 
 ### 4.2. `systemd` Services & Power Hooks
-* **`ally-native-control.service`:** System-level `systemd` service running as `root`. Keeps the Unix socket active, monitors AC adapter transitions and thermal conditions in the background, and reapplies the last saved state on startup (`boot`).
+* **`ally-native-control.service`:** System-level `systemd` service running as `root` (`Before=shutdown.target`, `TimeoutStopSec=3s`) to manage the Unix socket, monitor AC/thermal state, and reset GPU/fans to auto upon `SIGTERM`.
 * **`/etc/systemd/system-sleep/ally-native-control`:** Sleep hook placed under `/etc/` (fully compatible with immutable filesystems such as SteamOS and Bazzite) that stops the daemon before suspend (`pre`) and restarts it upon resume (`post`) to restore TDP limits, fan curves, RGB LEDs, and vibration gain.
 * **`ally-steam-bridge.service`:** User-level `systemd --user` service bridging the Steam Big Picture QAM with the daemon socket without elevated privileges.
 

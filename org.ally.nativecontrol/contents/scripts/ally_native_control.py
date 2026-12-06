@@ -1056,7 +1056,36 @@ def iniciar_demonio():
     finally:
         srv.close()
         if os.path.exists(SOCKET_PATH):
-            os.unlink(SOCKET_PATH)
+            try:
+                os.unlink(SOCKET_PATH)
+            except Exception:
+                pass
+        # Restaurar hardware a automático al apagar (evita bloqueos ACPI/EC)
+        try:
+            if CMD_LOCK.acquire(timeout=1.5):
+                try:
+                    # 1. Ventiladores a auto (pwm1_enable = 2, pwm2_enable = 2)
+                    hw_fan = buscar_hwmon("asus_custom_fan_curve")
+                    if hw_fan:
+                        for n in (1, 2):
+                            p = os.path.join(hw_fan, f"pwm{n}_enable")
+                            if os.path.exists(p):
+                                with open(p, "w") as f:
+                                    f.write("2")
+                    # 2. Reloj de GPU a auto ("r" y "c" en pp_od_clk_voltage)
+                    for card in glob.glob("/sys/class/drm/card*/device/pp_od_clk_voltage"):
+                        with open(card, "w") as f:
+                            f.write("r")
+                        with open(card, "w") as f:
+                            f.write("c")
+                    for dpm in glob.glob("/sys/class/drm/card*/device/power_dpm_force_performance_level"):
+                        with open(dpm, "w") as f:
+                            f.write("auto")
+                finally:
+                    CMD_LOCK.release()
+        except Exception:
+            pass
+
 
 def cliente_socket(argv):
     if not os.path.exists(SOCKET_PATH):
