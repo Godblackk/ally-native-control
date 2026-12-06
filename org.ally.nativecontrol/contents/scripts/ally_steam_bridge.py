@@ -61,8 +61,8 @@ def leer_estado_str():
         with open(CONFIG_SISTEMA, "r") as f:
             cfg = json.load(f)
             datos["sync_modos"] = cfg.get("sync_modos", True)
+            datos["sonido_ui"] = cfg.get("sonido_ui", True)
             fuente = cfg if datos["sync_modos"] else cfg.get("perfiles_modo", {}).get("game", cfg)
-
             jid = JUEGO_ACTUAL_ID
             datos["juego_activo_id"] = jid
             datos["juego_icono_b64"] = JUEGO_ICONO_B64 if jid else ""
@@ -309,6 +309,14 @@ SFX_AVAILABLE = "true" if (SFX_PLAYER and SFX_FILES) else "false"
 
 def reproducir_sfx_steam(tipo):
     global _SFX_LAST_TS, _SFX_PROC
+
+    try:
+        with open(CONFIG_SISTEMA, "r") as f:
+            if json.load(f).get("sonido_ui") is False:
+                return
+    except Exception:
+        pass
+
     ruta = SFX_FILES.get(tipo)
     if not SFX_PLAYER or not ruta:
         return
@@ -343,14 +351,27 @@ JS_INJECT = """
 
     let aplicandoPerfilJuego = false;
     let timerAplicandoJuego = null;
+    let tsInicioAplicando = 0;
     function iniciarBloqueoAplicando() {
         aplicandoPerfilJuego = true;
+        tsInicioAplicando = Date.now();
         if (timerAplicandoJuego) clearTimeout(timerAplicandoJuego);
         timerAplicandoJuego = setTimeout(() => {
             aplicandoPerfilJuego = false;
             actualizarUI();
-        }, 2200);
+        }, 4000);
     }
+    function finalizarBloqueoAplicando() {
+        if (!aplicandoPerfilJuego) return;
+        const transcurrido = Date.now() - tsInicioAplicando;
+        const restante = Math.max(0, 1000 - transcurrido);
+        if (timerAplicandoJuego) clearTimeout(timerAplicandoJuego);
+        timerAplicandoJuego = setTimeout(() => {
+            aplicandoPerfilJuego = false;
+            actualizarUI();
+        }, restante);
+    }
+
     let estado = {
         modelo: "Ally X Native Control",
         soporta_rgb: true,
@@ -358,6 +379,7 @@ JS_INJECT = """
         vib_activa: true,
         vib_pct: 100,
         sync_modos: true,
+        sonido_ui: true,
         perfil: 2,
         tdp_manual: false,
         tdp: 30,
@@ -455,13 +477,18 @@ JS_INJECT = """
                     border: 2px solid #0e141b;
                     cursor: pointer;
                 }
-                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-pane-rgb button):not(input[type="range"]) {
+                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]) {
                     background-color: rgba(255, 255, 255, 0.14) !important;
                     outline: 1.5px solid rgba(255, 255, 255, 0.75) !important;
                     box-shadow: none !important;
                     border-radius: 6px;
                     transition: background-color 0.08s ease;
                 }
+                #ally-center-qam-section #ally-wrap-game-toggle.ally-gp-focus {
+                    outline: 2.5px solid #ffffff !important;
+                    box-shadow: 0 0 10px rgba(255, 255, 255, 0.75) !important;
+                    }
+
                 #ally-center-qam-section #ally-row-fan-modo,
                 #ally-center-qam-section #ally-perfil-wrapper,
                 #ally-center-qam-section #ally-row-manual,
@@ -473,16 +500,10 @@ JS_INJECT = """
                 #ally-center-qam-section #ally-row-vincular,
                 #ally-center-qam-section #ally-row-rgb-activo,
                 #ally-center-qam-section #ally-row-vib-activo {
-
                     padding: 4px 8px !important;
                     margin-left: -8px !important;
                     margin-right: -8px !important;
                     border-radius: 6px;
-                }
-                #ally-center-qam-section input[type="range"]:not(.ally-pt) {
-                    width: calc(100% - 16px) !important;
-                    margin-left: 8px !important;
-                    margin-right: 8px !important;
                 }
                 #ally-center-qam-section #ally-tdp-slider {
                     margin-top: 4px !important;
@@ -511,7 +532,6 @@ JS_INJECT = """
                     outline-offset: 1px !important;
                     box-shadow: none !important;
                 }
-
                 #ally-center-qam-section #ally-btn-sync-modos.ally-gp-focus {
                     background: #c0392b !important;
                     color: #ffffff !important;
@@ -541,7 +561,7 @@ JS_INJECT = """
                     padding: 4px 6px;
                     margin: -4px -6px;
                 }
-                #ally-center-qam-section .ally-subcard.ally-gp-focus {
+                #ally-center-qam-section #ally-game-bar.ally-gp-focus .ally-subcard.ally-gp-focus {
                     background-color: rgba(255, 255, 255, 0.10) !important;
                     outline: 1.5px solid rgba(255, 255, 255, 0.75) !important;
                 }
@@ -575,7 +595,6 @@ JS_INJECT = """
                     color: #dcdedf;
                     background: rgba(255, 255, 255, 0.16);
                 }
-
                 #ally-center-qam-section #ally-pane-tdp input[type="range"].ally-gp-focus::-webkit-slider-thumb,
                 #ally-center-qam-section #ally-pane-fan input[type="range"].ally-gp-focus::-webkit-slider-thumb,
                 #ally-center-qam-section #ally-pane-rgb input[type="range"].ally-gp-focus::-webkit-slider-thumb {
@@ -596,7 +615,6 @@ JS_INJECT = """
                     border-radius: 50%; animation: allySpin 0.7s linear infinite;
                     vertical-align: -1px; margin-right: 5px;
                 }
-                .ally-game-bar-applying { animation: allyPulseBorder 1s ease-in-out infinite !important; }
 
             </style>
             <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px;">
@@ -636,7 +654,7 @@ JS_INJECT = """
                     <span style="color: #8b929a;"><span id="ally-tel-tiempo-lbl">${t("remaining")}:</span> <strong id="ally-tel-bat-tiempo" style="color: #66c0f4;">AC</strong></span>
                 </div>
             </div>
-            <div id="ally-game-bar" style="background: #1b2838; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; opacity: 0.45; pointer-events: none; transition: opacity 0.15s;">
+            <div id="ally-game-bar" data-subcard="1" style="background: #1b2838; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; opacity: 0.45; pointer-events: none; transition: opacity 0.15s;">
                 <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
                     <div id="ally-game-icon-wrap" style="width: 22px; height: 22px; border-radius: 4px; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #0e141b; border: 1px solid rgba(255,255,255,0.12);">
                         <img id="ally-game-icon" src="" style="display: none; width: 100%; height: 100%; object-fit: cover; filter: grayscale(100%); opacity: 0.55; transition: filter 0.2s, opacity 0.2s;" />
@@ -647,8 +665,10 @@ JS_INJECT = """
                     </span>
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                    <button id="ally-btn-game-del" title="Eliminar perfil" style="display: none; background: rgba(231, 76, 60, 0.16); border: 1px solid rgba(231, 76, 60, 0.5); color: #ff6b6b; border-radius: 4px; padding: 3px 7px; font-size: 11px; font-weight: 700; cursor: pointer;">🗑️</button>
-                    <button id="ally-btn-game-toggle" style="background: #2a475e; color: #8b929a; border: none; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px; cursor: pointer;">OFF</button>
+                    <div role="button" tabindex="0" id="ally-btn-game-del" title="Eliminar perfil" style="display: none; background: rgba(231, 76, 60, 0.35); border: 1px solid #e74c3c; color: #ff7675; border-radius: 4px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer;">🗑️</div>
+                    <div id="ally-wrap-game-toggle" style="padding: 2px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center;">
+                        <span id="ally-btn-game-toggle" style="background: #2a475e; color: #8b929a; border-radius: 4px; padding: 3px 10px; font-size: 11px; font-weight: 700;">OFF</span>
+                    </div>
                 </div>
             </div>
 
@@ -1449,8 +1469,10 @@ JS_INJECT = """
         if (btnSfx) {
             btnSfx.onclick = () => {
                 sfxMute = !sfxMute;
+                estado.sonido_ui = !sfxMute;
                 localStorage.setItem("ally_sfx_mute", sfxMute ? "1" : "0");
                 actualizarIconoSfx();
+                enviarComando({ cmd: "sonido_ui", val: sfxMute ? "0" : "1" });
                 if (!sfxMute) enviarComando({ cmd: "sfx", tipo: "on" });
             };
         }
@@ -1505,7 +1527,7 @@ JS_INJECT = """
             };
         }
 
-        const btnGameToggle = box.querySelector("#ally-btn-game-toggle");
+        const btnGameToggle = box.querySelector("#ally-wrap-game-toggle");
         if (btnGameToggle) {
             btnGameToggle.onclick = () => {
                 if (aplicandoPerfilJuego) return;
@@ -1554,6 +1576,15 @@ JS_INJECT = """
 
     function actualizarUI() {
         const sec = document.getElementById("ally-center-qam-section");
+        if (estado.sonido_ui !== undefined) {
+            const nuevoMute = estado.sonido_ui === false;
+            if (sfxMute !== nuevoMute) {
+                sfxMute = nuevoMute;
+                localStorage.setItem("ally_sfx_mute", sfxMute ? "1" : "0");
+                actualizarIconoSfx();
+            }
+        }
+
         if (!sec) return;
         const hayJuego = Boolean(estado.juego_activo_id);
         const perfilJuegoOn = hayJuego && Boolean(estado.juego_perfil_activo);
@@ -1942,15 +1973,14 @@ JS_INJECT = """
 
             const btnTog = sec.querySelector("#ally-btn-game-toggle");
             if (btnTog) {
-                btnTog.style.pointerEvents = aplicandoPerfilJuego ? "none" : "auto";
+                btnTog.dataset.on = perfilJuegoOn ? "1" : "0";
+                btnTog.style.pointerEvents = "auto";
+                btnTog.style.background = perfilJuegoOn ? "#66c0f4" : "#3d5a73";
+                btnTog.style.color = perfilJuegoOn ? "#0e141b" : "#dbeafe";
                 if (aplicandoPerfilJuego) {
                     btnTog.innerHTML = `<span class="ally-spinner"></span>${t("applying") || "Aplicando..."}`;
-                    btnTog.style.background = "rgba(102, 192, 244, 0.25)";
-                    btnTog.style.color = "#ffffff";
                 } else {
                     btnTog.textContent = perfilJuegoOn ? "ON" : "OFF";
-                    btnTog.style.background = perfilJuegoOn ? "#66c0f4" : "#2a475e";
-                    btnTog.style.color = perfilJuegoOn ? "#0e141b" : "#8b929a";
                 }
             }
 
@@ -1961,7 +1991,6 @@ JS_INJECT = """
                 btnDel.style.opacity = aplicandoPerfilJuego ? "0.45" : "1";
             }
         }
-
     }
 
     function __allyPintarRellenoSlider(sl) {
@@ -2024,7 +2053,7 @@ JS_INJECT = """
         if (mV && __allyEsEditable(mV)) return Array.from(mV.querySelectorAll(".ally-curva-vista-opt")).filter(__allyEsEditable);
         const sel = "[data-subcard='1'], #ally-perfil-badge, #ally-row-fan-modo, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-vincular, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-smt, #ally-row-gpu-manual, .ally-rgb-swatch, button, input[type='range']";
         if (subcard && __allyEsEditable(subcard)) {
-            return Array.from(subcard.querySelectorAll("button, input[type='range'], #ally-row-curva-vista")).filter(__allyEsEditable);
+            return Array.from(subcard.querySelectorAll("button, [role='button'], #ally-wrap-game-toggle, input[type='range'], #ally-row-curva-vista")).filter(__allyEsEditable);
         }
 
         const items = [];
@@ -2033,11 +2062,8 @@ JS_INJECT = """
         const btnSync = document.getElementById("ally-btn-sync-modos");
         if (btnSync && __allyEsEditable(btnSync)) items.push(btnSync);
 
-        const btnGameDel = document.getElementById("ally-btn-game-del");
-        if (btnGameDel && __allyEsEditable(btnGameDel)) items.push(btnGameDel);
-        const btnGameTog = document.getElementById("ally-btn-game-toggle");
-        if (btnGameTog && __allyEsEditable(btnGameTog)) items.push(btnGameTog);
-
+        const gameBar = document.getElementById("ally-game-bar");
+        if (gameBar && __allyEsEditable(gameBar)) items.push(gameBar);
 
         cont.querySelectorAll(sel).forEach(el => {
             if (!__allyEsEditable(el)) return;
@@ -2053,7 +2079,15 @@ JS_INJECT = """
     }
 
     function __allyLimpiarFoco() {
-        if (__allyElFoco) { __allyElFoco.classList.remove("ally-gp-focus"); __allyElFoco = null; }
+        if (__allyElFoco) {
+            __allyElFoco.classList.remove("ally-gp-focus");
+            if (__allyElFoco.id === "ally-btn-game-del") {
+                __allyElFoco.style.setProperty("background", "rgba(231, 76, 60, 0.35)", "important");
+                __allyElFoco.style.removeProperty("outline");
+                __allyElFoco.style.removeProperty("box-shadow");
+            }
+            __allyElFoco = null;
+        }
     }
 
     function __allyEnfocarElemento(el) {
@@ -2061,9 +2095,14 @@ JS_INJECT = """
         if (!el || !__allyEsEditable(el)) return;
         __allyElFoco = el;
         el.classList.add("ally-gp-focus");
+        if (el.id === "ally-btn-game-del") {
+            el.style.setProperty("background", "#e74c3c", "important");
+            el.style.setProperty("color", "#ffffff", "important");
+            el.style.setProperty("outline", "2px solid #ffffff", "important");
+            el.style.setProperty("box-shadow", "0 0 10px rgba(231, 76, 60, 0.85)", "important");
+        }
         try { el.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {}
     }
-
 
     function __allyEnfocarPrimeroDePestana() {
         __allySubcardActiva = null;
@@ -2140,7 +2179,7 @@ JS_INJECT = """
         if (idx < 0) {
             const bs = document.getElementById("ally-btn-sync-modos");
             const bsfx = document.getElementById("ally-btn-sfx-mute");
-            const fb = items.find(e => e !== bs && e !== bsfx) || items.at(0);
+            const fb = (__allySubcardActiva && __allySubcardActiva.id === "ally-game-bar") ? (document.getElementById("ally-wrap-game-toggle") || items.at(0)): (items.find(e => e !== bs && e !== bsfx) || items.at(0));
             idx = items.indexOf(fb);
             __allyEnfocarElemento(fb);
         }
@@ -2197,12 +2236,11 @@ JS_INJECT = """
 
                 const h = __allyObtenerItemsNivel(act);
                 if (h.length) {
-                    const activo = h.find(el => {
-                        if (el.dataset && el.dataset.activo === "1") return true;
-                        const bg = (el.style.backgroundColor || el.style.background || "").toLowerCase();
-                        const bd = (el.style.borderColor || el.style.border || "").toLowerCase();
-                        return bg.includes("102, 192, 244") || bg.includes("#66c0f4") || bg.includes("42, 71, 94") || bg.includes("#2a475e")
-                            || bd.includes("102, 192, 244") || bd.includes("#66c0f4");
+                        const activo = (act.id === "ally-game-bar") ? document.getElementById("ally-wrap-game-toggle"): h.find(el => {
+                            if (el.dataset && el.dataset.activo === "1") return true;
+                            const bg = (el.style.backgroundColor || el.style.background || "").toLowerCase();
+                            const bd = (el.style.borderColor || el.style.border || "").toLowerCase();
+                            return bg.includes("102, 192, 244") || bg.includes("#66c0f4") || bg.includes("42, 71, 94") || bg.includes("#2a475e") || bd.includes("102, 192, 244") || bd.includes("#66c0f4");
                     });
                     __allyEnfocarElemento(activo || h.at(0));
                 }
@@ -2389,6 +2427,7 @@ JS_INJECT = """
             } else {
                 Object.assign(estado, nuevo);
             }
+            finalizarBloqueoAplicando();
             actualizarUI();
         } catch (e) {}
     };
@@ -2518,6 +2557,8 @@ async def manejar_target(ws_url):
                         await ejecutar_ally_async(cmd_args)
                     elif cmd == "sync_modos":
                         await ejecutar_ally_async(["sync_modos", str(payload.get("val", "1"))], modo="game")
+                    elif cmd == "sonido_ui":
+                        await ejecutar_ally_async(["sonido_ui", str(payload.get("val", "1"))], modo="game")
                     elif cmd == "sfx":
                         reproducir_sfx_steam(str(payload.get("tipo", "")))
                     elif cmd == "set_juego_activo":

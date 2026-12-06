@@ -51,8 +51,8 @@ COMANDOS_VALIDOS = {
     "estado", "perfil", "tdp", "boost", "bateria", "smt", "gpu",
     "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan",
     "rgb", "rgb_live", "rgb_tick", "sync_modos", "aplicar_modo",
-    "boot", "vibracion", "ayuda",
-    "set_juego_activo", "toggle_perfil_juego", "borrar_perfil_juego", "limpiar_huerfanos"
+    "boot", "vibracion", "ayuda","set_juego_activo", "toggle_perfil_juego",
+    "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui"
 }
 
 CLAVES_PERFIL = (
@@ -1122,6 +1122,11 @@ def ejecutar_cli():
         escribir_json_atomico(CONFIG_SISTEMA, est)
         if activo:
             restaurar_boot()
+        sys.exit(0)
+    elif comando == "sonido_ui" and args:
+        est = cargar_estado_sistema()
+        est["sonido_ui"] = (args.pop(0) == "1")
+        escribir_json_atomico(CONFIG_SISTEMA, est)
         sys.exit(0)
     elif comando == "aplicar_modo" and args:
         objetivo = "game" if args.pop(0) == "game" else "desktop"
