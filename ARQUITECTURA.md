@@ -26,6 +26,7 @@ El proyecto está dividido en tres capas desacopladas para garantizar seguridad,
   - Incluye un **hilo vigilante unificado (`vigilar_hardware`)** que actualiza los modos RGB dinámicos por sensor (`temp`, `bateria`, `hora`) e intercepta cambios externos de corriente AC o `power-profiles-daemon` para restaurar tanto el **TDP/perfil** como la **curva/velocidad de ventiladores**.
   - Lee y escribe atributos en `sysfs` (`asus-armoury`, `hwmon`, `cpufreq`, `power_supply`) y envía tramas HID de 64 bytes por `/dev/hidraw*` para la iluminación RGB.
   - Persiste la configuración de forma atómica en `/etc/ally-native-control.json` y restaura los ajustes en arranque (`boot`) y al despertar de suspensión (`systemd-sleep`).
+- **Protección Térmica Activa (`≥ 90 °C`):** Monitorea la temperatura de la APU en Modo Juego / Big Picture cuando `proteccion_termica` está habilitada. Al sostener `≥ 90 °C` durante 3 ticks consecutivos, emite 2 pulsos `EV_FF`, activa la bandera `/run/ally-native-control/alerta_termica`, fuerza respiración roja en LEDs encendidos, desactiva `CPU Boost` (`boost: false`) y aplica la curva Turbo (`[30, 45, 60, 75, 90, 100, 100, 100]`) de forma persistente sobre el perfil activo mediante `guardar_estado_sistema()`. Al descender a `≤ 83 °C` (o ante cualquier comando manual / cambio de contexto), limpia la alerta al instante y restaura el estado RGB previo.
 - **Kernel Linux (≥ 6.13) y firmware:** `/sys/class/firmware-attributes/asus-armoury/`, `/sys/class/hwmon/`, `/dev/hidraw*` y ACPI.
 
 ---
@@ -97,6 +98,7 @@ Guarda todas las preferencias del usuario mediante escritura atómica (`tempfile
 * Modo de ventilación (`auto`, `manual`, `curva`), vinculación de ventiladores (`vincular_fans`, `fan_pct`, `cpu_pct`, `gpu_pct`) y los 8 puntos de temperatura/velocidad (`curva`).
 * Configuración RGB (`rgb_modo`, `rgb`, `rgb_brillo`, `rgb_vel`, `rgb_activo`).
 * Configuración de vibración háptica (`vib_activa`, `vib_vincular`, `vib_izq`, `vib_der`).
+* Preferencias globales de interfaz y seguridad (`sonido_ui`, `proteccion_termica`).
 
 ### 4.2. Servicios `systemd` y Hooks de Energía
 * **`ally-native-control.service`:** Servicio `systemd` que corre como `root` con `Before=shutdown.target` y `TimeoutStopSec=3s` para gestionar el socket Unix, monitorear el cargador y temperatura, y restablecer GPU/ventiladores en automático al recibir `SIGTERM`.

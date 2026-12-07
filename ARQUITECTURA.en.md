@@ -26,7 +26,7 @@ The project is split into three decoupled layers to keep memory usage minimal, a
   - Runs a **unified background watcher thread (`vigilar_hardware`)** that updates dynamic sensor-based RGB modes (`temp`, `bateria`, `hora`) and intercepts external AC plug/unplug or `power-profiles-daemon` overrides to restore both **TDP/power profiles** and **fan curves/speeds**.
   - Reads and writes `sysfs` attributes (`asus-armoury`, `hwmon`, `cpufreq`, `power_supply`) and sends 64-byte HID packets via `/dev/hidraw*` for RGB lighting.
   - Atomically persists state in `/etc/ally-native-control.json` and restores settings on `boot` and resume from suspend (`systemd-sleep`).
-
+- **Active Thermal Protection (`≥ 90 °C`):** Monitors APU temperature in Game Mode / Big Picture whenever `proteccion_termica` is enabled. Upon sustaining `≥ 90 °C` for 3 consecutive ticks, it triggers 2 `EV_FF` pulses, creates `/run/ally-native-control/alerta_termica`, overrides active RGB rings to red breathing, disables `CPU Boost` (`boost: false`), and persistently applies the Turbo fan curve (`[30, 45, 60, 75, 90, 100, 100, 100]`) to the active profile via `guardar_estado_sistema()`. Once cooled to `≤ 83 °C` (or immediately upon any manual adjustment / context switch), it clears the alert and restores previous RGB lighting.
 - **Linux kernel (≥ 6.13) & firmware:** `/sys/class/firmware-attributes/asus-armoury/`, `/sys/class/hwmon/`, `/dev/hidraw*`, and ACPI.
 
 ---
@@ -96,6 +96,7 @@ Stores all user preferences via atomic writes (`tempfile` + `os.replace`) to pre
 * Fan mode (`auto`, `manual`, `curva`), fan linking (`vincular_fans`, `fan_pct`, `cpu_pct`, `gpu_pct`), and the 8 temperature/speed curve points (`curva`).
 * RGB configuration (`rgb_modo`, `rgb`, `rgb_brillo`, `rgb_vel`, `rgb_activo`).
 * Haptic vibration configuration (`vib_activa`, `vib_vincular`, `vib_izq`, `vib_der`).
+* Global UI and safety preferences (`sonido_ui`, `proteccion_termica`).
 
 ### 4.2. `systemd` Services & Power Hooks
 * **`ally-native-control.service`:** System-level `systemd` service running as `root` (`Before=shutdown.target`, `TimeoutStopSec=3s`) to manage the Unix socket, monitor AC/thermal state, and reset GPU/fans to auto upon `SIGTERM`.
