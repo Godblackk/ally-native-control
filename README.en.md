@@ -180,7 +180,8 @@
   * **Instant Response (`Unix Domain Socket`):** Direct in-memory IPC (`< 1 ms`) via a dedicated `allycontrol` group without spawning `sudo` processes on every slider change.
   * **AC Charger & System Profile Persistence:** Automatically detects AC plug/unplug events or external ACPI profile overrides and immediately restores both your **TDP limit** and **custom fan curve/speed**.
   * **Hardened `s2idle` Suspend, Shutdown (`SIGTERM`) & Adaptive Boot:** Resets manual GPU caps and fans before suspend/shutdown (`Before=shutdown.target`), polling `sysfs`/`amdgpu` on boot or resume.
-* **🛡️ Active Thermal Protection (`≥ 90 °C`):** Dedicated global toggle in the Game Mode QAM (grouped alongside the UI sound control) that monitors APU temperature in real time. If temperature reaches or exceeds **90 °C** for 3 seconds, it triggers **2 short haptic pulses**, flashes the **shield icon in red**, temporarily sets active joystick RGB rings to **fast red breathing**, **disables CPU Boost**, and switches the active profile (per-game, general, or both when *Synced*) to the **Turbo fan curve**, restoring RGB lighting once cooled to **≤ 83 °C** or yielding control immediately (`0 ms`) upon any manual adjustment.
+* **🛡️ Active Thermal Protection (`≥ 90 °C`):** 
+  - Dedicated global toggle in the Game Mode QAM (grouped alongside the UI sound control) that monitors APU temperature in real time. If temperature reaches or exceeds **90 °C** for 3 seconds, it triggers **2 short haptic pulses**, flashes the **shield icon in red**, temporarily sets active joystick RGB rings to **fast red breathing**, **disables CPU Boost**, and switches the active profile (per-game, general, or both when *Synced*) to the **Turbo fan curve**, restoring RGB lighting once cooled to **≤ 83 °C** or yielding control immediately (`0 ms`) upon any manual adjustment.
 
 ---
 
