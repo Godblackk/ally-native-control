@@ -21,6 +21,7 @@ os.makedirs(RUN_DIR, mode=0o755, exist_ok=True)
 LOCK_FILE = f"{RUN_DIR}/ally_native_control.lock"
 CACHE_TRAMO_FILE = f"{RUN_DIR}/ally_temp_tramo"
 CACHE_TICK_FILE = f"{RUN_DIR}/ally_rgb_tick_cache"
+ALERTA_FLAG_FILE = f"{RUN_DIR}/alerta_termica"
 MODO_ACTUAL = "desktop"
 JUEGO_ACTIVO_ID = None
 MAX_PERFILES_JUEGO = 2000
@@ -29,6 +30,10 @@ DEMONIO_ACTIVO = True
 SOCKET_PATH = "/run/ally-native-control.sock"
 GRACIA_MANUAL_SEG = 3.0
 CMD_LOCK = threading.Lock()
+ALERTA_TERMICA_ACTIVA = False
+SEGUNDOS_SOBRE_90 = 0
+ESPERAR_ENFRIAMIENTO_MANUAL = False
+SNAPSHOT_PRE_ALERTA = {}
 
 
 GENERACION_HW = 0
@@ -52,7 +57,7 @@ COMANDOS_VALIDOS = {
     "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan",
     "rgb", "rgb_live", "rgb_tick", "sync_modos", "aplicar_modo",
     "boot", "vibracion", "ayuda","set_juego_activo", "toggle_perfil_juego",
-    "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui"
+    "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui","proteccion_termica"
 }
 
 CLAVES_PERFIL = (
@@ -284,6 +289,8 @@ def leer_estado():
             cfg = cargar_estado_sistema()
             sync = cfg.get("sync_modos", True)
             datos["sync_modos"] = sync
+            datos["proteccion_termica"] = bool(cfg.get("proteccion_termica", True))
+            datos["alerta_termica_activa"] = bool(ALERTA_TERMICA_ACTIVA)
             datos["juego_activo_id"] = JUEGO_ACTIVO_ID or ""
             pj = cfg.get("perfiles_juego", {}).get(JUEGO_ACTIVO_ID) if JUEGO_ACTIVO_ID else None
             datos["juego_tiene_perfil"] = isinstance(pj, dict)
@@ -687,13 +694,9 @@ def ajustar_rgb(modo, r, g, b, brillo_pct, activo=True, vel=2):
     escribir_led_rgb(rc, gc, bc, brillo if activo_bool else 0, modo_hw=modo_hw, vel=vel_final)
 
 
+
+
 def resolver_modo_vel(modo, vel):
-    if modo == "temp":
-        try:
-            if os.path.exists(CACHE_TRAMO_FILE) and open(CACHE_TRAMO_FILE).read().strip() == "5":
-                return MODOS_HW_AURA["respiracion"], 3
-        except Exception:
-            pass
     return MODOS_HW_AURA.get(modo, 0x00), vel
 
 
@@ -709,10 +712,8 @@ def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
                 pass
 
         # Histéresis de 2 °C al bajar para evitar parpadeo en fronteras
-        if temp >= 90 or (prev_tramo == 5 and temp >= 88):
-            tramo = 5   # ALERTA CRÍTICA (>= 90 °C): Parpadeo hardware rápido
-        elif temp > 85 or (prev_tramo == 4 and temp > 83):
-            tramo = 4   # Rojo fijo (86 - 89 °C)
+        if temp > 85 or (prev_tramo == 4 and temp > 83):
+            tramo = 4   # Rojo fijo (>= 86 °C)
         elif temp > 75 or (prev_tramo == 3 and temp > 73):
             tramo = 3   # Naranja (76 - 85 °C)
         elif temp > 65 or (prev_tramo == 2 and temp > 63):
@@ -734,9 +735,9 @@ def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
             (255, 220, 0),  # 2: Amarillo
             (255, 65, 0),   # 3: Naranja
             (255, 0, 0),    # 4: Rojo fijo
-            (255, 0, 0),    # 5: Rojo alerta crítica (>= 90 °C)
         )
         return colores_temp[tramo]
+
 
     elif modo == "bateria":
         if cargador_conectado():
@@ -869,6 +870,119 @@ def resolver_config_efectiva(est=None):
     return base
 
 
+
+def _pulso_doble_alerta():
+    emitir_pulso_vibracion(100)
+    time.sleep(0.14)
+    emitir_pulso_vibracion(100)
+
+
+def activar_alerta_termica(st):
+    global ALERTA_TERMICA_ACTIVA, SNAPSHOT_PRE_ALERTA
+    ALERTA_TERMICA_ACTIVA = True
+    CURVA_TURBO_ALERTA = [30, 45, 60, 75, 90, 95, 100, 100]
+
+    try:
+        os.makedirs(RUN_DIR, exist_ok=True)
+        open(ALERTA_FLAG_FILE, "w").close()
+    except Exception:
+        pass
+
+    SNAPSHOT_PRE_ALERTA = {
+        "boost": bool(st.get("boost", True)),
+        "modo_fan": st.get("modo_fan", "auto"),
+        "vincular_fans": bool(st.get("vincular_fans", True)),
+        "fan_pct": int(st.get("fan_pct", 50)),
+        "cpu_pct": int(st.get("cpu_pct", 50)),
+        "gpu_pct": int(st.get("gpu_pct", 50)),
+        "curva": list(st.get("curva", [30, 40, 50, 60, 70, 80, 90, 100])),
+        "rgb_modo": st.get("rgb_modo", "fijo"),
+        "rgb": list(st.get("rgb", [0, 210, 255])),
+        "rgb_brillo": int(st.get("rgb_brillo", 80)),
+        "rgb_activo": bool(st.get("rgb_activo", True)),
+        "rgb_vel": int(st.get("rgb_vel", 2)),
+    }
+
+    # 1. Dos toques cortos de vibración
+    if soporta_vibracion():
+        threading.Thread(target=_pulso_doble_alerta, daemon=True).start()
+
+      # 2. Desactivar CPU Boost y aplicar Curva Turbo de forma permanente en el perfil activo
+    ruta_boost = "/sys/devices/system/cpu/cpufreq/boost"
+    if os.path.exists(ruta_boost):
+        try:
+            with open(ruta_boost, "w") as f:
+                f.write("0")
+        except Exception:
+            pass
+
+    guardar_estado_sistema("boost", False)
+    guardar_estado_sistema("modo_fan", "curva")
+    guardar_estado_sistema("vincular_fans", True)
+    guardar_estado_sistema("curva", list(CURVA_TURBO_ALERTA))
+
+    carpeta_curva = buscar_hwmon("asus_custom_fan_curve")
+    if carpeta_curva:
+        try:
+            aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), list(CURVA_TURBO_ALERTA))
+        except Exception:
+            pass
+
+    # 4. RGB respiración roja intensa SOLO si las luces estaban encendidas
+    if soporta_rgb():
+        br = SNAPSHOT_PRE_ALERTA["rgb_brillo"]
+        if SNAPSHOT_PRE_ALERTA["rgb_activo"] and br > 0:
+            escribir_led_rgb(255, 0, 0, br, modo_hw=MODOS_HW_AURA["respiracion"], vel=3)
+            try:
+                with open(CACHE_TICK_FILE, "w") as cf:
+                    cf.write("ALERTA_TERMICA")
+            except Exception:
+                pass
+
+
+def cancelar_alerta_termica(restaurar=True, esperar_enfriamiento=False):
+    global ALERTA_TERMICA_ACTIVA, SEGUNDOS_SOBRE_90, ESPERAR_ENFRIAMIENTO_MANUAL, SNAPSHOT_PRE_ALERTA
+    SEGUNDOS_SOBRE_90 = 0
+    if esperar_enfriamiento:
+        ESPERAR_ENFRIAMIENTO_MANUAL = True
+
+    if not ALERTA_TERMICA_ACTIVA:
+        return
+
+    snap = dict(SNAPSHOT_PRE_ALERTA)
+    ALERTA_TERMICA_ACTIVA = False
+    if os.path.exists(ALERTA_FLAG_FILE):
+        try:
+            os.remove(ALERTA_FLAG_FILE)
+        except Exception:
+            pass
+
+    SNAPSHOT_PRE_ALERTA = {}
+
+    if os.path.exists(CACHE_TICK_FILE):
+        try:
+            os.remove(CACHE_TICK_FILE)
+        except Exception:
+            pass
+
+    if not restaurar or not snap:
+        return
+
+    # Restaurar RGB anterior
+    if soporta_rgb():
+        try:
+            m_rgb = snap.get("rgb_modo", "fijo")
+            rgb_v = snap.get("rgb", [0, 210, 255])
+            br_v = snap.get("rgb_brillo", 80)
+            act_v = snap.get("rgb_activo", True)
+            vel_v = snap.get("rgb_vel", 2)
+            rc, gc, bc = calcular_color_dinamico(m_rgb, *rgb_v)
+            m_hw, v_hw = resolver_modo_vel(m_rgb, vel_v)
+            escribir_led_rgb(rc, gc, bc, br_v if act_v else 0, modo_hw=m_hw if act_v else 0, vel=v_hw)
+        except Exception:
+            pass
+
+
 def vigilar_hardware():
     while DEMONIO_ACTIVO:
         time.sleep(1.0)
@@ -880,7 +994,30 @@ def vigilar_hardware():
             est = cargar_estado_sistema()
             st = resolver_config_efectiva(est)
             ac_actual = cargador_conectado()
-            if soporta_rgb():
+            prot_activa = bool(est.get("proteccion_termica", True))
+
+            if MODO_ACTUAL != "game" or not prot_activa:
+                if ALERTA_TERMICA_ACTIVA:
+                    cancelar_alerta_termica(restaurar=(MODO_ACTUAL == "game"))
+                SEGUNDOS_SOBRE_90 = 0
+                ESPERAR_ENFRIAMIENTO_MANUAL = False
+            else:
+                temp_actual = leer_temp_apu()
+                if ESPERAR_ENFRIAMIENTO_MANUAL and temp_actual < 90:
+                    ESPERAR_ENFRIAMIENTO_MANUAL = False
+
+                if ALERTA_TERMICA_ACTIVA:
+                    if 0 < temp_actual <= 83:
+                        cancelar_alerta_termica(restaurar=True)
+                elif not ESPERAR_ENFRIAMIENTO_MANUAL:
+                    if temp_actual >= 90:
+                        SEGUNDOS_SOBRE_90 += 1
+                        if SEGUNDOS_SOBRE_90 >= 3:
+                            activar_alerta_termica(st)
+                    else:
+                        SEGUNDOS_SOBRE_90 = 0
+
+            if not ALERTA_TERMICA_ACTIVA and soporta_rgb():
                 m = st.get("rgb_modo", "fijo")
                 br = int(st.get("rgb_brillo", 80))
                 if st.get("rgb_activo", True) and m in ("bateria", "temp", "hora") and br > 0:
@@ -916,7 +1053,7 @@ def vigilar_hardware():
                         necesita_restaurar = True
 
             hw = buscar_hwmon("asus_custom_fan_curve")
-            if hw and os.path.exists(os.path.join(hw, "pwm1_enable")):
+            if not ALERTA_TERMICA_ACTIVA and hw and os.path.exists(os.path.join(hw, "pwm1_enable")):
                 mf = st.get("modo_fan", "auto")
                 en1 = open(os.path.join(hw, "pwm1_enable")).read().strip()
                 if (mf == "auto" and en1 != "2") or (mf in ("manual", "curva") and en1 != "1"):
@@ -1009,6 +1146,11 @@ def iniciar_demonio():
         sys.exit("ERROR: --daemon requiere root")
     if os.path.exists(SOCKET_PATH):
         os.unlink(SOCKET_PATH)
+    if os.path.exists(ALERTA_FLAG_FILE):
+        try:
+            os.unlink(ALERTA_FLAG_FILE)
+        except Exception:
+            pass
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     srv.bind(SOCKET_PATH)
     os.chown(SOCKET_PATH, 0, obtener_gid_socket())
@@ -1131,6 +1273,22 @@ def ejecutar_cli():
         global GENERACION_HW
         GENERACION_HW += 1
 
+    if comando == "proteccion_termica" and args:
+        act_pt = (args.pop(0) == "1")
+        est = cargar_estado_sistema()
+        est["proteccion_termica"] = act_pt
+        escribir_json_atomico(CONFIG_SISTEMA, est)
+        if not act_pt and ALERTA_TERMICA_ACTIVA:
+            cancelar_alerta_termica(restaurar=True)
+        sys.exit(0)
+
+    if ALERTA_TERMICA_ACTIVA:
+        if comando == "sync_modos":
+            cancelar_alerta_termica(restaurar=True)
+        elif comando in ("aplicar_modo", "set_juego_activo", "toggle_perfil_juego", "borrar_perfil_juego"):
+            cancelar_alerta_termica(restaurar=False)
+        elif comando in ("tdp", "perfil", "boost", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "rgb", "rgb_live", "vibracion", "smt", "bateria"):
+            cancelar_alerta_termica(restaurar=False, esperar_enfriamiento=True)
 
     if comando == "estado":
         leer_estado()

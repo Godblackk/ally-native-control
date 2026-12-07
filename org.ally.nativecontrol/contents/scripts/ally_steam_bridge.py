@@ -380,6 +380,8 @@ JS_INJECT = """
         vib_pct: 100,
         sync_modos: true,
         sonido_ui: true,
+        proteccion_termica: true,
+        alerta_termica_activa: false,
         perfil: 2,
         tdp_manual: false,
         tdp: 30,
@@ -422,6 +424,10 @@ JS_INJECT = """
     let menuPerfilAbierto = false;
 
     function enviarComando(obj) {
+        if (estado.alerta_termica_activa && obj && obj.cmd && obj.cmd !== "sfx" && obj.cmd !== "estado") {
+            estado.alerta_termica_activa = false;
+            actualizarUI();
+        }
         if (obj.cmd !== "estado") {
             window.__allyUltimaEdicion = Date.now();
         }
@@ -429,6 +435,7 @@ JS_INJECT = """
             window.allyBridgeSend(JSON.stringify(obj));
         }
     }
+
     const SFX_DISPONIBLE = __SFX_AVAILABLE__;
     let sfxMute = localStorage.getItem("ally_sfx_mute") === "1";
     const SVG_ALTAVOZ_ON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
@@ -617,19 +624,42 @@ JS_INJECT = """
                     border-radius: 50%; animation: allySpin 0.7s linear infinite;
                     vertical-align: -1px; margin-right: 5px;
                 }
+                @keyframes ally-alerta-pulso {
+                    0%, 100% {
+                        background: rgba(239, 68, 68, 0.25);
+                        border-color: #ef4444;
+                        color: #ff6b6b;
+                        box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+                    }
+                    50% {
+                        background: rgba(239, 68, 68, 0.85);
+                        border-color: #fca5a5;
+                        color: #ffffff;
+                        box-shadow: 0 0 14px rgba(239, 68, 68, 1);
+                    }
+                }
+                .ally-prot-alerta {
+                    animation: ally-alerta-pulso 0.85s infinite ease-in-out !important;
+                }
 
             </style>
-            <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
-                    <button id="ally-btn-sfx-mute" title="UI Sounds" style="display: ${SFX_DISPONIBLE ? "inline-flex" : "none"}; align-items: center; justify-content: center; width: 26px; height: 22px; border-radius: 5px; cursor: pointer; border: 1px solid #3d5a73; background: rgba(27, 40, 56, 0.9); color: #66c0f4; padding: 0;"></button>
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                        <button id="ally-btn-sync-modos" style="font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 5px; cursor: pointer; border: 1px solid #66c0f4; background: rgba(102, 192, 244, 0.18); color: #66c0f4;">🔗 ${t("sync_on")}</button>
-                        <span id="ally-tel-ac" style="font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 5px; background: rgba(88, 214, 141, 0.18); border: 1px solid #58d68d; color: #58d68d; letter-spacing: 0.4px;">🔌 AC · 80%</span>
-                    </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px;">
+                <div id="ally-grp-quick" data-subcard="1" style="display: inline-flex; align-items: center; gap: 3px; background: rgba(27, 40, 56, 0.9); border: 1px solid #3d5a73; border-radius: 6px; padding: 2px;">
+                    <button id="ally-btn-sfx-mute" title="UI Sounds" style="display: ${SFX_DISPONIBLE ? "inline-flex" : "none"}; align-items: center; justify-content: center; width: 24px; height: 20px; border-radius: 4px; cursor: pointer; border: 1px solid transparent; background: transparent; color: #66c0f4; padding: 0;"></button>
+                    <button id="ally-btn-prot" title="Protección Térmica (≥90°C)" style="display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 20px; border-radius: 4px; cursor: pointer; border: 1px solid #66c0f4; background: rgba(102, 192, 244, 0.18); color: #66c0f4; padding: 0; transition: all 0.15s;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                            <path d="M12 16c1.7 0 3-1.2 3-2.8 0-1.7-1.4-2.8-2.3-4.2-.2 1-.9 1.6-1.4 1.8-.5-.5-.6-1.3-.4-2-.9.8-1.6 2-1.6 3.4 0 2 1.2 3.8 2.7 3.8z" fill="currentColor" stroke="none"/>
+                        </svg>
+                    </button>
                 </div>
-                <div style="background: #1b2838; border-radius: 6px; padding: 6px 10px; display: flex; align-items: center;">
-                    <span id="ally-tel-modelo" style="font-weight: 700; font-size: 13px; color: #66c0f4;">⚡ ${estado.modelo}</span>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <button id="ally-btn-sync-modos" style="font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 5px; cursor: pointer; border: 1px solid #66c0f4; background: rgba(102, 192, 244, 0.18); color: #66c0f4;">🔗 ${t("sync_on")}</button>
+                    <span id="ally-tel-ac" style="font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 5px; background: rgba(88, 214, 141, 0.18); border: 1px solid #58d68d; color: #58d68d; letter-spacing: 0.4px;">🔌 AC • 80%</span>
                 </div>
+            </div>
+            <div style="background: #1b2838; border-radius: 6px; padding: 6px 10px; display: flex; align-items: center; margin-bottom: 6px;">
+                <span id="ally-tel-modelo" style="font-weight: 700; font-size: 13px; color: #66c0f4;">⚡ ${estado.modelo}</span>
             </div>
             <div style="background: #1b2838; border-radius: 6px; padding: 7px 6px; margin-bottom: 10px;">
                 <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; text-align: center; align-items: start;">
@@ -717,12 +747,12 @@ JS_INJECT = """
                         <span>${t("tdp_limit")}</span>
                         <strong id="ally-tdp-val" style="color: #66c0f4;">30 W</strong>
                     </div>
-                    <input id="ally-tdp-slider" type="range" min="7" max="30" value="30" style="width: 100%; accent-color: #66c0f4; height: 22px; margin-bottom: 8px; cursor: pointer;">
-                    <div class="ally-subcard" data-subcard="1" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 8px;">
-                        <button class="ally-preset-btn" data-w="13" style="background: #1b2838; border: 1px solid #3d5a73; color: #fff; border-radius: 5px; padding: 7px 0; font-size: 11px; font-weight: 700; cursor: pointer;">13W</button>
-                        <button class="ally-preset-btn" data-w="17" style="background: #1b2838; border: 1px solid #3d5a73; color: #fff; border-radius: 5px; padding: 7px 0; font-size: 11px; font-weight: 700; cursor: pointer;">17W</button>
-                        <button class="ally-preset-btn" data-w="25" style="background: #1b2838; border: 1px solid #3d5a73; color: #fff; border-radius: 5px; padding: 7px 0; font-size: 11px; font-weight: 700; cursor: pointer;">25W</button>
-                        <button id="ally-preset-30" class="ally-preset-btn" data-w="30" style="background: #1b2838; border: 1px solid #3d5a73; color: #fff; border-radius: 5px; padding: 7px 0; font-size: 11px; font-weight: 700; cursor: pointer;">30W</button>
+                    <input id="ally-tdp-slider" type="range" min="7" max="30" value="30" style="width: 100%; accent-color: #66c0f4; height: 22px; margin-bottom: 12px;  cursor: pointer;">
+                    <div class="ally-subcard" data-subcard="1" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; margin-bottom: 10px;">
+                        <button class="ally-preset-btn" data-w="13" style="background: #1b2838; border: 1px solid #3d5a73; color: #fff; border-radius: 5px; padding: 4px 0; font-size: 11px; font-weight: 700; cursor: pointer;">13W</button>
+                        <button class="ally-preset-btn" data-w="17" style="background: #1b2838; border: 1px solid #3d5a73; color: #fff; border-radius: 5px; padding: 4px 0; font-size: 11px; font-weight: 700; cursor: pointer;">17W</button>
+                        <button class="ally-preset-btn" data-w="25" style="background: #1b2838; border: 1px solid #3d5a73; color: #fff; border-radius: 5px; padding: 4px 0; font-size: 11px; font-weight: 700; cursor: pointer;">25W</button>
+                        <button id="ally-preset-30" class="ally-preset-btn" data-w="30" style="background: #1b2838; border: 1px solid #3d5a73; color: #fff; border-radius: 5px; padding: 4px 0; font-size: 11px; font-weight: 700; cursor: pointer;">30W</button>
                     </div>
                     <div id="ally-row-tdp-boost" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer; padding: 3px 0;">
                         <span id="ally-lbl-pico" style="font-size: 11.5px; color: #8b929a;">${t("sppt_fppt_boost")}</span>
@@ -1483,7 +1513,17 @@ JS_INJECT = """
             };
         }
         setTimeout(actualizarIconoSfx, 0);
-
+        const btnProt = box.querySelector("#ally-btn-prot");
+        if (btnProt) {
+            btnProt.onclick = () => {
+                const nuevoEstado = !(estado.proteccion_termica !== false);
+                estado.proteccion_termica = nuevoEstado;
+                if (!nuevoEstado) estado.alerta_termica_activa = false;
+                actualizarUI();
+                enviarComando({ cmd: "proteccion_termica", val: nuevoEstado ? "1" : "0" });
+                if (!sfxMute) enviarComando({ cmd: "sfx", tipo: nuevoEstado ? "on" : "off" });
+            };
+        }
 
         box.addEventListener("pointerdown", (ev) => {
             __allyNavActivo = true;
@@ -1653,6 +1693,30 @@ JS_INJECT = """
             btnSync.style.opacity = perfilJuegoOn ? "0.4" : "1";
             btnSync.style.pointerEvents = perfilJuegoOn ? "none" : "auto";
         }
+
+        const btnProt = sec.querySelector("#ally-btn-prot");
+        if (btnProt) {
+            const ptActiva = (estado.proteccion_termica !== false);
+            const enAlerta = ptActiva && !!estado.alerta_termica_activa;
+            btnProt.classList.toggle("ally-prot-alerta", enAlerta);
+            if (enAlerta) {
+                btnProt.title = "Alerta Térmica (≥90°C)";
+            } else if (ptActiva) {
+                btnProt.style.background = "rgba(102, 192, 244, 0.18)";
+                btnProt.style.borderColor = "#66c0f4";
+                btnProt.style.color = "#66c0f4";
+                btnProt.style.opacity = "1";
+                btnProt.title = "Protección Térmica (≥90°C): Activa";
+            } else {
+                btnProt.style.background = "rgba(27, 40, 56, 0.7)";
+                btnProt.style.borderColor = "rgba(255, 255, 255, 0.15)";
+                btnProt.style.color = "#8b929a";
+                btnProt.style.opacity = "1";
+                btnProt.title = "Protección Térmica (≥90°C): Desactivada";
+            }
+
+        }
+
         sec.querySelector("#ally-tel-ac").textContent = estado.ac_conectado ? "AC" : "BAT";
         const tempVal = Number(estado.temp ?? 0);
         const tempEl = sec.querySelector("#ally-tel-temp");
@@ -2079,11 +2143,10 @@ JS_INJECT = """
         }
 
         const items = [];
-        const btnSfx = document.getElementById("ally-btn-sfx-mute");
-        if (btnSfx && __allyEsEditable(btnSfx)) items.push(btnSfx);
+        const grpQuick = document.getElementById("ally-grp-quick");
         const btnSync = document.getElementById("ally-btn-sync-modos");
+        if (grpQuick && __allyEsEditable(grpQuick)) items.push(grpQuick);
         if (btnSync && __allyEsEditable(btnSync)) items.push(btnSync);
-
         const gameBar = document.getElementById("ally-game-bar");
         if (gameBar && __allyEsEditable(gameBar)) items.push(gameBar);
 
@@ -2130,10 +2193,11 @@ JS_INJECT = """
         __allySubcardActiva = null;
         const items = __allyObtenerItemsNivel(null);
         const btnSync = document.getElementById("ally-btn-sync-modos");
-        const btnSfx = document.getElementById("ally-btn-sfx-mute");
-        const prim = items.find(el => el !== btnSync && el !== btnSfx) || items.at(0);
+        const grpQuick = document.getElementById("ally-grp-quick");
+        const prim = items.find(el => el !== btnSync && el !== grpQuick) || items.at(0);
         if (prim) __allyEnfocarElemento(prim); else __allyLimpiarFoco();
     }
+
 
 
     function __allyObtenerScroller(el) {
@@ -2583,6 +2647,8 @@ async def manejar_target(ws_url):
                         await ejecutar_ally_async(["sync_modos", str(payload.get("val", "1"))], modo="game")
                     elif cmd == "sonido_ui":
                         await ejecutar_ally_async(["sonido_ui", str(payload.get("val", "1"))], modo="game")
+                    elif cmd == "proteccion_termica":
+                        await ejecutar_ally_async(["proteccion_termica", str(payload.get("val", "1"))], modo="game")
                     elif cmd == "sfx":
                         reproducir_sfx_steam(str(payload.get("tipo", "")))
                     elif cmd == "set_juego_activo":

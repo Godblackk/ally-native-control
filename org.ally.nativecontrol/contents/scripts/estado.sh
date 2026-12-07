@@ -210,12 +210,22 @@ fi
 
 # 8. Estado persistente desde /etc/ally-native-control.json (curva, modo_fan, tdp_boost, rgb)
 extra_json=""
+prot_default=', "proteccion_termica": true'
 if [ -r /etc/ally-native-control.json ]; then
     json_raw=$(tr -d '\n\r ' < /etc/ally-native-control.json)
     inner="${json_raw#\{}"
     inner="${inner%\}}"
-    [ -n "$inner" ] && extra_json=", $inner"
+    if [ -n "$inner" ]; then
+        extra_json=", $inner"
+        case "$inner" in
+            *'"proteccion_termica":'*) prot_default="" ;;
+        esac
+    fi
 fi
+
+# 8b. Estado en vivo de Alerta Térmica (>= 90 °C) desde bandera en /run
+alerta_json=', "alerta_termica_activa": false'
+[ -e /run/ally-native-control/alerta_termica ] && alerta_json=', "alerta_termica_activa": true'
 
 # 9. Telemetría en vivo de batería (consumo total W y tiempo restante)
 bat_pct=100
@@ -246,8 +256,9 @@ if [ -d /sys/class/power_supply/BAT0 ]; then
 fi
 
 # Salida JSON completa (hardware en vivo + configuración guardada)
-printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s}\n' \
+printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s}\n' \
     "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \
-    "$extra_json" "$perfil_json" "$tdp_json" "$boost_json" "$bat_json" "$smt_json"
+    "$extra_json" "$prot_default" "$alerta_json" "$perfil_json" "$tdp_json" "$boost_json" "$bat_json" "$smt_json"
+
 
 
