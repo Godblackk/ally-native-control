@@ -312,17 +312,16 @@ PlasmoidItem {
     }
 
     fullRepresentation: Item {
-        // Tamaño compacto dinámico según el modo elegido
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 18
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 19
         Layout.preferredWidth: Kirigami.Units.gridUnit * 19
-        Layout.minimumHeight: root.tabActual === 0 ? Kirigami.Units.gridUnit * 26.2 :
-        ((root.tabActual === 2 && (root.soportaRgb || root.soportaVib)) ? ((root.soportaRgb ? (root.rgbModo === "fijo" ? Kirigami.Units.gridUnit * 21.7 : Kirigami.Units.gridUnit * 15.7) : 0) + (root.soportaVib ? Kirigami.Units.gridUnit * 5.2 : 0)) :
-        (root.modoActual === 0 ? Kirigami.Units.gridUnit * 12.7 :
-        (root.modoActual === 1 ? Kirigami.Units.gridUnit * 18.7 : Kirigami.Units.gridUnit * 22.7)))
+        Layout.minimumHeight: mainLayout.implicitHeight + Kirigami.Units.mediumSpacing * 2
         Layout.preferredHeight: Layout.minimumHeight
 
         ColumnLayout {
-            anchors.fill: parent
+            id: mainLayout
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: Kirigami.Units.mediumSpacing
             spacing: Kirigami.Units.smallSpacing
 
@@ -392,104 +391,84 @@ PlasmoidItem {
                 }
             }
 
-            // Tarjeta de telemetría en 6 columnas holgadas para KDE Plasma
+            // Tarjeta unificada de telemetría + batería en KDE Plasma
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: telGrid.implicitHeight + 12
+                implicitHeight: telWrapper.implicitHeight + 12
                 radius: 6
                 color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
                 border.width: 1
                 border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1)
 
-                GridLayout {
-                    id: telGrid
+                ColumnLayout {
+                    id: telWrapper
                     anchors.fill: parent
                     anchors.margins: 6
-                    columns: 6
-                    columnSpacing: 6
-                    rowSpacing: 2
+                    spacing: 6
 
-                    // Fila 1: Títulos
-                    PlasmaComponents.Label { text: "CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                    PlasmaComponents.Label { text: "GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                    PlasmaComponents.Label { text: "APU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                    PlasmaComponents.Label { text: t("consumption"); opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                    PlasmaComponents.Label { text: "Fan CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                    PlasmaComponents.Label { text: "Fan GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                    // 1. Fila superior: 6 columnas de métricas
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 6
+                        columnSpacing: 6
+                        rowSpacing: 2
 
-                    // Fila 2: Valores en una sola línea uniforme
-                    PlasmaComponents.Label {
-                        text: root.cpuMhz + " MHz"
-                        font.pointSize: 8.5
-                        font.bold: true
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                    PlasmaComponents.Label {
-                        text: root.gpuMhz + " MHz"
-                        font.pointSize: 8.5
-                        font.bold: true
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                    PlasmaComponents.Label {
-                        text: root.cpuTemp + " °C"
-                        font.pointSize: 8.5
-                        font.bold: true
-                        color:  root.cpuTemp >= 86 ? "#ef4444" : // Rojo (>= 86 °C)
-                                root.cpuTemp >= 76 ? "#f97316" : // Naranja (76 - 85 °C)
-                                root.cpuTemp >= 66 ? "#eab308" : // Amarillo (66 - 75 °C)
-                                root.cpuTemp >= 49 ? "#22c55e" : // Verde (49 - 65 °C)
-                                                    "#38bdf8"   // Cian / Azul (<= 48 °C)
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                    PlasmaComponents.Label {
-                        text: root.apuWatts + " W"
-                        font.pointSize: 8.5
-                        font.bold: true
-                        color: Kirigami.Theme.positiveTextColor
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                    PlasmaComponents.Label {
-                        text: root.cpuRpm + " RPM"
-                        font.pointSize: 8.5
-                        font.bold: true
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                    PlasmaComponents.Label {
-                        text: root.gpuRpm + " RPM"
-                        font.pointSize: 8.5
-                        font.bold: true
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                }
-            }
+                        // Títulos
+                        PlasmaComponents.Label { text: "CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: "GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: "APU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: t("consumption"); opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: "Fan CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: "Fan GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
 
+                        // Valores
+                        PlasmaComponents.Label { text: root.cpuMhz + " MHz"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: root.gpuMhz + " MHz"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label {
+                            text: root.cpuTemp + " °C"
+                            font.pointSize: 8.5
+                            font.bold: true
+                            color: root.cpuTemp >= 86 ? "#ef4444" :
+                            root.cpuTemp >= 76 ? "#f97316" :
+                            root.cpuTemp >= 66 ? "#eab308" :
+                            root.cpuTemp >= 49 ? "#22c55e" :
+                            "#38bdf8"
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                        PlasmaComponents.Label { text: root.apuWatts + " W"; font.pointSize: 8.5; font.bold: true; color: Kirigami.Theme.positiveTextColor; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: root.cpuRpm + " RPM"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: root.gpuRpm + " RPM"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                    }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Kirigami.Units.smallSpacing
-                PlasmaComponents.Label {
-                    property real wBatNum: parseFloat(root.batWatts) || 0
-                    text: root.acConectado
-                    ? (wBatNum < 0.5 ? ("🔋 " + t("battery") + ": " + (root.cuidadoBateria ? t("limit_80") : t("full"))) : ("⚡ " + t("charging") + ": " + root.batWatts + " W"))
-                    : ("🔋 " + t("consumption") + ": " + root.batWatts + " W")
-                    font.pointSize: 8
-                    opacity: 0.85
-                    Layout.fillWidth: true
-                }
-                PlasmaComponents.Label {
-                    property real wBatNum: parseFloat(root.batWatts) || 0
-                    text: root.acConectado
-                    ? ("🔌 " + t("status") + ": " + (wBatNum < 0.5 ? t("idle") : t("in_charge")))
-                    : ("⏳ " + t("remaining") + ": " + root.batTiempo)
-                    font.pointSize: 8
-                    font.bold: true
-                    color: "#3daee9"
+                    // Línea divisoria sutil (igual que en Gamescope)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        PlasmaComponents.Label {
+                            property real wBatNum: parseFloat(root.batWatts) || 0
+                            text: root.acConectado
+                            ? (wBatNum < 0.5 ? ("🔋 " + t("battery") + ": " + (root.cuidadoBateria ? t("limit_80") : t("full"))) : ("⚡ " + t("charging") + ": " + root.batWatts + " W"))
+                            : ("🔋 " + t("consumption") + ": " + root.batWatts + " W")
+                            font.pointSize: 8
+                            opacity: 0.85
+                            Layout.fillWidth: true
+                        }
+                        PlasmaComponents.Label {
+                            property real wBatNum: parseFloat(root.batWatts) || 0
+                            text: root.acConectado
+                            ? ("🔌 " + t("status") + ": " + (wBatNum < 0.5 ? t("idle") : t("in_charge")))
+                            : ("⏳ " + t("remaining") + ": " + root.batTiempo)
+                            font.pointSize: 8
+                            font.bold: true
+                            color: "#3daee9"
+                        }
+                    }
                 }
             }
 
@@ -535,1032 +514,1047 @@ PlasmoidItem {
                 }
             }
 
-            Kirigami.Separator { Layout.fillWidth: true }
-
-            // SECCION ENERGIA
-            // PESTAÑA 0: TDP Y ENERGÍA
-            ColumnLayout {
+            // Tarjeta contenedora para el contenido de las pestañas (TDP / Ventiladores / RGB)
+            Rectangle {
                 Layout.fillWidth: true
-                visible: root.tabActual === 0
-                spacing: Kirigami.Units.smallSpacing
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    enabled: !root.tdpManual
-                    opacity: !root.tdpManual ? 1.0 : 0.55
-                    PlasmaComponents.Label { text: t("power_profile"); font.pointSize: 9; Layout.fillWidth: true }
-                    PlasmaComponents.ComboBox {
-                        id: comboPerfil
-                        font.pointSize: 8
-                        Layout.preferredWidth: Kirigami.Units.gridUnit * 8.5
-                        textRole: "texto"
-                        displayText: root.tdpManual
-                        ? t("manual_custom")
-                        : (root.perfilEnergia === 0
-                        ? (t("quiet") + " (13W)")
-                        : (root.perfilEnergia === 1
-                        ? (t("balanced") + " (17W)")
-                        : (root.acConectado ? (t("performance") + " (30W)") : (t("performance") + " (25W)"))))
-                        model: ListModel {
-                            id: modeloPerfil
-                            ListElement { texto: "" }
-                            ListElement { texto: "" }
-                            ListElement { texto: "" }
-                        }
-                        function refrescarTextos() {
-                            modeloPerfil.setProperty(0, "texto", t("quiet") + " (13W)")
-                            modeloPerfil.setProperty(1, "texto", t("balanced") + " (17W)")
-                            modeloPerfil.setProperty(2, "texto", root.acConectado ? (t("performance") + " (30W)") : (t("performance") + " (25W)"))
-                            comboPerfil.currentIndex = root.perfilEnergia
-                        }
-                        Component.onCompleted: refrescarTextos()
-                        onVisibleChanged: if (visible) refrescarTextos()
-                        Connections {
-                            target: root
-                            function onPerfilEnergiaChanged() { comboPerfil.refrescarTextos() }
-                            function onTdpManualChanged() { comboPerfil.refrescarTextos() }
-                            function onAcConectadoChanged() { comboPerfil.refrescarTextos() }
-                        }
-                        onActivated: (index) => {
-                            if (index === 3) return
-                                pausarSync()
-                                root.perfilEnergia = index
-                                root.ultimoPerfilKernel = index
-                                root.tdpManual = false
-                                root.tdpBoost = false
-                                root.tdpWatts = (index === 0) ? 13 : (index === 1 ? 17 : (root.acConectado ? 30 : 25))
-                                ejecutarComando("perfil " + index)
-                        }
-                    }
-                }
-
-                Kirigami.Separator { Layout.fillWidth: true }
-
-                PlasmaComponents.Switch {
-                    text: t("manual_tdp_limit")
-                    font.pointSize: 9
-                    checked: root.tdpManual
-                    onToggled: {
-                        root.tdpManual = checked
-                        if (checked) root.ultimoPerfilKernel = 2
-                        pausarSync()
-                        guardarConfig()
-                        if (checked) {
-                            root.aplicarTodoEnergia()
-                        } else {
-                            ejecutarComando("perfil " + root.perfilEnergia)
-                        }
-                    }
-                }
+                implicitHeight: contenidoTabs.implicitHeight + 16
+                radius: 6
+                color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
+                border.width: 1
+                border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.1)
 
                 ColumnLayout {
-                    Layout.fillWidth: true
-                    enabled: root.tdpManual
-                    opacity: root.tdpManual ? 1.0 : 0.5
-                    spacing: 2
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        PlasmaComponents.Label { text: t("tdp_limit"); font.pointSize: 9; Layout.fillWidth: true }
-                        PlasmaComponents.Label { text: root.tdpWatts + " W"; font.pointSize: 9.5; font.bold: true }
-                    }
-                    PlasmaComponents.Slider {
-                        id: sliderTdp
-                        Layout.fillWidth: true
-                        from: 7; to: root.maxTdpActual; stepSize: 1
-                        value: root.tdpWatts
-                        onToChanged: value = root.tdpWatts
-                        Connections {
-                            target: root
-                            function onTdpWattsChanged() {
-                                if (!sliderTdp.pressed) sliderTdp.value = root.tdpWatts
-                            }
-                        }
-                        onMoved: {
-                            pausarSync()
-                            root.tdpWatts = Math.round(value)
-                            if (root.tdpWatts < 25) root.tdpBoost = false
-                        }
-                        onPressedChanged: if (!pressed) {
-                            timerRgbLive.stop()
-                            root.aplicarTodoEnergia()
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-                        PlasmaComponents.Button {
-                            text: "13W"; font.pointSize: 8; Layout.fillWidth: true
-                            highlighted: root.tdpWatts === 13
-                            onClicked: { pausarSync(); root.tdpWatts = 13; root.tdpBoost = false; guardarConfig(); ejecutarComando("tdp 13 0") }
-                        }
-                        PlasmaComponents.Button {
-                            text: "17W"; font.pointSize: 8; Layout.fillWidth: true
-                            highlighted: root.tdpWatts === 17
-                            onClicked: { pausarSync(); root.tdpWatts = 17; root.tdpBoost = false; guardarConfig(); ejecutarComando("tdp 17 0") }
-                        }
-                        PlasmaComponents.Button {
-                            text: "25W"; font.pointSize: 8; Layout.fillWidth: true
-                            highlighted: root.tdpWatts === 25
-                            onClicked: { pausarSync(); root.tdpWatts = 25; guardarConfig(); ejecutarComando("tdp 25" + (root.tdpBoost ? " 1" : " 0")) }
-                        }
-                        PlasmaComponents.Button {
-                            text: "30W"; font.pointSize: 8; Layout.fillWidth: true
-                            enabled: root.acConectado
-                            opacity: root.acConectado ? 1.0 : 0.4
-                            highlighted: root.tdpWatts === 30
-                            onClicked: { pausarSync(); root.tdpWatts = 30; guardarConfig(); ejecutarComando("tdp 30" + (root.tdpBoost ? " 1" : " 0")) }
-                        }
-                    }
-                    PlasmaComponents.Switch {
-                        text: t("sppt_fppt_boost")
-                        font.pointSize: 9
-                        enabled: root.tdpManual && root.tdpWatts >= 25
-                        checked: root.tdpBoost
-                        onToggled: {
-                            pausarSync()
-                            root.tdpBoost = checked
-                            guardarConfig()
-                            ejecutarComando("tdp " + root.tdpWatts + (checked ? " 1" : " 0"))
-                        }
-                    }
-                }
-
-                Kirigami.Separator { Layout.fillWidth: true }
-
-                PlasmaComponents.Switch {
-                    visible: root.smtSoporta
-                    text: t("smt_threads")
-                    font.pointSize: 9
-                    checked: root.smtActivo
-                    onToggled: {
-                        pausarSync()
-                        root.smtActivo = checked
-                        ejecutarComando("smt " + (checked ? "1" : "0"))
-                    }
-                }
-
-                PlasmaComponents.Switch {
-                    text: "CPU Boost"
-                    font.pointSize: 9
-                    checked: root.cpuBoost
-                    onToggled: {
-                        pausarSync()
-                        root.cpuBoost = checked
-                        guardarConfig()
-                        ejecutarComando("boost " + (checked ? "1" : "0"))
-                    }
-                }
-
-                PlasmaComponents.Switch {
-                    text: t("battery_care")
-                    font.pointSize: 9
-                    checked: root.cuidadoBateria
-                    onToggled: {
-                        pausarSync()
-                        root.cuidadoBateria = checked
-                        guardarConfig()
-                        ejecutarComando("bateria " + (checked ? "1" : "0"))
-                    }
-                }
-
-                Kirigami.Separator { Layout.fillWidth: true }
-
-                PlasmaComponents.Switch {
-                    text: t("manual_gpu_clock")
-                    font.pointSize: 9
-                    checked: root.gpuManual
-                    onToggled: {
-                        pausarSync()
-                        root.gpuManual = checked
-                        if (checked) {
-                            ejecutarComando("gpu manual " + root.gpuMaxMhz)
-                        } else {
-                            ejecutarComando("gpu auto")
-                        }
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    enabled: root.gpuManual
-                    opacity: root.gpuManual ? 1.0 : 0.5
-                    spacing: 2
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        PlasmaComponents.Label { text: t("max_gpu_clock"); font.pointSize: 9; Layout.fillWidth: true }
-                        PlasmaComponents.Label { text: root.gpuMaxMhz + " MHz"; font.pointSize: 9.5; font.bold: true }
-                    }
-                    PlasmaComponents.Slider {
-                        id: sliderGpu
-                        Layout.fillWidth: true
-                        from: root.gpuMinHw; to: root.gpuMaxHw; stepSize: 100
-                        value: root.gpuMaxMhz
-                        Connections {
-                            target: root
-                            function onGpuMaxMhzChanged() {
-                                if (!sliderGpu.pressed) sliderGpu.value = root.gpuMaxMhz
-                            }
-                        }
-                        onMoved: {
-                            pausarSync()
-                            root.gpuMaxMhz = Math.round(value / 100) * 100
-                        }
-                        onPressedChanged: if (!pressed) {
-                            pausarSync()
-                            ejecutarComando("gpu manual " + root.gpuMaxMhz)
-                        }
-                    }
-                    Item {
-                        Layout.fillWidth: true
-                        height: 18
-                        Repeater {
-                            model: Array(root.gpuMinHw, Math.round((root.gpuMinHw + (root.gpuMaxHw - root.gpuMinHw) * 0.33) / 100) * 100, Math.round((root.gpuMinHw + (root.gpuMaxHw - root.gpuMinHw) * 0.66) / 100) * 100, root.gpuMaxHw)
-                            delegate: Item {
-                                readonly property real pct: (modelData - root.gpuMinHw) / Math.max(1, root.gpuMaxHw - root.gpuMinHw)
-                                readonly property real usableW: sliderGpu.availableWidth - sliderGpu.handle.width
-                                x: sliderGpu.leftPadding + (sliderGpu.handle.width / 2) + (pct * usableW) - (width / 2)
-                                width: 32
-                                height: 18
-                                Rectangle {
-                                    width: 2; height: 4; radius: 1
-                                    color: root.gpuMaxMhz >= modelData ? "#3daee9" : Qt.rgba(1, 1, 1, 0.3)
-                                    anchors.top: parent.top
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                }
-                                PlasmaComponents.Label {
-                                    text: modelData + ""
-                                    font.pointSize: 7
-                                    opacity: 0.75
-                                    anchors.bottom: parent.bottom
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            // SECCION VENTILADORES
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: root.tabActual === 1
-                spacing: Kirigami.Units.smallSpacing
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    PlasmaComponents.Label { text: t("mode"); font.pointSize: 9; Layout.fillWidth: true }
-                    PlasmaComponents.ComboBox {
-                        font.pointSize: 9
-                        Layout.preferredWidth: Kirigami.Units.gridUnit * 8.5
-                        model: Array(t("fan_auto_bios"), t("fan_manual_profiles"), t("fan_custom_curve"))
-                        currentIndex: root.modoActual
-                        onActivated: (index) => {
-                            pausarSync()
-                            root.modoActual = index
-                            guardarConfig()
-                            if (index === 0) {
-                                ejecutarComando("auto")
-                            } else if (index === 1) {
-                                if (root.vincularFans) {
-                                    ejecutarComando("ambos " + root.velAmbos + " guardar")
-                                } else {
-                                    ejecutarComando("cpu_fan " + root.velCpu)
-                                    ejecutarComando("gpu_fan " + root.velGpu)
-                                }
-                            } else if (index === 2) {
-                                aplicarCurva()
-                                if (typeof graficoCanvas !== "undefined") graficoCanvas.requestPaint()
-                            }
-                        }
-                    }
-                }
-
-                // SECCIÓN 1: MANUAL (PERFILES)
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: root.modoActual === 1
+                    id: contenidoTabs
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 8
                     spacing: Kirigami.Units.smallSpacing
-
-                    Kirigami.Separator { Layout.fillWidth: true }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-
-                        PlasmaComponents.Button {
-                            text: t("fan_quiet")
-                            font.pointSize: 8
-                            Layout.fillWidth: true
-                            highlighted: root.vincularFans && root.velAmbos === 30
-                            onClicked: aplicarPreset(30)
-                        }
-                        PlasmaComponents.Button {
-                            text: t("fan_balanced")
-                            font.pointSize: 8
-                            Layout.fillWidth: true
-                            highlighted: root.vincularFans && root.velAmbos === 60
-                            onClicked: aplicarPreset(60)
-                        }
-                        PlasmaComponents.Button {
-                            text: t("fan_turbo")
-                            font.pointSize: 8
-                            Layout.fillWidth: true
-                            highlighted: root.vincularFans && root.velAmbos === 90
-                            onClicked: aplicarPreset(90)
-                        }
-                    }
-
-                    PlasmaComponents.Switch {
-                        text: t("link_cpu_gpu")
-                        font.pointSize: 9
-                        checked: root.vincularFans
-                        onToggled: {
-                            root.vincularFans = checked
-                            guardarConfig()
-                            if (checked) {
-                                ejecutarComando("ambos " + root.velAmbos)
-                            } else {
-                                ejecutarComando("cpu_fan " + root.velCpu)
-                                ejecutarComando("gpu_fan " + root.velGpu)
-                            }
-                        }
-                    }
-
+                    // SECCION ENERGIA
+                    // PESTAÑA 0: TDP Y ENERGÍA
                     ColumnLayout {
                         Layout.fillWidth: true
-                        visible: root.vincularFans
-                        spacing: 0
-                        RowLayout {
-                            Layout.fillWidth: true
-                            PlasmaComponents.Label { text: t("both"); font.pointSize: 9; Layout.fillWidth: true }
-                            PlasmaComponents.Label { text: root.velAmbos + "%"; font.pointSize: 9; font.bold: true }
-                        }
-                        PlasmaComponents.Slider {
-                            Layout.fillWidth: true
-                            from: 0; to: 100; stepSize: 5
-                            value: root.velAmbos
-                            onMoved: { pausarSync(); root.velAmbos = value }
-                            onPressedChanged: if (!pressed) {
-                                guardarConfig()
-                                ejecutarComando("ambos " + root.velAmbos + " guardar")
-                            }
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        visible: !root.vincularFans
-                        spacing: 0
-                        RowLayout {
-                            Layout.fillWidth: true
-                            PlasmaComponents.Label { text: "CPU Fan"; font.pointSize: 9; Layout.fillWidth: true }
-                            PlasmaComponents.Label { text: root.velCpu + "%"; font.pointSize: 9; font.bold: true }
-                        }
-                        PlasmaComponents.Slider {
-                            Layout.fillWidth: true
-                            from: 0; to: 100; stepSize: 5
-                            value: root.velCpu
-                            onMoved: { pausarSync(); root.velCpu = value }
-                            onPressedChanged: if (!pressed) ejecutarComando("cpu_fan " + root.velCpu)
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            PlasmaComponents.Label { text: "GPU Fan"; font.pointSize: 9; Layout.fillWidth: true }
-                            PlasmaComponents.Label { text: root.velGpu + "%"; font.pointSize: 9; font.bold: true }
-                        }
-                        PlasmaComponents.Slider {
-                            Layout.fillWidth: true
-                            from: 0; to: 100; stepSize: 5
-                            value: root.velGpu
-                            onMoved:  { pausarSync(); root.velGpu = value }
-                            onPressedChanged: if (!pressed) ejecutarComando("gpu_fan " + root.velGpu)
-                        }
-                    }
-                }
-
-                // SECCIÓN 2: CURVA PERSONALIZADA
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: root.modoActual === 2
-                    spacing: Kirigami.Units.smallSpacing
-
-                    Kirigami.Separator { Layout.fillWidth: true }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        PlasmaComponents.Label { text: t("view"); font.pointSize: 9; Layout.fillWidth: true }
-
-                        PlasmaComponents.ToolButton {
-                            icon.name: "edit-undo"
-                            icon.width: 16
-                            icon.height: 16
-                            PlasmaComponents.ToolTip.visible: hovered
-                            PlasmaComponents.ToolTip.text: t("reset_curve_tip")
-                            onClicked: {
-                                root.curvaPuntos = Array(15, 25, 40, 55, 70, 85, 95, 100)
-                                root.curvaActualizada()
-                                root.aplicarCurva()
-                            }
-                        }
-
-                        PlasmaComponents.ComboBox {
-                            font.pointSize: 8
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 8.5
-                            model: Array(t("manual_curve"), t("sliders"))
-                            currentIndex: root.vistaCurva
-                            onActivated: (index) => {
-                                root.vistaCurva = index
-                                guardarConfig()
-                                if (index === 0) graficoCanvas.requestPaint()
-                            }
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-                        PlasmaComponents.Button {
-                            text: t("fan_quiet")
-                            font.pointSize: 8
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 26
-                            onClicked: {
-                                root.curvaPuntos = Array(5, 10, 15, 20, 30, 40, 50, 60)
-                                root.curvaActualizada()
-                                root.aplicarCurva()
-                            }
-                        }
-                        PlasmaComponents.Button {
-                            text: t("fan_balanced")
-                            font.pointSize: 8
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 26
-                            onClicked: {
-                                root.curvaPuntos = Array(15, 25, 40, 55, 70, 85, 95, 100)
-                                root.curvaActualizada()
-                                root.aplicarCurva()
-                            }
-                        }
-                        PlasmaComponents.Button {
-                            text: t("fan_turbo")
-                            font.pointSize: 8
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 26
-                            onClicked: {
-                                root.curvaPuntos = Array(30, 45, 60, 75, 90, 100, 100, 100)
-                                root.curvaActualizada()
-                                root.aplicarCurva()
-                            }
-                        }
-                    }
-
-                    // VISTA A: GRÁFICO CON EJE Y (100% / 50% / 0%) Y EJE X (30° a 100°)
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Kirigami.Units.gridUnit * 9.5
-                        visible: root.vistaCurva === 0
-                        color: Qt.rgba(0, 0, 0, 0.25)
-                        radius: 6
-                        border.color: Qt.rgba(1, 1, 1, 0.15)
-                        border.width: 1
-
-                        Connections {
-                            target: root
-                            function onCurvaPuntosChanged() {
-                                graficoCanvas.requestPaint()
-                            }
-                            function onCpuTempChanged() {
-                                if (graficoCanvas.visible) graficoCanvas.requestPaint()
-                            }
-                        }
-
-                        Canvas {
-                            id: graficoCanvas
-                            anchors.fill: parent
-                            onVisibleChanged: {
-                                if (visible) {
-                                    opacity = 0
-                                    timerPintar.restart()
-                                }
-                            }
-                            Timer {
-                                id: timerPintar
-                                interval: 120
-                                onTriggered: {
-                                    graficoCanvas.requestPaint()
-                                    graficoCanvas.opacity = 1
-                                }
-                            }
-
-                            onPaint: {
-                                let ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-
-                                if (puntosRepeater.count < 8) return
-
-                                    ctx.strokeStyle = "rgba(255, 255, 255, 0.12)"
-                                    ctx.lineWidth = 1
-                                    let topY = 14
-                                    let botY = height - 26
-                                    let izqX = 34
-                                    let derX = width - 10
-                                    for (let k = 0; k <= 5; k++) {
-                                        let y = topY + (k / 5.0) * (botY - topY)
-                                        ctx.beginPath()
-                                        ctx.moveTo(izqX, y)
-                                        ctx.lineTo(derX, y)
-                                        ctx.stroke()
-                                    }
-
-                                    ctx.strokeStyle = "#3daee9"
-                                    ctx.beginPath()
-                                    for (let i = 0; i < 8; i++) {
-                                        let item = puntosRepeater.itemAt(i)
-                                        if (item && item.circulo) {
-                                            let centro = mapFromItem(item.circulo, 7, 7)
-                                            if (i === 0) ctx.moveTo(centro.x, centro.y)
-                                                else ctx.lineTo(centro.x, centro.y)
-                                        }
-                                    }
-                                    ctx.stroke()
-
-                                    let tempClamped = Math.max(30, Math.min(100, root.cpuTemp))
-                                    let posFraccion = (tempClamped - 30) / 10.0
-                                    let idxBajo = Math.min(6, Math.floor(posFraccion))
-                                    let idxAlto = idxBajo + 1
-                                    let tSegmento = posFraccion - idxBajo
-
-                                    let itemBajo = puntosRepeater.itemAt(idxBajo)
-                                    let itemAlto = puntosRepeater.itemAt(idxAlto)
-                                    if (itemBajo && itemBajo.circulo && itemAlto && itemAlto.circulo) {
-                                        let p1 = mapFromItem(itemBajo.circulo, 7, 7)
-                                        let p2 = mapFromItem(itemAlto.circulo, 7, 7)
-                                        let curX = p1.x + (p2.x - p1.x) * tSegmento
-                                        let curY = p1.y + (p2.y - p1.y) * tSegmento
-
-                                        ctx.fillStyle = root.cpuTemp >= 80 ? "rgba(255, 85, 85, 0.35)" : "rgba(255, 170, 0, 0.35)"
-                                        ctx.beginPath()
-                                        ctx.arc(curX, curY, 9, 0, Math.PI * 2)
-                                        ctx.fill()
-
-                                        ctx.fillStyle = root.cpuTemp >= 80 ? "#ff5555" : "#ffaa00"
-                                        ctx.beginPath()
-                                        ctx.arc(curX, curY, 5, 0, Math.PI * 2)
-                                        ctx.fill()
-
-                                        ctx.strokeStyle = "#ffffff"
-                                        ctx.lineWidth = 1.5
-                                        ctx.stroke()
-                                    }
-                            }
-                            Connections {
-                                target: root
-                                function onCurvaActualizada() { graficoCanvas.requestPaint() }
-                            }
-                        }
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 6
-                            spacing: 2
-
-                            ColumnLayout {
-                                Layout.fillHeight: true
-                                Layout.fillWidth: false
-                                Layout.preferredWidth: 28
-                                Layout.bottomMargin: 13
-                                spacing: 0
-
-                                Repeater {
-                                    model: Array("100%", "80%", "60%", "40%", "20%", "0%")
-                                    delegate: Item {
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: index < 5
-                                        Layout.preferredHeight: index === 5 ? 10 : 1
-
-                                        PlasmaComponents.Label {
-                                            text: modelData
-                                            font.pointSize: 7
-                                            opacity: 0.7
-                                            anchors.right: parent.right
-                                            anchors.top: parent.top
-                                        }
-                                    }
-                                }
-                            }
-
-                            Row {
-                                id: filaNodos
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                spacing: 0
-                                onWidthChanged: graficoCanvas.requestPaint()
-
-                                Repeater {
-                                    id: puntosRepeater
-                                    model: 8
-                                    ColumnLayout {
-                                        id: colItem
-                                        property alias circulo: puntoVisual
-                                        width: filaNodos.width / 8
-                                        height: filaNodos.height
-                                        spacing: 2
-
-                                        PlasmaComponents.Slider {
-                                            id: nodoSlider
-                                            orientation: Qt.Vertical
-                                            topPadding: 0
-                                            bottomPadding: 0
-                                            implicitWidth: 22
-                                            Layout.preferredWidth: 22
-                                            Layout.fillHeight: true
-                                            Layout.alignment: Qt.AlignHCenter
-                                            from: 0; to: 100; stepSize: 5
-                                            value: root.curvaPuntos[index]
-                                            Connections {
-                                                target: root
-                                                function onCurvaActualizada() {
-                                                    if (!nodoSlider.pressed) nodoSlider.value = root.curvaPuntos[index]
-                                                }
-                                            }
-                                            onMoved: root.actualizarPuntoCurva(index, value)
-                                            onPressedChanged: if (!pressed) root.aplicarCurva()
-
-                                            Rectangle {
-                                                anchors.horizontalCenter: parent.horizontalCenter
-                                                y: 7
-                                                height: parent.height - 14
-                                                width: 1
-                                                color: Qt.rgba(1, 1, 1, 0.12)
-                                                z: -1
-                                            }
-
-                                            background: Item {
-                                                implicitWidth: 22
-                                                implicitHeight: 100
-                                            }
-
-                                            handle: Rectangle {
-                                                id: puntoVisual
-                                                x: (nodoSlider.width - width) / 2
-                                                y: nodoSlider.topPadding + nodoSlider.visualPosition * (nodoSlider.availableHeight - height)
-                                                width: 14
-                                                height: 14
-                                                radius: 7
-                                                color: nodoSlider.pressed ? "#3daee9" : "#ffffff"
-                                                border.color: "#3daee9"
-                                                border.width: 2
-
-                                                Rectangle {
-                                                    visible: nodoSlider.pressed
-                                                    anchors.bottom: parent.top
-                                                    anchors.bottomMargin: 4
-                                                    anchors.horizontalCenter: parent.horizontalCenter
-                                                    width: 30
-                                                    height: 16
-                                                    radius: 4
-                                                    color: "#3daee9"
-                                                    PlasmaComponents.Label {
-                                                        anchors.centerIn: parent
-                                                        text: root.curvaPuntos[index] + "%"
-                                                        font.pointSize: 7
-                                                        font.bold: true
-                                                        color: "#ffffff"
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        PlasmaComponents.Label {
-                                            text: root.curvaTemps[index] + "°"
-                                            font.pointSize: 7
-                                            opacity: 0.7
-                                            Layout.alignment: Qt.AlignHCenter
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // VISTA B: DESLIZADORES EN CASCADA
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        visible: root.vistaCurva === 1
-                        spacing: 0
-
-                        Repeater {
-                            id: repCurvaSliders
-                            model: 8
-                            RowLayout {
-                                property alias sliderVal: slCurva.value
-                                Layout.fillWidth: true
-                                spacing: 4
-                                PlasmaComponents.Label {
-                                    text: root.curvaTemps[index] + " °C"
-                                    font.pointSize: 8
-                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.3
-                                    font.bold: true
-                                }
-                                PlasmaComponents.Slider {
-                                    id: slCurva
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 18
-                                    from: 0; to: 100; stepSize: 5
-                                    Component.onCompleted: slCurva.value = root.curvaPuntos[index]
-                                    Connections {
-                                        target: root
-                                        function onCurvaActualizada() {
-                                            if (!slCurva.pressed) slCurva.value = root.curvaPuntos[index]
-                                        }
-                                    }
-                                    onMoved: {
-                                        root.pausarSync()
-                                        root.actualizarPuntoCurva(index, value)
-                                    }
-                                    onPressedChanged: if (!pressed) root.aplicarCurva()
-                                }
-                                PlasmaComponents.Label {
-                                    text: root.curvaPuntos[index] + "%"
-                                    font.pointSize: 8
-                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.2
-                                    horizontalAlignment: Text.AlignRight
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // PESTAÑA 3: ILUMINACIÓN RGB (oculta automáticamente en ROG Xbox Ally)
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: root.tabActual === 2 && (root.soportaRgb || root.soportaVib)
-                spacing: Kirigami.Units.smallSpacing
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: root.soportaRgb
-                    spacing: Kirigami.Units.smallSpacing
-                    RowLayout {
-                        Layout.fillWidth: true
-                        PlasmaComponents.Switch {
-                            text: t("joystick_lighting")
-                            font.pointSize: 9
-                            Layout.fillWidth: true
-                            checked: root.rgbBrillo > 0
-                            onToggled: {
-                                if (checked) {
-                                    root.rgbBrillo = root.rgbBrilloPrevio > 0 ? root.rgbBrilloPrevio : 80
-                                } else {
-                                    root.rgbBrilloPrevio = root.rgbBrillo
-                                    root.rgbBrillo = 0
-                                }
-                                root.aplicarRgb()
-                            }
-                        }
-                        Rectangle {
-                            id: rgbIndicadorCirculo
-                            width: 22; height: 22; radius: 11
-                            clip: true
-                            color: {
-                                if (root.rgbBrillo === 0) return "#222222"
-                                if (root.rgbModo === "temp") {
-                                if (root.cpuTemp <= 35) return Qt.rgba(0, 210/255, 1, 1)
-                                if (root.cpuTemp <= 65) return Qt.rgba(0, 1, 0, 1)
-                                if (root.cpuTemp <= 75) return Qt.rgba(1, 165/255, 0, 1)
-                                if (root.cpuTemp <= 85) return Qt.rgba(1, 110/255, 0, 1)
-                                    return Qt.rgba(1, 0, 0, 1)
-                                }
-                                if (root.rgbModo === "hora") {
-                                    let h = new Date().getHours()
-                                    if (h >= 7 && h < 13) return Qt.rgba(1, 1, 1, 1)
-                                    if (h >= 13 && h < 20) return Qt.rgba(0, 210/255, 1, 1)
-                                        return Qt.rgba(1, 0, 0, 1)
-                                }
-                                if (root.rgbModo === "bateria") {
-                                if (root.acConectado || root.batPct > 60) return Qt.rgba(0, 1, 0, 1)
-                                if (root.batPct >= 25) return Qt.rgba(1, 165/255, 0, 1)
-                                if (root.batPct > 10) return Qt.rgba(1, 110/255, 0, 1)
-                                    return Qt.rgba(1, 0, 0, 1)
-                                }
-                                return Qt.rgba(root.rgbR / 255, root.rgbG / 255, root.rgbB / 255, 1)
-                            }
-                            border.color: "#ffffff"; border.width: 1.5
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 11
-                                visible: root.rgbBrillo > 0 && (root.rgbModo === "ciclo" || root.rgbModo === "arcoiris")
-                                gradient: Gradient {
-                                    orientation: Gradient.Horizontal
-                                    GradientStop { position: 0.0; color: "#ff0000" }
-                                    GradientStop { position: 0.33; color: "#00ff00" }
-                                    GradientStop { position: 0.66; color: "#00d2ff" }
-                                    GradientStop { position: 1.0; color: "#a528ff" }
-                                }
-                                RotationAnimator on rotation {
-                                    from: 0; to: 360
-                                    duration: root.rgbVel === 1 ? 4500 : (root.rgbVel === 3 ? 1200 : 2500)
-                                    loops: Animation.Infinite
-                                    running: root.expanded && root.visible && root.rgbBrillo > 0 && (root.rgbModo === "ciclo" || root.rgbModo === "arcoiris")
-                                }
-                            }
-
-                            SequentialAnimation on opacity {
-                                loops: Animation.Infinite
-                                running: root.expanded && root.visible && root.rgbBrillo > 0 && root.rgbModo === "respiracion"
-                                NumberAnimation { from: 1.0; to: 0.25; duration: root.rgbVel === 1 ? 1800 : (root.rgbVel === 3 ? 550 : 1000) }
-                                NumberAnimation { from: 0.25; to: 1.0; duration: root.rgbVel === 1 ? 1800 : (root.rgbVel === 3 ? 550 : 1000) }
-                            }
-                            onOpacityChanged: if (root.rgbModo !== "respiracion" && opacity !== 1.0) opacity = 1.0
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        enabled: root.rgbBrillo > 0
-                        opacity: root.rgbBrillo > 0 ? 1.0 : 0.45
-                        PlasmaComponents.Label { text: t("mode"); font.pointSize: 9; Layout.fillWidth: true }
-                        PlasmaComponents.ComboBox {
-                            font.pointSize: 8.5
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 8.5
-                            readonly property var modosLista: Array("fijo", "respiracion", "ciclo", "arcoiris", "temp", "bateria", "hora")
-                            model: [t("rgb_fixed_color"), t("rgb_breathing"), t("rgb_color_cycle"), t("rgb_rainbow"), t("rgb_apu_temp"), t("rgb_bat_level"), t("rgb_time_cycle")]
-                            currentIndex: Math.max(0, modosLista.indexOf(root.rgbModo))
-                            onActivated: (index) => {
-                                root.rgbModo = modosLista[index]
-                                root.aplicarRgb()
-                            }
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        visible: root.rgbModo !== "ciclo" && root.rgbModo !== "arcoiris"
-                        enabled: root.rgbBrillo > 0
-                        opacity: root.rgbBrillo > 0 ? 1.0 : 0.45
-                        spacing: 0
-                        RowLayout {
-                            Layout.fillWidth: true
-                            PlasmaComponents.Label { text: t("brightness"); font.pointSize: 9; Layout.fillWidth: true }
-                            PlasmaComponents.Label { text: root.rgbBrillo + "%"; font.pointSize: 9; font.bold: true }
-                        }
-                        PlasmaComponents.Slider {
-                            Layout.fillWidth: true
-                            from: 5; to: 100; stepSize: 5
-                            value: Math.max(5, root.rgbBrillo)
-                            onMoved: {
-                                root.rgbBrillo = value
-                                root.aplicarRgbEnVivo()
-                            }
-                            onPressedChanged: if (!pressed) {
-                                timerRgbLive.stop()
-                                root.rgbBrilloPrevio = root.rgbBrillo
-                                root.aplicarRgb()
-                            }
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        visible: root.rgbModo === "respiracion" || root.rgbModo === "ciclo" || root.rgbModo === "arcoiris"
-                        enabled: root.rgbBrillo > 0
-                        opacity: root.rgbBrillo > 0 ? 1.0 : 0.45
-                        spacing: 0
-                        RowLayout {
-                            Layout.fillWidth: true
-                            PlasmaComponents.Label { text: t("speed"); font.pointSize: 9; Layout.fillWidth: true }
-                            PlasmaComponents.Label {
-                                text: root.rgbVel === 1 ? t("slow") : (root.rgbVel === 3 ? t("fast") : t("medium"))
-                                font.pointSize: 9; font.bold: true
-                            }
-                        }
-                        PlasmaComponents.Slider {
-                            Layout.fillWidth: true
-                            from: 1; to: 3; stepSize: 1
-                            value: root.rgbVel
-                            onMoved: root.rgbVel = value
-                            onPressedChanged: if (!pressed) root.aplicarRgb()
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            PlasmaComponents.Label { text: t("slow"); font.pointSize: 7.5; opacity: 0.7; Layout.fillWidth: true }
-                            PlasmaComponents.Label { text: t("fast"); font.pointSize: 7.5; opacity: 0.7 }
-                        }
-                    }
-
-                    // Controles de color (solo visibles en modo Fijo y Respiración)
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        visible: root.rgbModo === "fijo" || root.rgbModo === "respiracion"
-                        enabled: root.rgbBrillo > 0
-                        opacity: root.rgbBrillo > 0 ? 1.0 : 0.45
+                        visible: root.tabActual === 0
                         spacing: Kirigami.Units.smallSpacing
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            enabled: !root.tdpManual
+                            opacity: !root.tdpManual ? 1.0 : 0.55
+                            PlasmaComponents.Label { text: t("power_profile"); font.pointSize: 9; Layout.fillWidth: true }
+                            PlasmaComponents.ComboBox {
+                                id: comboPerfil
+                                font.pointSize: 8
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 8.5
+                                textRole: "texto"
+                                displayText: root.tdpManual
+                                ? t("manual_custom")
+                                : (root.perfilEnergia === 0
+                                ? (t("quiet") + " (13W)")
+                                : (root.perfilEnergia === 1
+                                ? (t("balanced") + " (17W)")
+                                : (root.acConectado ? (t("performance") + " (30W)") : (t("performance") + " (25W)"))))
+                                model: ListModel {
+                                    id: modeloPerfil
+                                    ListElement { texto: "" }
+                                    ListElement { texto: "" }
+                                    ListElement { texto: "" }
+                                }
+                                function refrescarTextos() {
+                                    modeloPerfil.setProperty(0, "texto", t("quiet") + " (13W)")
+                                    modeloPerfil.setProperty(1, "texto", t("balanced") + " (17W)")
+                                    modeloPerfil.setProperty(2, "texto", root.acConectado ? (t("performance") + " (30W)") : (t("performance") + " (25W)"))
+                                    comboPerfil.currentIndex = root.perfilEnergia
+                                }
+                                Component.onCompleted: refrescarTextos()
+                                onVisibleChanged: if (visible) refrescarTextos()
+                                Connections {
+                                    target: root
+                                    function onPerfilEnergiaChanged() { comboPerfil.refrescarTextos() }
+                                    function onTdpManualChanged() { comboPerfil.refrescarTextos() }
+                                    function onAcConectadoChanged() { comboPerfil.refrescarTextos() }
+                                }
+                                onActivated: (index) => {
+                                    if (index === 3) return
+                                        pausarSync()
+                                        root.perfilEnergia = index
+                                        root.ultimoPerfilKernel = index
+                                        root.tdpManual = false
+                                        root.tdpBoost = false
+                                        root.tdpWatts = (index === 0) ? 13 : (index === 1 ? 17 : (root.acConectado ? 30 : 25))
+                                        ejecutarComando("perfil " + index)
+                                }
+                            }
+                        }
 
                         Kirigami.Separator { Layout.fillWidth: true }
 
-                        RowLayout {
+                        PlasmaComponents.Switch {
+                            text: t("manual_tdp_limit")
+                            font.pointSize: 9
+                            checked: root.tdpManual
+                            onToggled: {
+                                root.tdpManual = checked
+                                if (checked) root.ultimoPerfilKernel = 2
+                                pausarSync()
+                                guardarConfig()
+                                if (checked) {
+                                    root.aplicarTodoEnergia()
+                                } else {
+                                    ejecutarComando("perfil " + root.perfilEnergia)
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 6
-                            Repeater {
-                                model: Array(
-                                    { r: 255, g: 0, b: 0 },     // Rojo
-                                    { r: 0, g: 210, b: 255 },   // Cian
-                                    { r: 165, g: 40, b: 255 },  // Morado / Violeta
-                                    { r: 0, g: 255, b: 0 },     // Verde
-                                    { r: 255, g: 110, b: 0 },   // Naranja
-                                    { r: 255, g: 165, b: 0 },   // Amarillo
-                                    { r: 255, g: 255, b: 255 }  // Blanco
-                                )
-                                delegate: Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 22; radius: 6
-                                    color: Qt.rgba(modelData.r / 255, modelData.g / 255, modelData.b / 255, 1)
-                                    border.color: (root.rgbR === modelData.r && root.rgbG === modelData.g && root.rgbB === modelData.b) ? "#ffffff" : "transparent"
-                                    border.width: 2
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            root.rgbR = modelData.r; root.rgbG = modelData.g; root.rgbB = modelData.b
-                                            root.aplicarRgb()
+                            enabled: root.tdpManual
+                            opacity: root.tdpManual ? 1.0 : 0.5
+                            spacing: 2
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                PlasmaComponents.Label { text: t("tdp_limit"); font.pointSize: 9; Layout.fillWidth: true }
+                                PlasmaComponents.Label { text: root.tdpWatts + " W"; font.pointSize: 9.5; font.bold: true }
+                            }
+                            PlasmaComponents.Slider {
+                                id: sliderTdp
+                                Layout.fillWidth: true
+                                from: 7; to: root.maxTdpActual; stepSize: 1
+                                value: root.tdpWatts
+                                onToChanged: value = root.tdpWatts
+                                Connections {
+                                    target: root
+                                    function onTdpWattsChanged() {
+                                        if (!sliderTdp.pressed) sliderTdp.value = root.tdpWatts
+                                    }
+                                }
+                                onMoved: {
+                                    pausarSync()
+                                    root.tdpWatts = Math.round(value)
+                                    if (root.tdpWatts < 25) root.tdpBoost = false
+                                }
+                                onPressedChanged: if (!pressed) {
+                                    timerRgbLive.stop()
+                                    root.aplicarTodoEnergia()
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                PlasmaComponents.Button {
+                                    text: "13W"; font.pointSize: 8; Layout.fillWidth: true
+                                    highlighted: root.tdpWatts === 13
+                                    onClicked: { pausarSync(); root.tdpWatts = 13; root.tdpBoost = false; guardarConfig(); ejecutarComando("tdp 13 0") }
+                                }
+                                PlasmaComponents.Button {
+                                    text: "17W"; font.pointSize: 8; Layout.fillWidth: true
+                                    highlighted: root.tdpWatts === 17
+                                    onClicked: { pausarSync(); root.tdpWatts = 17; root.tdpBoost = false; guardarConfig(); ejecutarComando("tdp 17 0") }
+                                }
+                                PlasmaComponents.Button {
+                                    text: "25W"; font.pointSize: 8; Layout.fillWidth: true
+                                    highlighted: root.tdpWatts === 25
+                                    onClicked: { pausarSync(); root.tdpWatts = 25; guardarConfig(); ejecutarComando("tdp 25" + (root.tdpBoost ? " 1" : " 0")) }
+                                }
+                                PlasmaComponents.Button {
+                                    text: "30W"; font.pointSize: 8; Layout.fillWidth: true
+                                    enabled: root.acConectado
+                                    opacity: root.acConectado ? 1.0 : 0.4
+                                    highlighted: root.tdpWatts === 30
+                                    onClicked: { pausarSync(); root.tdpWatts = 30; guardarConfig(); ejecutarComando("tdp 30" + (root.tdpBoost ? " 1" : " 0")) }
+                                }
+                            }
+                            PlasmaComponents.Switch {
+                                text: t("sppt_fppt_boost")
+                                font.pointSize: 9
+                                enabled: root.tdpManual && root.tdpWatts >= 25
+                                checked: root.tdpBoost
+                                onToggled: {
+                                    pausarSync()
+                                    root.tdpBoost = checked
+                                    guardarConfig()
+                                    ejecutarComando("tdp " + root.tdpWatts + (checked ? " 1" : " 0"))
+                                }
+                            }
+                        }
+
+                        Kirigami.Separator { Layout.fillWidth: true }
+
+                        PlasmaComponents.Switch {
+                            visible: root.smtSoporta
+                            text: t("smt_threads")
+                            font.pointSize: 9
+                            checked: root.smtActivo
+                            onToggled: {
+                                pausarSync()
+                                root.smtActivo = checked
+                                ejecutarComando("smt " + (checked ? "1" : "0"))
+                            }
+                        }
+
+                        PlasmaComponents.Switch {
+                            text: "CPU Boost"
+                            font.pointSize: 9
+                            checked: root.cpuBoost
+                            onToggled: {
+                                pausarSync()
+                                root.cpuBoost = checked
+                                guardarConfig()
+                                ejecutarComando("boost " + (checked ? "1" : "0"))
+                            }
+                        }
+
+                        PlasmaComponents.Switch {
+                            text: t("battery_care")
+                            font.pointSize: 9
+                            checked: root.cuidadoBateria
+                            onToggled: {
+                                pausarSync()
+                                root.cuidadoBateria = checked
+                                guardarConfig()
+                                ejecutarComando("bateria " + (checked ? "1" : "0"))
+                            }
+                        }
+
+                        Kirigami.Separator { Layout.fillWidth: true }
+
+                        PlasmaComponents.Switch {
+                            text: t("manual_gpu_clock")
+                            font.pointSize: 9
+                            checked: root.gpuManual
+                            onToggled: {
+                                pausarSync()
+                                root.gpuManual = checked
+                                if (checked) {
+                                    ejecutarComando("gpu manual " + root.gpuMaxMhz)
+                                } else {
+                                    ejecutarComando("gpu auto")
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            enabled: root.gpuManual
+                            opacity: root.gpuManual ? 1.0 : 0.5
+                            spacing: 2
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                PlasmaComponents.Label { text: t("max_gpu_clock"); font.pointSize: 9; Layout.fillWidth: true }
+                                PlasmaComponents.Label { text: root.gpuMaxMhz + " MHz"; font.pointSize: 9.5; font.bold: true }
+                            }
+                            PlasmaComponents.Slider {
+                                id: sliderGpu
+                                Layout.fillWidth: true
+                                from: root.gpuMinHw; to: root.gpuMaxHw; stepSize: 100
+                                value: root.gpuMaxMhz
+                                Connections {
+                                    target: root
+                                    function onGpuMaxMhzChanged() {
+                                        if (!sliderGpu.pressed) sliderGpu.value = root.gpuMaxMhz
+                                    }
+                                }
+                                onMoved: {
+                                    pausarSync()
+                                    root.gpuMaxMhz = Math.round(value / 100) * 100
+                                }
+                                onPressedChanged: if (!pressed) {
+                                    pausarSync()
+                                    ejecutarComando("gpu manual " + root.gpuMaxMhz)
+                                }
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                                height: 18
+                                Repeater {
+                                    model: Array(root.gpuMinHw, Math.round((root.gpuMinHw + (root.gpuMaxHw - root.gpuMinHw) * 0.33) / 100) * 100, Math.round((root.gpuMinHw + (root.gpuMaxHw - root.gpuMinHw) * 0.66) / 100) * 100, root.gpuMaxHw)
+                                    delegate: Item {
+                                        readonly property real pct: (modelData - root.gpuMinHw) / Math.max(1, root.gpuMaxHw - root.gpuMinHw)
+                                        readonly property real usableW: sliderGpu.availableWidth - sliderGpu.handle.width
+                                        x: sliderGpu.leftPadding + (sliderGpu.handle.width / 2) + (pct * usableW) - (width / 2)
+                                        width: 32
+                                        height: 18
+                                        Rectangle {
+                                            width: 2; height: 4; radius: 1
+                                            color: root.gpuMaxMhz >= modelData ? "#3daee9" : Qt.rgba(1, 1, 1, 0.3)
+                                            anchors.top: parent.top
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                        }
+                                        PlasmaComponents.Label {
+                                            text: modelData + ""
+                                            font.pointSize: 7
+                                            opacity: 0.75
+                                            anchors.bottom: parent.bottom
+                                            anchors.horizontalCenter: parent.horizontalCenter
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+                    // SECCION VENTILADORES
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: root.tabActual === 1
+                        spacing: Kirigami.Units.smallSpacing
 
-                        Repeater {
-                            model: Array(
-                                { label: "R", col: "#ff5555", prop: "rgbR" },
-                                { label: "G", col: "#55dd77", prop: "rgbG" },
-                                { label: "B", col: "#44aaff", prop: "rgbB" }
-                            )
-                            delegate: RowLayout {
+                        RowLayout {
+                            Layout.fillWidth: true
+                            PlasmaComponents.Label { text: t("mode"); font.pointSize: 9; Layout.fillWidth: true }
+                            PlasmaComponents.ComboBox {
+                                font.pointSize: 9
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 8.5
+                                model: Array(t("fan_auto_bios"), t("fan_manual_profiles"), t("fan_custom_curve"))
+                                currentIndex: root.modoActual
+                                onActivated: (index) => {
+                                    pausarSync()
+                                    root.modoActual = index
+                                    guardarConfig()
+                                    if (index === 0) {
+                                        ejecutarComando("auto")
+                                    } else if (index === 1) {
+                                        if (root.vincularFans) {
+                                            ejecutarComando("ambos " + root.velAmbos + " guardar")
+                                        } else {
+                                            ejecutarComando("cpu_fan " + root.velCpu)
+                                            ejecutarComando("gpu_fan " + root.velGpu)
+                                        }
+                                    } else if (index === 2) {
+                                        aplicarCurva()
+                                        if (typeof graficoCanvas !== "undefined") graficoCanvas.requestPaint()
+                                    }
+                                }
+                            }
+                        }
+
+                        // SECCIÓN 1: MANUAL (PERFILES)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: root.modoActual === 1
+                            spacing: Kirigami.Units.smallSpacing
+
+                            Kirigami.Separator { Layout.fillWidth: true }
+
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 6
-                                PlasmaComponents.Label { text: modelData.label; color: modelData.col; font.bold: true; font.pointSize: 8.5; Layout.preferredWidth: 14 }
+                                spacing: 4
+
+                                PlasmaComponents.Button {
+                                    text: t("fan_quiet")
+                                    font.pointSize: 8
+                                    Layout.fillWidth: true
+                                    highlighted: root.vincularFans && root.velAmbos === 30
+                                    onClicked: aplicarPreset(30)
+                                }
+                                PlasmaComponents.Button {
+                                    text: t("fan_balanced")
+                                    font.pointSize: 8
+                                    Layout.fillWidth: true
+                                    highlighted: root.vincularFans && root.velAmbos === 60
+                                    onClicked: aplicarPreset(60)
+                                }
+                                PlasmaComponents.Button {
+                                    text: t("fan_turbo")
+                                    font.pointSize: 8
+                                    Layout.fillWidth: true
+                                    highlighted: root.vincularFans && root.velAmbos === 90
+                                    onClicked: aplicarPreset(90)
+                                }
+                            }
+
+                            PlasmaComponents.Switch {
+                                text: t("link_cpu_gpu")
+                                font.pointSize: 9
+                                checked: root.vincularFans
+                                onToggled: {
+                                    root.vincularFans = checked
+                                    guardarConfig()
+                                    if (checked) {
+                                        ejecutarComando("ambos " + root.velAmbos)
+                                    } else {
+                                        ejecutarComando("cpu_fan " + root.velCpu)
+                                        ejecutarComando("gpu_fan " + root.velGpu)
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.vincularFans
+                                spacing: 0
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    PlasmaComponents.Label { text: t("both"); font.pointSize: 9; Layout.fillWidth: true }
+                                    PlasmaComponents.Label { text: root.velAmbos + "%"; font.pointSize: 9; font.bold: true }
+                                }
                                 PlasmaComponents.Slider {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 18
-                                    from: 0; to: 255; stepSize: 5
-                                    value: root[modelData.prop]
+                                    Layout.fillWidth: true
+                                    from: 0; to: 100; stepSize: 5
+                                    value: root.velAmbos
+                                    onMoved: { pausarSync(); root.velAmbos = value }
+                                    onPressedChanged: if (!pressed) {
+                                        guardarConfig()
+                                        ejecutarComando("ambos " + root.velAmbos + " guardar")
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: !root.vincularFans
+                                spacing: 0
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    PlasmaComponents.Label { text: "CPU Fan"; font.pointSize: 9; Layout.fillWidth: true }
+                                    PlasmaComponents.Label { text: root.velCpu + "%"; font.pointSize: 9; font.bold: true }
+                                }
+                                PlasmaComponents.Slider {
+                                    Layout.fillWidth: true
+                                    from: 0; to: 100; stepSize: 5
+                                    value: root.velCpu
+                                    onMoved: { pausarSync(); root.velCpu = value }
+                                    onPressedChanged: if (!pressed) ejecutarComando("cpu_fan " + root.velCpu)
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    PlasmaComponents.Label { text: "GPU Fan"; font.pointSize: 9; Layout.fillWidth: true }
+                                    PlasmaComponents.Label { text: root.velGpu + "%"; font.pointSize: 9; font.bold: true }
+                                }
+                                PlasmaComponents.Slider {
+                                    Layout.fillWidth: true
+                                    from: 0; to: 100; stepSize: 5
+                                    value: root.velGpu
+                                    onMoved:  { pausarSync(); root.velGpu = value }
+                                    onPressedChanged: if (!pressed) ejecutarComando("gpu_fan " + root.velGpu)
+                                }
+                            }
+                        }
+
+                        // SECCIÓN 2: CURVA PERSONALIZADA
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: root.modoActual === 2
+                            spacing: Kirigami.Units.smallSpacing
+
+                            Kirigami.Separator { Layout.fillWidth: true }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                PlasmaComponents.Label { text: t("view"); font.pointSize: 9; Layout.fillWidth: true }
+
+                                PlasmaComponents.ToolButton {
+                                    icon.name: "edit-undo"
+                                    icon.width: 16
+                                    icon.height: 16
+                                    PlasmaComponents.ToolTip.visible: hovered
+                                    PlasmaComponents.ToolTip.text: t("reset_curve_tip")
+                                    onClicked: {
+                                        root.curvaPuntos = Array(15, 25, 40, 55, 70, 85, 95, 100)
+                                        root.curvaActualizada()
+                                        root.aplicarCurva()
+                                    }
+                                }
+
+                                PlasmaComponents.ComboBox {
+                                    font.pointSize: 8
+                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 8.5
+                                    model: Array(t("manual_curve"), t("sliders"))
+                                    currentIndex: root.vistaCurva
+                                    onActivated: (index) => {
+                                        root.vistaCurva = index
+                                        guardarConfig()
+                                        if (index === 0) graficoCanvas.requestPaint()
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                PlasmaComponents.Button {
+                                    text: t("fan_quiet")
+                                    font.pointSize: 8
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 26
+                                    onClicked: {
+                                        root.curvaPuntos = Array(5, 10, 15, 20, 30, 40, 50, 60)
+                                        root.curvaActualizada()
+                                        root.aplicarCurva()
+                                    }
+                                }
+                                PlasmaComponents.Button {
+                                    text: t("fan_balanced")
+                                    font.pointSize: 8
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 26
+                                    onClicked: {
+                                        root.curvaPuntos = Array(15, 25, 40, 55, 70, 85, 95, 100)
+                                        root.curvaActualizada()
+                                        root.aplicarCurva()
+                                    }
+                                }
+                                PlasmaComponents.Button {
+                                    text: t("fan_turbo")
+                                    font.pointSize: 8
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 26
+                                    onClicked: {
+                                        root.curvaPuntos = Array(30, 45, 60, 75, 90, 100, 100, 100)
+                                        root.curvaActualizada()
+                                        root.aplicarCurva()
+                                    }
+                                }
+                            }
+
+                            // VISTA A: GRÁFICO CON EJE Y (100% / 50% / 0%) Y EJE X (30° a 100°)
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Kirigami.Units.gridUnit * 9.5
+                                visible: root.vistaCurva === 0
+                                color: Qt.rgba(0, 0, 0, 0.25)
+                                radius: 6
+                                border.color: Qt.rgba(1, 1, 1, 0.15)
+                                border.width: 1
+
+                                Connections {
+                                    target: root
+                                    function onCurvaPuntosChanged() {
+                                        graficoCanvas.requestPaint()
+                                    }
+                                    function onCpuTempChanged() {
+                                        if (graficoCanvas.visible) graficoCanvas.requestPaint()
+                                    }
+                                }
+
+                                Canvas {
+                                    id: graficoCanvas
+                                    anchors.fill: parent
+                                    onVisibleChanged: {
+                                        if (visible) {
+                                            opacity = 0
+                                            timerPintar.restart()
+                                        }
+                                    }
+                                    Timer {
+                                        id: timerPintar
+                                        interval: 120
+                                        onTriggered: {
+                                            graficoCanvas.requestPaint()
+                                            graficoCanvas.opacity = 1
+                                        }
+                                    }
+
+                                    onPaint: {
+                                        let ctx = getContext("2d")
+                                        ctx.clearRect(0, 0, width, height)
+
+                                        if (puntosRepeater.count < 8) return
+
+                                            ctx.strokeStyle = "rgba(255, 255, 255, 0.12)"
+                                            ctx.lineWidth = 1
+                                            let topY = 14
+                                            let botY = height - 26
+                                            let izqX = 34
+                                            let derX = width - 10
+                                            for (let k = 0; k <= 5; k++) {
+                                                let y = topY + (k / 5.0) * (botY - topY)
+                                                ctx.beginPath()
+                                                ctx.moveTo(izqX, y)
+                                                ctx.lineTo(derX, y)
+                                                ctx.stroke()
+                                            }
+
+                                            ctx.strokeStyle = "#3daee9"
+                                            ctx.beginPath()
+                                            for (let i = 0; i < 8; i++) {
+                                                let item = puntosRepeater.itemAt(i)
+                                                if (item && item.circulo) {
+                                                    let centro = mapFromItem(item.circulo, 7, 7)
+                                                    if (i === 0) ctx.moveTo(centro.x, centro.y)
+                                                        else ctx.lineTo(centro.x, centro.y)
+                                                }
+                                            }
+                                            ctx.stroke()
+
+                                            let tempClamped = Math.max(30, Math.min(100, root.cpuTemp))
+                                            let posFraccion = (tempClamped - 30) / 10.0
+                                            let idxBajo = Math.min(6, Math.floor(posFraccion))
+                                            let idxAlto = idxBajo + 1
+                                            let tSegmento = posFraccion - idxBajo
+
+                                            let itemBajo = puntosRepeater.itemAt(idxBajo)
+                                            let itemAlto = puntosRepeater.itemAt(idxAlto)
+                                            if (itemBajo && itemBajo.circulo && itemAlto && itemAlto.circulo) {
+                                                let p1 = mapFromItem(itemBajo.circulo, 7, 7)
+                                                let p2 = mapFromItem(itemAlto.circulo, 7, 7)
+                                                let curX = p1.x + (p2.x - p1.x) * tSegmento
+                                                let curY = p1.y + (p2.y - p1.y) * tSegmento
+
+                                                ctx.fillStyle = root.cpuTemp >= 80 ? "rgba(255, 85, 85, 0.35)" : "rgba(255, 170, 0, 0.35)"
+                                                ctx.beginPath()
+                                                ctx.arc(curX, curY, 9, 0, Math.PI * 2)
+                                                ctx.fill()
+
+                                                ctx.fillStyle = root.cpuTemp >= 80 ? "#ff5555" : "#ffaa00"
+                                                ctx.beginPath()
+                                                ctx.arc(curX, curY, 5, 0, Math.PI * 2)
+                                                ctx.fill()
+
+                                                ctx.strokeStyle = "#ffffff"
+                                                ctx.lineWidth = 1.5
+                                                ctx.stroke()
+                                            }
+                                    }
+                                    Connections {
+                                        target: root
+                                        function onCurvaActualizada() { graficoCanvas.requestPaint() }
+                                    }
+                                }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 2
+
+                                    ColumnLayout {
+                                        Layout.fillHeight: true
+                                        Layout.fillWidth: false
+                                        Layout.preferredWidth: 28
+                                        Layout.bottomMargin: 13
+                                        spacing: 0
+
+                                        Repeater {
+                                            model: Array("100%", "80%", "60%", "40%", "20%", "0%")
+                                            delegate: Item {
+                                                Layout.fillWidth: true
+                                                Layout.fillHeight: index < 5
+                                                Layout.preferredHeight: index === 5 ? 10 : 1
+
+                                                PlasmaComponents.Label {
+                                                    text: modelData
+                                                    font.pointSize: 7
+                                                    opacity: 0.7
+                                                    anchors.right: parent.right
+                                                    anchors.top: parent.top
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Row {
+                                        id: filaNodos
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        spacing: 0
+                                        onWidthChanged: graficoCanvas.requestPaint()
+
+                                        Repeater {
+                                            id: puntosRepeater
+                                            model: 8
+                                            ColumnLayout {
+                                                id: colItem
+                                                property alias circulo: puntoVisual
+                                                width: filaNodos.width / 8
+                                                height: filaNodos.height
+                                                spacing: 2
+
+                                                PlasmaComponents.Slider {
+                                                    id: nodoSlider
+                                                    orientation: Qt.Vertical
+                                                    topPadding: 0
+                                                    bottomPadding: 0
+                                                    implicitWidth: 22
+                                                    Layout.preferredWidth: 22
+                                                    Layout.fillHeight: true
+                                                    Layout.alignment: Qt.AlignHCenter
+                                                    from: 0; to: 100; stepSize: 5
+                                                    value: root.curvaPuntos[index]
+                                                    Connections {
+                                                        target: root
+                                                        function onCurvaActualizada() {
+                                                            if (!nodoSlider.pressed) nodoSlider.value = root.curvaPuntos[index]
+                                                        }
+                                                    }
+                                                    onMoved: root.actualizarPuntoCurva(index, value)
+                                                    onPressedChanged: if (!pressed) root.aplicarCurva()
+
+                                                    Rectangle {
+                                                        anchors.horizontalCenter: parent.horizontalCenter
+                                                        y: 7
+                                                        height: parent.height - 14
+                                                        width: 1
+                                                        color: Qt.rgba(1, 1, 1, 0.12)
+                                                        z: -1
+                                                    }
+
+                                                    background: Item {
+                                                        implicitWidth: 22
+                                                        implicitHeight: 100
+                                                    }
+
+                                                    handle: Rectangle {
+                                                        id: puntoVisual
+                                                        x: (nodoSlider.width - width) / 2
+                                                        y: nodoSlider.topPadding + nodoSlider.visualPosition * (nodoSlider.availableHeight - height)
+                                                        width: 14
+                                                        height: 14
+                                                        radius: 7
+                                                        color: nodoSlider.pressed ? "#3daee9" : "#ffffff"
+                                                        border.color: "#3daee9"
+                                                        border.width: 2
+
+                                                        Rectangle {
+                                                            visible: nodoSlider.pressed
+                                                            anchors.bottom: parent.top
+                                                            anchors.bottomMargin: 4
+                                                            anchors.horizontalCenter: parent.horizontalCenter
+                                                            width: 30
+                                                            height: 16
+                                                            radius: 4
+                                                            color: "#3daee9"
+                                                            PlasmaComponents.Label {
+                                                                anchors.centerIn: parent
+                                                                text: root.curvaPuntos[index] + "%"
+                                                                font.pointSize: 7
+                                                                font.bold: true
+                                                                color: "#ffffff"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                PlasmaComponents.Label {
+                                                    text: root.curvaTemps[index] + "°"
+                                                    font.pointSize: 7
+                                                    opacity: 0.7
+                                                    Layout.alignment: Qt.AlignHCenter
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // VISTA B: DESLIZADORES EN CASCADA
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.vistaCurva === 1
+                                spacing: 0
+
+                                Repeater {
+                                    id: repCurvaSliders
+                                    model: 8
+                                    RowLayout {
+                                        property alias sliderVal: slCurva.value
+                                        Layout.fillWidth: true
+                                        spacing: 4
+                                        PlasmaComponents.Label {
+                                            text: root.curvaTemps[index] + " °C"
+                                            font.pointSize: 8
+                                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.3
+                                            font.bold: true
+                                        }
+                                        PlasmaComponents.Slider {
+                                            id: slCurva
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 18
+                                            from: 0; to: 100; stepSize: 5
+                                            Component.onCompleted: slCurva.value = root.curvaPuntos[index]
+                                            Connections {
+                                                target: root
+                                                function onCurvaActualizada() {
+                                                    if (!slCurva.pressed) slCurva.value = root.curvaPuntos[index]
+                                                }
+                                            }
+                                            onMoved: {
+                                                root.pausarSync()
+                                                root.actualizarPuntoCurva(index, value)
+                                            }
+                                            onPressedChanged: if (!pressed) root.aplicarCurva()
+                                        }
+                                        PlasmaComponents.Label {
+                                            text: root.curvaPuntos[index] + "%"
+                                            font.pointSize: 8
+                                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.2
+                                            horizontalAlignment: Text.AlignRight
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // PESTAÑA 3: ILUMINACIÓN RGB (oculta automáticamente en ROG Xbox Ally)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: root.tabActual === 2 && (root.soportaRgb || root.soportaVib)
+                        spacing: Kirigami.Units.smallSpacing
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: root.soportaRgb
+                            spacing: Kirigami.Units.smallSpacing
+                            RowLayout {
+                                Layout.fillWidth: true
+                                PlasmaComponents.Switch {
+                                    text: t("joystick_lighting")
+                                    font.pointSize: 9
+                                    Layout.fillWidth: true
+                                    checked: root.rgbBrillo > 0
+                                    onToggled: {
+                                        if (checked) {
+                                            root.rgbBrillo = root.rgbBrilloPrevio > 0 ? root.rgbBrilloPrevio : 80
+                                        } else {
+                                            root.rgbBrilloPrevio = root.rgbBrillo
+                                            root.rgbBrillo = 0
+                                        }
+                                        root.aplicarRgb()
+                                    }
+                                }
+                                Rectangle {
+                                    id: rgbIndicadorCirculo
+                                    width: 22; height: 22; radius: 11
+                                    clip: true
+                                    color: {
+                                        if (root.rgbBrillo === 0) return "#222222"
+                                        if (root.rgbModo === "temp") {
+                                        if (root.cpuTemp <= 35) return Qt.rgba(0, 210/255, 1, 1)
+                                        if (root.cpuTemp <= 65) return Qt.rgba(0, 1, 0, 1)
+                                        if (root.cpuTemp <= 75) return Qt.rgba(1, 165/255, 0, 1)
+                                        if (root.cpuTemp <= 85) return Qt.rgba(1, 110/255, 0, 1)
+                                            return Qt.rgba(1, 0, 0, 1)
+                                        }
+                                        if (root.rgbModo === "hora") {
+                                            let h = new Date().getHours()
+                                            if (h >= 7 && h < 13) return Qt.rgba(1, 1, 1, 1)
+                                            if (h >= 13 && h < 20) return Qt.rgba(0, 210/255, 1, 1)
+                                                return Qt.rgba(1, 0, 0, 1)
+                                        }
+                                        if (root.rgbModo === "bateria") {
+                                        if (root.acConectado || root.batPct > 60) return Qt.rgba(0, 1, 0, 1)
+                                        if (root.batPct >= 25) return Qt.rgba(1, 165/255, 0, 1)
+                                        if (root.batPct > 10) return Qt.rgba(1, 110/255, 0, 1)
+                                            return Qt.rgba(1, 0, 0, 1)
+                                        }
+                                        return Qt.rgba(root.rgbR / 255, root.rgbG / 255, root.rgbB / 255, 1)
+                                    }
+                                    border.color: "#ffffff"; border.width: 1.5
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 11
+                                        visible: root.rgbBrillo > 0 && (root.rgbModo === "ciclo" || root.rgbModo === "arcoiris")
+                                        gradient: Gradient {
+                                            orientation: Gradient.Horizontal
+                                            GradientStop { position: 0.0; color: "#ff0000" }
+                                            GradientStop { position: 0.33; color: "#00ff00" }
+                                            GradientStop { position: 0.66; color: "#00d2ff" }
+                                            GradientStop { position: 1.0; color: "#a528ff" }
+                                        }
+                                        RotationAnimator on rotation {
+                                            from: 0; to: 360
+                                            duration: root.rgbVel === 1 ? 4500 : (root.rgbVel === 3 ? 1200 : 2500)
+                                            loops: Animation.Infinite
+                                            running: root.expanded && root.visible && root.rgbBrillo > 0 && (root.rgbModo === "ciclo" || root.rgbModo === "arcoiris")
+                                        }
+                                    }
+
+                                    SequentialAnimation on opacity {
+                                        loops: Animation.Infinite
+                                        running: root.expanded && root.visible && root.rgbBrillo > 0 && root.rgbModo === "respiracion"
+                                        NumberAnimation { from: 1.0; to: 0.25; duration: root.rgbVel === 1 ? 1800 : (root.rgbVel === 3 ? 550 : 1000) }
+                                        NumberAnimation { from: 0.25; to: 1.0; duration: root.rgbVel === 1 ? 1800 : (root.rgbVel === 3 ? 550 : 1000) }
+                                    }
+                                    onOpacityChanged: if (root.rgbModo !== "respiracion" && opacity !== 1.0) opacity = 1.0
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                enabled: root.rgbBrillo > 0
+                                opacity: root.rgbBrillo > 0 ? 1.0 : 0.45
+                                PlasmaComponents.Label { text: t("mode"); font.pointSize: 9; Layout.fillWidth: true }
+                                PlasmaComponents.ComboBox {
+                                    font.pointSize: 8.5
+                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 8.5
+                                    readonly property var modosLista: Array("fijo", "respiracion", "ciclo", "arcoiris", "temp", "bateria", "hora")
+                                    model: [t("rgb_fixed_color"), t("rgb_breathing"), t("rgb_color_cycle"), t("rgb_rainbow"), t("rgb_apu_temp"), t("rgb_bat_level"), t("rgb_time_cycle")]
+                                    currentIndex: Math.max(0, modosLista.indexOf(root.rgbModo))
+                                    onActivated: (index) => {
+                                        root.rgbModo = modosLista[index]
+                                        root.aplicarRgb()
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.rgbModo !== "ciclo" && root.rgbModo !== "arcoiris"
+                                enabled: root.rgbBrillo > 0
+                                opacity: root.rgbBrillo > 0 ? 1.0 : 0.45
+                                spacing: 0
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    PlasmaComponents.Label { text: t("brightness"); font.pointSize: 9; Layout.fillWidth: true }
+                                    PlasmaComponents.Label { text: root.rgbBrillo + "%"; font.pointSize: 9; font.bold: true }
+                                }
+                                PlasmaComponents.Slider {
+                                    Layout.fillWidth: true
+                                    from: 5; to: 100; stepSize: 5
+                                    value: Math.max(5, root.rgbBrillo)
                                     onMoved: {
-                                        root[modelData.prop] = value
+                                        root.rgbBrillo = value
                                         root.aplicarRgbEnVivo()
                                     }
+                                    onPressedChanged: if (!pressed) {
+                                        timerRgbLive.stop()
+                                        root.rgbBrilloPrevio = root.rgbBrillo
+                                        root.aplicarRgb()
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.rgbModo === "respiracion" || root.rgbModo === "ciclo" || root.rgbModo === "arcoiris"
+                                enabled: root.rgbBrillo > 0
+                                opacity: root.rgbBrillo > 0 ? 1.0 : 0.45
+                                spacing: 0
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    PlasmaComponents.Label { text: t("speed"); font.pointSize: 9; Layout.fillWidth: true }
+                                    PlasmaComponents.Label {
+                                        text: root.rgbVel === 1 ? t("slow") : (root.rgbVel === 3 ? t("fast") : t("medium"))
+                                        font.pointSize: 9; font.bold: true
+                                    }
+                                }
+                                PlasmaComponents.Slider {
+                                    Layout.fillWidth: true
+                                    from: 1; to: 3; stepSize: 1
+                                    value: root.rgbVel
+                                    onMoved: root.rgbVel = value
                                     onPressedChanged: if (!pressed) root.aplicarRgb()
                                 }
-                                PlasmaComponents.Label { text: root[modelData.prop]; font.pointSize: 8; Layout.preferredWidth: 24; horizontalAlignment: Text.AlignRight }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    PlasmaComponents.Label { text: t("slow"); font.pointSize: 7.5; opacity: 0.7; Layout.fillWidth: true }
+                                    PlasmaComponents.Label { text: t("fast"); font.pointSize: 7.5; opacity: 0.7 }
+                                }
+                            }
+
+                            // Controles de color (solo visibles en modo Fijo y Respiración)
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.rgbModo === "fijo" || root.rgbModo === "respiracion"
+                                enabled: root.rgbBrillo > 0
+                                opacity: root.rgbBrillo > 0 ? 1.0 : 0.45
+                                spacing: Kirigami.Units.smallSpacing
+
+                                Kirigami.Separator { Layout.fillWidth: true }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Repeater {
+                                        model: Array(
+                                            { r: 255, g: 0, b: 0 },     // Rojo
+                                            { r: 0, g: 210, b: 255 },   // Cian
+                                            { r: 165, g: 40, b: 255 },  // Morado / Violeta
+                                            { r: 0, g: 255, b: 0 },     // Verde
+                                            { r: 255, g: 110, b: 0 },   // Naranja
+                                            { r: 255, g: 165, b: 0 },   // Amarillo
+                                            { r: 255, g: 255, b: 255 }  // Blanco
+                                        )
+                                        delegate: Rectangle {
+                                            Layout.fillWidth: true
+                                            height: 22; radius: 6
+                                            color: Qt.rgba(modelData.r / 255, modelData.g / 255, modelData.b / 255, 1)
+                                            border.color: (root.rgbR === modelData.r && root.rgbG === modelData.g && root.rgbB === modelData.b) ? "#ffffff" : "transparent"
+                                            border.width: 2
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                onClicked: {
+                                                    root.rgbR = modelData.r; root.rgbG = modelData.g; root.rgbB = modelData.b
+                                                    root.aplicarRgb()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Repeater {
+                                    model: Array(
+                                        { label: "R", col: "#ff5555", prop: "rgbR" },
+                                        { label: "G", col: "#55dd77", prop: "rgbG" },
+                                        { label: "B", col: "#44aaff", prop: "rgbB" }
+                                    )
+                                    delegate: RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        PlasmaComponents.Label { text: modelData.label; color: modelData.col; font.bold: true; font.pointSize: 8.5; Layout.preferredWidth: 14 }
+                                        PlasmaComponents.Slider {
+                                            Layout.fillWidth: true; Layout.preferredHeight: 18
+                                            from: 0; to: 255; stepSize: 5
+                                            value: root[modelData.prop]
+                                            onMoved: {
+                                                root[modelData.prop] = value
+                                                root.aplicarRgbEnVivo()
+                                            }
+                                            onPressedChanged: if (!pressed) root.aplicarRgb()
+                                        }
+                                        PlasmaComponents.Label { text: root[modelData.prop]; font.pointSize: 8; Layout.preferredWidth: 24; horizontalAlignment: Text.AlignRight }
+                                    }
+                                }
                             }
                         }
-                    }
-                }
-                // SECCION DE VIBRACION DE MANDO
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Kirigami.Units.largeSpacing
-                    visible: root.soportaVib
-                    spacing: Kirigami.Units.smallSpacing
-
-                    Kirigami.Separator { Layout.fillWidth: true }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.topMargin: Kirigami.Units.mediumSpacing
-                        PlasmaComponents.Switch {
-                            text: t("vibration")
-                            font.pointSize: 9
-                            font.bold: true
+                        // SECCION DE VIBRACION DE MANDO
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            checked: root.vibActiva
-                            onToggled: {
-                                root.vibActiva = checked
-                                root.aplicarVibracion(checked ? "ambos" : "")
+                            Layout.topMargin: Kirigami.Units.largeSpacing
+                            visible: root.soportaVib
+                            spacing: Kirigami.Units.smallSpacing
+
+                            Kirigami.Separator { Layout.fillWidth: true }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.topMargin: Kirigami.Units.mediumSpacing
+                                PlasmaComponents.Switch {
+                                    text: t("vibration")
+                                    font.pointSize: 9
+                                    font.bold: true
+                                    Layout.fillWidth: true
+                                    checked: root.vibActiva
+                                    onToggled: {
+                                        root.vibActiva = checked
+                                        root.aplicarVibracion(checked ? "ambos" : "")
+                                    }
+                                }
+                                PlasmaComponents.Label {
+                                    text: root.vibActiva ? (root.vibPct + "%") : "OFF"
+                                    font.pointSize: 9
+                                    font.bold: true
+                                    opacity: root.vibActiva ? 1.0 : 0.5
+                                }
+                            }
+
+                            PlasmaComponents.Slider {
+                                Layout.fillWidth: true
+                                enabled: root.vibActiva
+                                opacity: root.vibActiva ? 1.0 : 0.45
+                                from: 10; to: 100; stepSize: 5
+                                value: Math.max(10, root.vibPct)
+                                onMoved: {
+                                    pausarSync()
+                                    root.vibPct = value
+                                }
+                                onPressedChanged: if (!pressed) root.aplicarVibracion("ambos")
                             }
                         }
-                        PlasmaComponents.Label {
-                            text: root.vibActiva ? (root.vibPct + "%") : "OFF"
-                            font.pointSize: 9
-                            font.bold: true
-                            opacity: root.vibActiva ? 1.0 : 0.5
-                        }
-                    }
-
-                    PlasmaComponents.Slider {
-                        Layout.fillWidth: true
-                        enabled: root.vibActiva
-                        opacity: root.vibActiva ? 1.0 : 0.45
-                        from: 10; to: 100; stepSize: 5
-                        value: Math.max(10, root.vibPct)
-                        onMoved: {
-                            pausarSync()
-                            root.vibPct = value
-                        }
-                        onPressedChanged: if (!pressed) root.aplicarVibracion("ambos")
                     }
                 }
             }
-
             Item { Layout.fillHeight: true }
         }
     }

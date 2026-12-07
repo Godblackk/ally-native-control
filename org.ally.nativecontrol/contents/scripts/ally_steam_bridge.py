@@ -631,7 +631,6 @@ JS_INJECT = """
                     <span id="ally-tel-modelo" style="font-weight: 700; font-size: 13px; color: #66c0f4;">⚡ ${estado.modelo}</span>
                 </div>
             </div>
-
             <div style="background: #1b2838; border-radius: 6px; padding: 7px 6px; margin-bottom: 10px;">
                 <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; text-align: center; align-items: start;">
                     <div style="display: flex; flex-direction: column; align-items: center;">
@@ -655,6 +654,10 @@ JS_INJECT = """
                         <div id="ally-tel-fan-cpu" style="font-size: 7.5px; font-weight: 700; color: #d6eaf8; line-height: 1.05;">C: 0</div>
                         <div id="ally-tel-fan-gpu" style="font-size: 7.5px; font-weight: 700; color: #d6eaf8; line-height: 1.05;">G: 0</div>
                     </div>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.07); margin-top: 6px; padding-top: 5px; font-size: 11px;">
+                    <span style="color: #8b929a;"><span id="ally-tel-bat-lbl">🔋 ${t("consumption")}:</span> <strong id="ally-tel-bat-watts" style="color: #dcdedf;">0.0 W</strong></span>
+                    <span style="color: #8b929a;"><span id="ally-tel-tiempo-lbl">${t("remaining")}:</span> <strong id="ally-tel-bat-tiempo" style="color: #66c0f4;">AC</strong></span>
                 </div>
             </div>
             <div id="ally-game-bar" data-subcard="1" style="background: #1b2838; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; opacity: 0.45; pointer-events: none; transition: opacity 0.15s;">
