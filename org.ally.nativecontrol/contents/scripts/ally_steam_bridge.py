@@ -989,6 +989,10 @@ JS_INJECT = """
         const activarPestana = (tab) => {
             if (tab === "rgb" && estado.soporta_rgb === false && estado.soporta_vib === false) tab = "tdp";
             tabActiva = tab;
+
+            // Libera subtarjetas, edición de gráfica y menús desplegables al cambiar de pestaña (por mando o clic)
+            if (typeof __allyResetEstadoPestana === "function") __allyResetEstadoPestana();
+
             box.querySelectorAll(".ally-subtab").forEach(b => {
                 const activo = b.dataset.tab === tabActiva;
                 b.style.background = activo ? "#2a475e" : "#1b2838";
@@ -999,6 +1003,7 @@ JS_INJECT = """
             box.querySelector("#ally-pane-fan").style.display = tabActiva === "fan" ? "block" : "none";
             box.querySelector("#ally-pane-rgb").style.display = (tabActiva === "rgb" && (estado.soporta_rgb !== false || estado.soporta_vib !== false)) ? "block" : "none";
         };
+
         box.__activarPestana = activarPestana;
 
         box.querySelectorAll(".ally-subtab").forEach(btn => {
@@ -2102,8 +2107,10 @@ JS_INJECT = """
         const pct = max > min ? ((val - min) * 100) / (max - min) : 0;
         sl.style.background = `linear-gradient(to right, #66c0f4 0%, #66c0f4 ${pct}%, #2a475e ${pct}%, #2a475e 100%)`;
     }
+     /////////////////////////////////////////////////////////////
+    //--- MOTOR DE NAVEGACION CON MANDO (ESTILO STEAM NATIVO) ---
+    //////////////////////////////////////////////////////////////
 
-    // --- MOTOR DE NAVEGACION CON MANDO (ESTILO STEAM NATIVO) ---
     let __allyNavActivo = false;
     let __allySubcardActiva = null;
     let __allyHoldTimer = null;
@@ -2190,6 +2197,31 @@ JS_INJECT = """
         }
     }
 
+    function __allyResetEstadoPestana() {
+        __allySubcardActiva = null;
+
+        // Limpia el borde azul residual de cualquier subtarjeta en la que estuvieras dentro
+        const sec = document.getElementById("ally-center-qam-section");
+        if (sec) {
+            sec.querySelectorAll("[data-subcard='1']").forEach(sub => {
+                sub.style.outline = "";
+                sub.style.boxShadow = "";
+                sub.style.borderColor = "rgba(102, 192, 244, 0.15)"; // o "" si usas clase CSS
+            });
+        }
+
+        if (window.__allyEditandoGrafica) {
+            window.__allyEditandoGrafica = false;
+            const gBox = document.getElementById("ally-curva-grafica-box");
+            if (gBox) gBox.style.outline = "";
+            if (window.__allyDibujarGraficaCurva) window.__allyDibujarGraficaCurva();
+        }
+        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu"].forEach(id => {
+            const m = document.getElementById(id);
+            if (m) m.style.display = "none";
+        });
+    }
+
     function __allyEnfocarElemento(el) {
         __allyLimpiarFoco();
         if (!el || !__allyEsEditable(el)) return;
@@ -2205,15 +2237,15 @@ JS_INJECT = """
     }
 
     function __allyEnfocarPrimeroDePestana() {
-        __allySubcardActiva = null;
+        __allyResetEstadoPestana();
         const items = __allyObtenerItemsNivel(null);
         const btnSync = document.getElementById("ally-btn-sync-modos");
         const grpQuick = document.getElementById("ally-grp-quick");
-        const prim = items.find(el => el !== btnSync && el !== grpQuick) || items.at(0);
+        const gameBar = document.getElementById("ally-game-bar");
+
+        const prim = items.find(el => el !== btnSync && el !== grpQuick && el !== gameBar) || items.at(0);
         if (prim) __allyEnfocarElemento(prim); else __allyLimpiarFoco();
     }
-
-
 
     function __allyObtenerScroller(el) {
         let p = el ? el.parentElement : null;
@@ -2262,16 +2294,19 @@ JS_INJECT = """
         if (accion === "LB" || accion === "RB") {
             const tabs = Array.from(sec.querySelectorAll(".ally-subtab")).filter(__allyEsEditable);
             if (tabs.length >= 2) {
+                __allySubcardActiva = null;
+                window.__allyEditandoGrafica = false;
+                __allyLimpiarFoco();
+
                 let i = tabs.findIndex(b => b.dataset.tab === tabActiva);
                 if (i < 0) i = 0;
-                i = (accion === "RB") ? (i + 1) % tabs.length : (i + tabs.length - 1) % tabs.length;
+                i = (accion === "RB") ? (i + 1) % tabs.length : (i - 1 + tabs.length) % tabs.length;
                 tabs.at(i).click();
                 reproducirSfx("tab");
                 setTimeout(__allyEnfocarPrimeroDePestana, 30);
             }
             return;
         }
-
         let items = __allyObtenerItemsNivel(__allySubcardActiva);
         if (!items.length && __allySubcardActiva) { __allySubcardActiva = null; items = __allyObtenerItemsNivel(null); }
         if (!items.length) return;
