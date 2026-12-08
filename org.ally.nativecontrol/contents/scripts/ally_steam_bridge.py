@@ -11,12 +11,13 @@ import base64
 import glob
 import re
 import struct
+import socket
+import threading
 
 SCRIPT_ALLY = "/etc/ally-native-control/ally_native_control.py"
 SCRIPT_ESTADO = os.path.expanduser("~/.local/share/plasma/plasmoids/org.ally.nativecontrol/contents/scripts/estado.sh")
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
 
-LOCK_HW = asyncio.Lock()
 ULTIMO_CMD_TS = 0.0
 
 
@@ -29,7 +30,6 @@ def obtener_targets():
 
 
 def ejecutar_ally(args, modo="game"):
-    import socket
     sock_path = "/run/ally-native-control.sock"
     if os.path.exists(sock_path):
         try:
@@ -304,26 +304,38 @@ def _inicializar_sfx():
 SFX_PLAYER, SFX_FILES = _inicializar_sfx()
 _SFX_LAST_TS = 0.0
 _SFX_PROC = None
+_SFX_UI_CACHE_TS = 0.0
+_SFX_UI_HABILITADO = True
 SFX_AVAILABLE = "true" if (SFX_PLAYER and SFX_FILES) else "false"
 
-
-def reproducir_sfx_steam(tipo):
-    global _SFX_LAST_TS, _SFX_PROC
-
+def _esperar_y_limpiar_proc(proc):
     try:
-        with open(CONFIG_SISTEMA, "r") as f:
-            if json.load(f).get("sonido_ui") is False:
-                return
+        proc.wait()
     except Exception:
         pass
+
+def reproducir_sfx_steam(tipo):
+    global _SFX_LAST_TS, _SFX_PROC, _SFX_UI_CACHE_TS, _SFX_UI_HABILITADO
+
+    ahora = time.monotonic()
+    if (ahora - _SFX_UI_CACHE_TS) >= 1.0:
+        _SFX_UI_CACHE_TS = ahora
+        try:
+            with open(CONFIG_SISTEMA, "r") as f:
+                _SFX_UI_HABILITADO = json.load(f).get("sonido_ui") is not False
+        except Exception:
+            pass
+
+    if not _SFX_UI_HABILITADO:
+        return
 
     ruta = SFX_FILES.get(tipo)
     if not SFX_PLAYER or not ruta:
         return
-    ahora = time.monotonic()
     if (ahora - _SFX_LAST_TS) < 0.04:
         return
     _SFX_LAST_TS = ahora
+
     try:
         if _SFX_PROC and _SFX_PROC.poll() is None:
             _SFX_PROC.terminate()
@@ -332,9 +344,9 @@ def reproducir_sfx_steam(tipo):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        threading.Thread(target=_esperar_y_limpiar_proc, args=(_SFX_PROC,), daemon=True).start()
     except Exception:
         pass
-
 
 
 JS_INJECT = """
@@ -665,24 +677,26 @@ JS_INJECT = """
                 <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; text-align: center; align-items: start;">
                     <div style="display: flex; flex-direction: column; align-items: center;">
                         <div style="font-size: 9.5px; color: #8b929a;">CPU</div>
-                        <strong id="ally-tel-cpu" style="font-size: 9.5px; color: #d6eaf8;">0 MHz</strong>
+                        <strong id="ally-tel-cpu-uso" style="font-size: 10.5px; color: #d6eaf8; line-height: 1.15;">0%</strong>
+                        <div id="ally-tel-cpu" style="font-size: 8.5px; color: #8b929a; line-height: 1.1;">0.0 GHz</div>
                     </div>
                     <div style="display: flex; flex-direction: column; align-items: center;">
                         <div style="font-size: 9.5px; color: #8b929a;">GPU</div>
-                        <strong id="ally-tel-gpu" style="font-size: 9.5px; color: #d6eaf8;">0 MHz</strong>
+                        <strong id="ally-tel-gpu-uso" style="font-size: 10.5px; color: #d6eaf8; line-height: 1.15;">0%</strong>
+                        <div id="ally-tel-gpu" style="font-size: 8.5px; color: #8b929a; line-height: 1.1;">0.0 GHz</div>
                     </div>
                     <div style="display: flex; flex-direction: column; align-items: center;">
                         <div style="font-size: 9.5px; color: #8b929a;">APU</div>
-                        <strong id="ally-tel-temp" style="font-size: 10.5px; color: #f5b041;">-- °C</strong>
+                        <strong id="ally-tel-temp" style="font-size: 13px; color: #f5b041;">-- °C</strong>
                     </div>
                     <div style="display: flex; flex-direction: column; align-items: center;">
                         <div style="font-size: 9.5px; color: #8b929a;">Chip</div>
-                        <strong id="ally-tel-watts" style="font-size: 10.5px; color: #58d68d;">-- W</strong>
+                        <strong id="ally-tel-watts" style="font-size: 13px; color: #58d68d;">-- W</strong>
                     </div>
                     <div style="display: flex; flex-direction: column; align-items: center;">
                         <div style="font-size: 9.5px; color: #8b929a;">Fans</div>
-                        <div id="ally-tel-fan-cpu" style="font-size: 7.5px; font-weight: 700; color: #d6eaf8; line-height: 1.05;">C: 0</div>
-                        <div id="ally-tel-fan-gpu" style="font-size: 7.5px; font-weight: 700; color: #d6eaf8; line-height: 1.05;">G: 0</div>
+                        <div id="ally-tel-fan-cpu" style="font-size: 8.5px; font-weight: 700; color: #d6eaf8; line-height: 1.25;">C: 0</div>
+                        <div id="ally-tel-fan-gpu" style="font-size: 8.5px; font-weight: 700; color: #d6eaf8; line-height: 1.25;">G: 0</div>
                     </div>
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.07); margin-top: 6px; padding-top: 5px; font-size: 11px;">
@@ -774,13 +788,8 @@ JS_INJECT = """
                         <span id="ally-bat80-badge" style="background: #66c0f4; color: #0e141b; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">ON</span>
                     </div>
                 </div>
-
                 <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
-                    <div id="ally-row-gpu-manual" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 8px; cursor: pointer; padding: 3px 0;">
-                        <span id="ally-lbl-gpu-manual">${t("manual_gpu_clock")}</span>
-                        <span id="ally-gpu-manual-badge" style="background: #2a475e; color: #fff; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">OFF</span>
-                    </div>
-                    <div id="ally-gpu-box" style="opacity: 0.4; pointer-events: none; transition: opacity 0.15s;">
+                    <div id="ally-gpu-box" style="opacity: 0.4; pointer-events: none; transition: opacity 0.15s; margin-bottom: 8px;">
                         <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;">
                             <span>${t("max_gpu_clock")}</span>
                             <strong id="ally-gpu-val" style="color: #66c0f4;">1800 MHz</strong>
@@ -788,10 +797,12 @@ JS_INJECT = """
                         <input id="ally-gpu-slider" type="range" min="800" max="2700" step="100" value="1800" style="width: 100%; margin: 4px 0;">
                         <div id="ally-gpu-ticks" style="position: relative; height: 22px; margin-top: 8px; font-size: 9.5px; color: #8b929a;"></div>
                     </div>
+                    <div id="ally-row-gpu-manual" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer; padding: 3px 0;">
+                        <span id="ally-lbl-gpu-manual">${t("manual_gpu_clock")}</span>
+                        <span id="ally-gpu-manual-badge" style="background: #2a475e; color: #fff; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">OFF</span>
+                    </div>
                 </div>
-
             </div>
-
             <div id="ally-pane-fan" style="display: none; background: #1b2838; border-radius: 8px; padding: 10px;">
                 <div style="position: relative; margin-bottom: 10px;">
                     <div id="ally-row-fan-modo" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer;">
@@ -1643,7 +1654,7 @@ JS_INJECT = """
         if (tabRgbBtn) tabRgbBtn.style.display = tienePerif ? "flex" : "none";
         const rgbRow = sec.querySelector("#ally-row-rgb-activo");
         if (rgbRow) rgbRow.style.display = tieneRgb ? "flex" : "none";
-        const rgbControles = sec.querySelector("#ally-rgb-controls");
+        const rgbControles = sec.querySelector("#ally-rgb-controles");
         if (rgbControles) rgbControles.style.display = tieneRgb ? "block" : "none";
         if (!tienePerif && tabActiva === "rgb" && sec.__activarPestana) {
             sec.__activarPestana("tdp");
@@ -1727,8 +1738,12 @@ JS_INJECT = """
                              tempVal >= 49 ? "#58d68d" : // Verde (49 - 65 °C)
                                              "#38bdf8";  // Cian / Azul (<= 48 °C)
         sec.querySelector("#ally-tel-watts").textContent = `${estado.watts ?? "--"} W`;
-        sec.querySelector("#ally-tel-cpu").textContent = `${estado.cpu_mhz ?? 0} MHz`;
-        sec.querySelector("#ally-tel-gpu").textContent = `${estado.gpu_mhz ?? 0} MHz`;
+        const cpuUsoEl = sec.querySelector("#ally-tel-cpu-uso");
+        const gpuUsoEl = sec.querySelector("#ally-tel-gpu-uso");
+        if (cpuUsoEl) cpuUsoEl.textContent = `${estado.cpu_uso ?? 0}%`;
+        if (gpuUsoEl) gpuUsoEl.textContent = `${estado.gpu_uso ?? 0}%`;
+        sec.querySelector("#ally-tel-cpu").textContent = `${((estado.cpu_mhz ?? 0) / 1000).toFixed(1)} GHz`;
+        sec.querySelector("#ally-tel-gpu").textContent = `${((estado.gpu_mhz ?? 0) / 1000).toFixed(1)} GHz`;
         const fanCpuEl = sec.querySelector("#ally-tel-fan-cpu");
         const fanGpuEl = sec.querySelector("#ally-tel-fan-gpu");
         if (fanCpuEl) fanCpuEl.textContent = `C: ${estado.cpu_rpm ?? 0}`;
@@ -2506,6 +2521,8 @@ JS_INJECT = """
                 estado.watts = nuevo.watts;
                 estado.cpu_mhz = nuevo.cpu_mhz;
                 estado.gpu_mhz = nuevo.gpu_mhz;
+                estado.cpu_uso = nuevo.cpu_uso;
+                estado.gpu_uso = nuevo.gpu_uso;
                 estado.cpu_rpm = nuevo.cpu_rpm;
                 estado.gpu_rpm = nuevo.gpu_rpm;
                 estado.ac_conectado = nuevo.ac_conectado;
@@ -2578,13 +2595,14 @@ JS_INJECT = """
     intentarMontarEnConfigRapida();
 })();""".replace("__JS_STRINGS_I18N__", JS_STRINGS_I18N).replace("__LANG_UI__", LANG_UI).replace("__SFX_AVAILABLE__", SFX_AVAILABLE)
 
-
+SOCKETS_ACTIVOS = {}
 async def manejar_target(ws_url):
     global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64
     if not ws_url.startswith(("ws://127.0.0.1:", "ws://localhost:")):
         return
     try:
         async with websockets.connect(ws_url) as ws:
+            SOCKETS_ACTIVOS[ws_url] = ws
             await ws.send(json.dumps({"id": 1, "method": "Runtime.enable"}))
             await ws.send(json.dumps({"id": 2, "method": "Runtime.addBinding", "params": {"name": "allyBridgeSend"}}))
             await ws.send(json.dumps({"id": 3, "method": "Runtime.evaluate", "params": {"expression": JS_INJECT}}))
@@ -2690,11 +2708,10 @@ async def manejar_target(ws_url):
                                 "method": "Runtime.evaluate",
                                 "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(st_str)})"}
                             }))
-
-
-
     except Exception as e:
         print("ERR_WS:", e, flush=True)
+    finally:
+        SOCKETS_ACTIVOS.pop(ws_url, None)
 
 async def bucle_principal():
     tareas_activas = {}
@@ -2702,9 +2719,6 @@ async def bucle_principal():
     entorno_actual = "desktop"
     juego_anterior = ""
     gamescope_anterior = None
-    tarea_vigilante = None
-    ultimo_estado_rgb = None
-    tiempo_cambio_entorno = 0.0
     global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64
     prev_wall = time.time()
     prev_mono = time.monotonic()
@@ -2759,8 +2773,6 @@ async def bucle_principal():
             if entorno_actual != entorno_anterior or (gamescope_anterior is True and not gamescope_actual):
                 entorno_anterior = entorno_actual
                 gamescope_anterior = gamescope_actual
-                ultimo_estado_rgb = None
-                tiempo_cambio_entorno = time.monotonic()
 
                 if entorno_actual == "desktop":
                     await ejecutar_ally_async(["set_juego_activo", "none"], "desktop")
@@ -2779,15 +2791,16 @@ async def bucle_principal():
                 JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, juego_actual) if juego_actual else ""
                 await ejecutar_ally_async(["set_juego_activo", juego_actual or "none"], entorno_actual)
                 for ws_url in list(tareas_activas.keys()):
-                    try:
-                        async with websockets.connect(ws_url) as ws_tmp:
-                            await ws_tmp.send(json.dumps({
+                    ws = SOCKETS_ACTIVOS.get(ws_url)
+                    if ws:
+                        try:
+                            await ws.send(json.dumps({
                                 "id": 99,
                                 "method": "Runtime.evaluate",
                                 "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(json.dumps({'juego_activo_id': juego_actual, 'juego_icono_b64': JUEGO_ICONO_B64}))})"}
                             }))
-                    except Exception:
-                        pass
+                        except Exception:
+                            pass
 
             else:
                 gamescope_anterior = gamescope_actual

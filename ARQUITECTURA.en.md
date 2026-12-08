@@ -84,7 +84,7 @@ To prevent conflicts with SteamUI's spatial focus system (`GamepadUI`), the inje
 * **Level and sub-card navigation:** Allows moving across controls, smoothly adjusting sliders by holding left/right, and switching tabs with `LB` / `RB`.
 * **Interactive SVG thermal fan curve graph:** Renders the 8 temperature/speed nodes with a live thermal dot (`estado.temp`), supporting direct touch dragging or per-node gamepad editing, switchable via a persistent native selector (`localStorage`) with the slider view.
 * **Per-game isolated profiles (`perfiles_juegos`):** Detects the active Steam `AppID` (ignoring helper launchers such as Rockstar, EA, or Ubisoft to preserve the actual game) and renders a navigable sub-section in the QAM (`A` enters directly onto the safe `ON/OFF` toggle, `B` exits) with a dynamic `Applying...` state tied to real hardware confirmation plus a `1 s` anti-spam guard.
-* **Native UI sound effects (`deck_ui_*.wav`):** Automatically detects local Steam audio assets (`~/.local/share/Steam/steamui/sounds/` native or Flatpak) and plays them asynchronously with zero latency via `pw-play`/`paplay`, featuring anti-overlap throttling (`40 ms`) and global persistent muting (`sonido_ui` in `/etc/ally-native-control.json`) across reboots and suspend cycles.
+* **Native UI sound effects (`deck_ui_*.wav`):** Automatically detects local Steam audio assets (`~/.local/share/Steam/steamui/sounds/` native or Flatpak) and plays them instantaneously in a non-blocking manner via `pw-play`/`paplay` (with background process reaping and state caching), featuring anti-overlap throttling (`40 ms`) and global persistent muting (`sonido_ui` in `/etc/ally-native-control.json`) across reboots and suspend cycles.
 
 ---
 

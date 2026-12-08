@@ -20,9 +20,9 @@ msg() { if [ "$IS_ES" -eq 1 ]; then echo -e "$1"; else echo -e "$2"; fi; }
 # Función de limpieza garantizada (borra contraseña temporal y archivos de /tmp)
 limpiar() {
     if [ "$PASS_CREATED" = true ]; then
-        sudo passwd -d "$USER" > /dev/null 2>&1 || true
+        printf '%s\n' "$TEMP_PASS" | sudo -S passwd -d "$USUARIO" >/dev/null 2>&1 || true
     fi
-    rm -rf "$TEMP_DIR"
+    rm -rf "$TMP_DIR"
 }
 trap limpiar EXIT
 
@@ -49,6 +49,9 @@ else
         exit 1
     fi
 fi
+
+# Mantener viva la sesión sudo en segundo plano mientras dura el proceso
+( while true; do sudo -n true; sleep 30; kill -0 "$$" || exit; done ) 2>/dev/null &
 
 # ==============================================================================
 # DETECCIÓN PREVENTIVA DE OTROS GESTORES DE HARDWARE
@@ -178,7 +181,7 @@ KillMode=control-group
 WantedBy=multi-user.target
 " | sudo tee /etc/systemd/system/ally-native-control.service > /dev/null
 sudo systemctl daemon-reload
-sudo systemctl enable --now ally-native-control.service
+sudo systemctl enable ally-native-control.service
 sudo systemctl restart ally-native-control.service
 
 # 6. Hook de suspensión/hibernación con protección de GPU y vigilador activo
@@ -258,7 +261,7 @@ WantedBy=default.target
 EOF
 
 systemctl --user daemon-reload
-systemctl --user enable --now ally-steam-bridge.service
+systemctl --user enable ally-steam-bridge.service
 systemctl --user restart ally-steam-bridge.service
 
 # 10. Evitar que SDL capture el mando por HIDAPI raw

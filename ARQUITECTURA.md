@@ -86,7 +86,8 @@ Para evitar conflictos con el sistema de foco espacial de SteamUI (`GamepadUI`),
 * **Navegación por niveles y subtarjetas:** Permite desplazarse entre controles, ajustar sliders de forma continua manteniendo pulsada izquierda/derecha y cambiar de pestaña con `LB` / `RB`.
 * **Gráfica interactiva SVG de curva térmica:** Renderiza en tiempo real los 8 puntos de temperatura/velocidad con indicador térmico activo (`estado.temp`), permitiendo arrastrar nodos por pantalla táctil o editarlos punto por punto con el mando, alternando mediante selector nativo persistente (`localStorage`) con la vista de deslizadores.
 * **Perfiles aislados por juego (`perfiles_juegos`):** Detecta el `AppID` activo de Steam (ignorando launchers auxiliares como Rockstar, EA o Ubisoft para conservar el juego real) y muestra una subsección navegable en el QAM (`A` entra directo al interruptor seguro `ON/OFF`, `B` sale) con indicador dinámico `Aplicando...` ligado a la confirmación real del hardware más un margen anti-spam de `1 s`.
-* **Sonidos nativos de interfaz (`deck_ui_*.wav`):** Detecta automáticamente los efectos de audio locales de Steam (`~/.local/share/Steam/steamui/sounds/` nativo o Flatpak) y los reproduce sin latencia mediante `pw-play`/`paplay` de forma asíncrona con control anti-solapamiento (`40 ms`) y silencio global persistente (`sonido_ui` en `/etc/ally-native-control.json`) que sobrevive a reinicios y suspensiones.
+* **Sonidos nativos de interfaz (`deck_ui_*.wav`):** Detecta automáticamente los recursos de audio locales de Steam (`~/.local/share/Steam/steamui/sounds/` nativo o Flatpak) y los reproduce de forma instantánea y no bloqueante mediante `pw-play`/`paplay` (con recolección automática de procesos en segundo plano y caché de estado), control anti-solapamiento (`40 ms`) y silencio global persistente (`sonido_ui` en `/etc/ally-native-control.json`) tras reinicios y suspensiones.
+
 
 ---
 

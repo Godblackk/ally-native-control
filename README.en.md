@@ -20,7 +20,6 @@
 
 **Ally Native Control** is a native widget written in QML and Python, specifically designed to replace heavy tools or fragmented interfaces on Linux. It allows you to manage power profiles, custom fan curves, RGB lighting, haptic vibration intensity, and battery charge limits—both from the system tray in **Desktop Mode** and directly from the Quick Access Menu in **Game Mode (Steam Big Picture / Gamepad UI)**—using official Linux kernel interfaces (`asus-armoury` / `asus-nb-wmi` / `asus_rog_ally`).
 
-
 ---
 
 ### 📸 Screenshots
@@ -30,52 +29,55 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center"><b>Power & TDP</b></td>
-    <td align="center"><b>Thermal Curve (Cascade)</b></td>
-    <td align="center"><b>RGB Lighting</b></td>
+    <td align="center"><b>Power, TDP & GPU</b></td>
+    <td align="center"><b>Fans</b></td>
+    <td align="center"><b>RGB & Vibration</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-tdp-manual.png" width="230"></td>
-    <td><img src="docs/capturas/game-venti-perso-cascada.png" width="230"></td>
+    <td><img src="docs/capturas/game-venti-perso-todo.png" width="230"></td>
     <td><img src="docs/capturas/game-rgb-fijo.png" width="230"></td>
   </tr>
 </table>
 </div>
 
 <details>
-<summary><b>📂 View more Gaming Mode screenshots (8 additional images)</b></summary>
+<summary><b>📂 View more Game Mode screenshots (9 additional images)</b></summary>
 <br>
 <div align="center">
 <table>
   <tr>
     <td align="center"><b>Power Profiles</b></td>
+    <td align="center"><b>Per-Game Profiles</b></td>
     <td align="center"><b>Fans (Modes)</b></td>
-    <td align="center"><b>BIOS Mode</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-tdp-perfiles.png" width="230"></td>
+    <td><img src="docs/capturas/game-tdp-perfil-game.png" width="230"></td>
     <td><img src="docs/capturas/game-venti-perfiles.png" width="230"></td>
-    <td><img src="docs/capturas/game-venti-perfiles-bios.png" width="230"></td>
   </tr>
   <tr>
     <td align="center"><b>Linked Fans</b></td>
     <td align="center"><b>Dual Fans</b></td>
+    <td align="center"><b>Fans by Sliders</b></td>
     <td></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-venti-perfiles-unico.png" width="230"></td>
     <td><img src="docs/capturas/game-venti-perfiles-dual.png" width="230"></td>
+    <td><img src="docs/capturas/game-venti-perso-cascada.png" width="230"></td>
     <td></td>
   </tr>
   <tr>
     <td align="center"><b>RGB Effects</b></td>
-    <td align="center"><b>Sensor RGB</b></td>
+    <td align="center"><b>RGB Sensors</b></td>
+    <td align="center"><b>BIOS Mode</b></td>
     <td></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-rgb-efecto.png" width="230"></td>
     <td><img src="docs/capturas/game-rgb-sensor.png" width="230"></td>
-    <td></td>
+    <td><img src="docs/capturas/game-venti-perfiles-bios.png" width="230"></td>
   </tr>
 </table>
 </div>
@@ -173,7 +175,7 @@
   * **Vibration Intensity Control (`10%–100%` + ON/OFF):** Hardware MCU gain adjustment (`vibration_intensity` + `apply_all`) with an instant haptic test pulse (`EV_FF` / `FF_RUMBLE`) when releasing the slider, fully synced between Desktop and Game Mode.
 * **🔋 Battery Health & Real-Time Monitoring:**
   * Charge limit set to **80%** (Battery Care) or **100%** (Full Charge).
-  * Real-time telemetry: live **CPU and GPU frequencies in MHz**, APU temperature with dynamic RGB matching, fan RPM, APU power draw, and battery status.
+  * Real-time telemetry: live **CPU and GPU utilization (`%`) and frequencies in GHz**, APU temperature with dynamic RGB matching, fan RPM, APU power draw, and battery status.
 * **🌐 Automatic Multi-Language Support:**
   * Automatically detects your system language and adapts both the Desktop and Game Mode interfaces into **Spanish, English, Portuguese, French, German, Japanese, and Simplified Chinese** *(defaulting to **English** for any other language)*.
 * **🔒 `sudo`-less Background Daemon & Smart Protection:**
@@ -198,7 +200,6 @@
 * **ASUS ROG Ally (Z1 / Z1 Extreme - 2023) and Ally X (2024):** Full support for TDP adjustment (**up to 25W on battery / 30W plugged in**), fan curve control, native RGB lighting, and 80% battery charge limit.
 * **ASUS ROG Xbox Ally (`RC73YA`) / Ally X (`RC73XA`):** Native support for TDP control (`up to 20 W` / `24 W Boost` on Xbox Ally and `up to 35 W` on Xbox Ally X), dynamic GPU clock caps (`400–1800 MHz` and `800–2900 MHz` respectively), power limits, and fan curves via `asus-armoury` and `hwmon`. *(Note: **RGB and Vibration sections are hidden automatically** when the kernel does not expose those HID nodes).*
 
-
 ### ⚠️ Note on Other Control Managers
 
 * Do not run other hardware managers simultaneously (such as Handheld Daemon / HHD, SimpleDeckyTDP, PowerControl, OpenRGB, or aggressive `power-profiles-daemon` / `tuned` profiles), as they will attempt to overwrite hardware values at the same time and cause conflicts or unexpected behavior. Disable TDP, fan, and RGB control in those tools before using **Ally Native Control**.
@@ -214,7 +215,6 @@
 3. A **terminal** window will open asking for your **user password** (`sudo`) to authorize system permissions—type it and press **Enter** *(characters won't be visible while typing)*.
    *(Once authenticated, a graphical progress dialog will appear while the installer downloads the files, configures hardware permissions, and enables Game Mode integration).*
 4. **Add to Desktop (Desktop Mode):** Right-click your KDE Plasma panel or desktop → **Add or Manage Widgets** → search for **Ally Native Control** and add it *(on first install, log out or reboot once to activate the `allycontrol` group permissions)*.
-
 
 <details>
 <summary>💻 <b>Manual Installation via Terminal (Optional)</b></summary>

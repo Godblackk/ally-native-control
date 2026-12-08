@@ -52,6 +52,7 @@ watts="0.0"
 gpu_min_mhz=800
 gpu_max_mhz=2700
 gpu_mhz=0
+gpu_uso=0
 
 for h in /sys/class/hwmon/hwmon*; do
     [ -r "$h/name" ] || continue
@@ -95,6 +96,12 @@ for h in /sys/class/hwmon/hwmon*; do
                 [ -z "$gpu_mhz" ] && gpu_mhz=0
             fi
 
+            # Porcentaje de uso de GPU
+            if [ -r "$h/device/gpu_busy_percent" ]; then
+                read -r gpu_uso < "$h/device/gpu_busy_percent"
+                [ -z "$gpu_uso" ] && gpu_uso=0
+            fi
+
             if [ -r "$h/device/pp_od_clk_voltage" ]; then
                 sclk_rng=$(awk '/^OD_RANGE:/{f=1;next} f && /^SCLK:/{gsub(/[Mm][Hh][Zz]/,""); print $2, $3; exit}' "$h/device/pp_od_clk_voltage")
                 if [ -n "$sclk_rng" ]; then
@@ -106,11 +113,10 @@ for h in /sys/class/hwmon/hwmon*; do
     esac
 done
 
-# 3b. Frecuencia promedio de CPU en MHz (100% shell puro, 0 subprocesos, sin redondear)
+
 cpu_sum=0
 cpu_cnt=0
-
-# 1. Intentar primero desde sysfs (policy*/scaling_cur_freq)
+# 3b. Frecuencia promedio de CPU en MHz (100% shell puro, 0 subprocesos, sin redondear)
 for f in /sys/devices/system/cpu/cpufreq/policy[0-9]*/scaling_cur_freq; do
     if [ -r "$f" ]; then
         read -r khz < "$f"
@@ -142,6 +148,26 @@ elif [ -r /proc/cpuinfo ]; then
     fi
 else
     cpu_mhz=0
+fi
+
+# 3c. Uso de CPU en % (comparando /proc/stat contra la lectura anterior en RAM /dev/shm)
+cpu_uso=0
+if [ -r /proc/stat ]; then
+    read -r _ u n s id io irq sirq st _ < /proc/stat
+    tot=$((u + n + s + id + io + irq + sirq + st))
+    act=$((tot - id - io))
+    stat_cache="/dev/shm/ally_cpu_stat_${USER:-$(id -u)}"
+    if [ -r "$stat_cache" ]; then
+        read -r prev_tot prev_act < "$stat_cache"
+        d_tot=$((tot - prev_tot))
+        d_act=$((act - prev_act))
+        if [ "$d_tot" -gt 0 ] 2>/dev/null; then
+            cpu_uso=$(( (d_act * 100) / d_tot ))
+            [ "$cpu_uso" -lt 0 ] && cpu_uso=0
+            [ "$cpu_uso" -gt 100 ] && cpu_uso=100
+        fi
+    fi
+    printf '%s %s\n' "$tot" "$act" > "$stat_cache" 2>/dev/null
 fi
 
 # 4. Perfil de energía activo (power-profiles-daemon + platform_profile)
@@ -248,17 +274,17 @@ if [ -d /sys/class/power_supply/BAT0 ]; then
             rem=$(( mins % 60 ))
             bat_tiempo="${hrs}h ${rem}m"
         elif [ "$b_stat" = "Charging" ]; then
-            bat_tiempo="Cargando"
+            bat_tiempo=""
         fi
     else
-        [ "$b_stat" = "Charging" ] && bat_tiempo="Cargando"
+        [ "$b_stat" = "Charging" ] && bat_tiempo=""
     fi
 fi
 
-# Salida JSON completa (hardware en vivo + configuración guardada)
-printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s}\n' \
-    "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \
-    "$extra_json" "$prot_default" "$alerta_json" "$perfil_json" "$tdp_json" "$boost_json" "$bat_json" "$smt_json"
 
+# Salida JSON completa (hardware en vivo + configuración guardada)
+printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_uso": %d, "gpu_uso": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s}\n' \
+    "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_uso" "$gpu_uso" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \
+    "$extra_json" "$prot_default" "$alerta_json" "$perfil_json" "$tdp_json" "$boost_json" "$bat_json" "$smt_json"
 
 

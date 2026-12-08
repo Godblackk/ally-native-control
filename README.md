@@ -29,52 +29,55 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center"><b>Energía y TDP</b></td>
-    <td align="center"><b>Curva Térmica (Cascada)</b></td>
-    <td align="center"><b>Iluminación RGB</b></td>
+    <td align="center"><b>Energía, TDP y GPU</b></td>
+    <td align="center"><b>Ventilacion</b></td>
+    <td align="center"><b>RGB y Vibración</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-tdp-manual.png" width="230"></td>
-    <td><img src="docs/capturas/game-venti-perso-cascada.png" width="230"></td>
+    <td><img src="docs/capturas/game-venti-perso-todo.png" width="230"></td>
     <td><img src="docs/capturas/game-rgb-fijo.png" width="230"></td>
   </tr>
 </table>
 </div>
 
 <details>
-<summary><b>📂 Ver más capturas de Modo Juego (8 imágenes adicionales)</b></summary>
+<summary><b>📂 Ver más capturas de Modo Juego (9 imágenes adicionales)</b></summary>
 <br>
 <div align="center">
 <table>
   <tr>
     <td align="center"><b>Perfiles Energía</b></td>
+    <td align="center"><b>Perfiles por Juego</b></td>
     <td align="center"><b>Ventiladores (Modos)</b></td>
-    <td align="center"><b>Modo BIOS</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-tdp-perfiles.png" width="230"></td>
+    <td><img src="docs/capturas/game-tdp-perfil-game.png" width="230"></td>
     <td><img src="docs/capturas/game-venti-perfiles.png" width="230"></td>
-    <td><img src="docs/capturas/game-venti-perfiles-bios.png" width="230"></td>
   </tr>
   <tr>
     <td align="center"><b>Ventilador Vinculado</b></td>
     <td align="center"><b>Ventiladores Dual</b></td>
+    <td align="center"><b>Ventiladores por Deslizadores</b></td>
     <td></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-venti-perfiles-unico.png" width="230"></td>
     <td><img src="docs/capturas/game-venti-perfiles-dual.png" width="230"></td>
+    <td><img src="docs/capturas/game-venti-perso-cascada.png" width="230"></td>
     <td></td>
   </tr>
   <tr>
     <td align="center"><b>RGB Efectos</b></td>
     <td align="center"><b>RGB Sensores</b></td>
+    <td align="center"><b>Modo BIOS</b></td>
     <td></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-rgb-efecto.png" width="230"></td>
     <td><img src="docs/capturas/game-rgb-sensor.png" width="230"></td>
-    <td></td>
+    <td><img src="docs/capturas/game-venti-perfiles-bios.png" width="230"></td>
   </tr>
 </table>
 </div>
@@ -85,9 +88,9 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center"><b>Energía y TDP</b></td>
-    <td align="center"><b>Gráfica de Curva Térmica</b></td>
-    <td align="center"><b>Iluminación RGB</b></td>
+    <td align="center"><b>Power, TDP & GPU</b></td>
+    <td align="center"><b>Fans</b></td>
+    <td align="center"><b>RGB & Vibration</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-tdp-manual.png" width="230"></td>
@@ -98,14 +101,14 @@
 </div>
 
 <details>
-<summary><b>📂 Ver más capturas de Modo Escritorio (10 imágenes adicionales)</b></summary>
+<summary><b>📂 View more Desktop Mode screenshots (12 additional images)</b></summary>
 <br>
 <div align="center">
 <table>
   <tr>
-    <td align="center"><b>Perfiles TDP</b></td>
-    <td align="center"><b>Ventiladores (BIOS)</b></td>
-    <td align="center"><b>Curva (Deslizadores)</b></td>
+    <td align="center"><b>TDP Profiles</b></td>
+    <td align="center"><b>Fans (BIOS)</b></td>
+    <td align="center"><b>Curve (Sliders)</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-tdp-perfiles.png" width="230"></td>
@@ -113,9 +116,9 @@
     <td><img src="docs/capturas/kde-venti-desliz.png" width="230"></td>
   </tr>
   <tr>
-    <td align="center"><b>Ventilador Vinculado</b></td>
-    <td align="center"><b>Ventiladores Dual</b></td>
-    <td align="center"><b>Modos RGB</b></td>
+    <td align="center"><b>Linked Fans</b></td>
+    <td align="center"><b>Dual Fans</b></td>
+    <td align="center"><b>RGB Modes</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-venti-perfil-solo.png" width="230"></td>
@@ -123,9 +126,9 @@
     <td><img src="docs/capturas/kde-rgb-modos.png" width="230"></td>
   </tr>
   <tr>
-    <td align="center"><b>RGB Respiración</b></td>
-    <td align="center"><b>RGB Ciclo</b></td>
-    <td align="center"><b>RGB Sensor Temp</b></td>
+    <td align="center"><b>RGB Breathing</b></td>
+    <td align="center"><b>RGB Cycle</b></td>
+    <td align="center"><b>RGB Temp Sensor</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-rgb-respi.png" width="230"></td>
@@ -133,14 +136,14 @@
     <td><img src="docs/capturas/kde-rgb-temp.png" width="230"></td>
   </tr>
   <tr>
-    <td align="center"><b>RGB Apagado</b></td>
-    <td></td>
-    <td></td>
+    <td align="center"><b>RGB Off</b></td>
+    <td align="center"><b>Automatic Profile</b></td>
+    <td align="center"><b>Manual Profile</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-rgb-off.png" width="230"></td>
-    <td></td>
-    <td></td>
+    <td><img src="docs/capturas/kde-tdp-auto.png" width="230"></td>
+    <td><img src="docs/capturas/kde-tdp-gpu-manual.png" width="230"></td>
   </tr>
 </table>
 </div>
@@ -172,7 +175,7 @@
   * **Control de Intensidad de Vibración (`10%–100%` + ON/OFF):** Ajuste de ganancia hardware del controlador (`vibration_intensity` + `apply_all`) con pulso háptico instantáneo de prueba (`EV_FF` / `FF_RUMBLE`) al ajustar el deslizador y sincronización entre Escritorio y Modo Juego.
 * **🔋 Salud de Batería y Monitorización en Tiempo Real:**
   * Límite de carga al **80%** (Cuidado de batería) o **100%** (Carga completa).
-  * Telemetría directa en tiempo real: frecuencias de **CPU y GPU en MHz**, temperatura APU con colores RGB dinámicos, RPM de ventiladores, consumo energético y estado de batería.
+  * Telemetría en vivo: **uso (`%`) y frecuencias en GHz de CPU y GPU**, temperatura de la APU con sincronización RGB dinámica, RPM de ambos ventiladores, consumo de la APU y estado de la batería.
 * **🌐 Soporte Multi-idioma Automático:**
   * Detecta automáticamente el idioma del sistema y adapta la interfaz de escritorio y Modo Juego en **Español, Inglés, Portugués, Francés, Alemán, Japonés y Chino Simplificado** *(con **Inglés** por defecto para cualquier otro idioma)*.
 * **🔒 Demon Persistente sin `sudo` y Protección Inteligente:**
@@ -192,13 +195,10 @@
 * **Dependencias del sistema:** `python3`, `python-websockets` *(instalada automáticamente si falta en distros mutables)*, `systemd` y `zenity` *(opcional, con modo terminal automático)*.
 * **Sistemas compatibles:** Distribuciones tradicionales (CachyOS, Arch, EndeavourOS, Fedora) e inmutables (**SteamOS**, **Bazzite**), desplegando archivos exclusivamente en rutas escribibles (`/etc/` y `~/.local/share/`).
 
-
 ### Compatibilidad de Hardware y Sistemas
 
 * **ASUS ROG Ally (Z1 / Z1 Extreme - 2023) y Ally X (2024):** Compatibilidad completa con ajuste de TDP (**hasta 25W en batería / 30W en corriente**), control de ventiladores, iluminación RGB nativa y límite de carga al 80%.
 * **ASUS ROG Xbox Ally (`RC73YA`) / Ally X (`RC73XA`):** Soporte nativo para control de TDP (`hasta 20 W` / `24 W Boost` en Xbox Ally y `hasta 35 W` en Xbox Ally X), frecuencia GPU dinámica (`400–1800 MHz` y `800–2900 MHz` respectivamente), energía y ventiladores mediante `asus-armoury` y `hwmon`. *(Nota: las secciones de **RGB y Vibración se ocultan automáticamente** cuando el kernel no expone dichos nodos HID).*
-
-
 
 ### ⚠️ Nota sobre Otros Gestores de Control
 
@@ -215,7 +215,6 @@
 3. Se abrirá una ventana de **terminal** pidiendo tu **contraseña de usuario** (`sudo`) para autorizar los permisos del sistema; escríbela y presiona **Enter** *(no verás caracteres mientras la escribes)*.
    *(Tras validarla, aparecerá un diálogo gráfico de progreso mientras el instalador descarga los archivos, configura el hardware y habilita la integración con Modo Juego).*
 4. **Añadir al escritorio (Modo Escritorio):** Haz clic derecho sobre tu panel o escritorio de KDE Plasma → **Añadir o gestionar widgets** → busca **Ally Native Control** y añádelo *(si es tu primera instalación, cierra sesión o reinicia una vez para activar los permisos del grupo `allycontrol`)*.
-
 
 <details>
 <summary>💻 <b>Instalación Manual mediante Terminal (Opcional)</b></summary>

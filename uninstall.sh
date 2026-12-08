@@ -15,7 +15,7 @@ msg() { if [ "$IS_ES" -eq 1 ]; then echo -e "$1"; else echo -e "$2"; fi; }
 # Función de limpieza garantizada (borra contraseña temporal si se creó)
 limpiar() {
     if [ "$PASS_CREATED" = true ]; then
-        sudo passwd -d "$USER" > /dev/null 2>&1 || true
+        printf '%s\n' "$TEMP_PASS" | sudo -S passwd -d "$USUARIO" >/dev/null 2>&1 || true
     fi
 }
 trap limpiar EXIT

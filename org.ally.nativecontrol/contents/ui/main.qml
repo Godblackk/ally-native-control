@@ -31,7 +31,6 @@ PlasmoidItem {
     property int gpuMaxHw: 2700
     property bool cuidadoBateria: Plasmoid.configuration.cuidadoBateria
     property string apuWatts: "0.0"
-    property int ultimoPctCurva: -1
     property bool bloqueadoSync: false
     property bool syncModos: true
     property bool soportaVib: true
@@ -59,7 +58,6 @@ PlasmoidItem {
     property string batWatts: "0.0"
     property string batTiempo: "AC"
     property int maxTdpActual: root.acConectado ? 30 : 25
-    property int ultimoPerfilKernel: -1
 
     // Lee los valores de ventiladores guardados por KDE Plasma al iniciar
     property int modoActual: Plasmoid.configuration.modoActual
@@ -72,9 +70,10 @@ PlasmoidItem {
     property var curvaTemps: Array(30, 40, 50, 60, 70, 80, 90, 100)
     property var curvaPuntos: Array(15, 25, 40, 55, 70, 85, 95, 100)
     signal curvaActualizada()
-
     property int cpuMhz: 0
     property int gpuMhz: 0
+    property int cpuUso: 0
+    property int gpuUso: 0
     property int cpuRpm: 0
     property int gpuRpm: 0
     property int cpuTemp: 0
@@ -177,9 +176,10 @@ PlasmoidItem {
                     if (!root.soportaRgb && !root.soportaVib && root.tabActual === 2) {
                         root.tabActual = 0
                     }
-                    if (info.soporta_vib !== undefined) root.soportaVib = Boolean(info.soporta_vib)
                     root.cpuMhz = info.cpu_mhz || 0
                     root.gpuMhz = info.gpu_mhz || 0
+                    root.cpuUso = info.cpu_uso || 0
+                    root.gpuUso = info.gpu_uso || 0
                     root.cpuRpm = info.cpu_rpm || 0
                     root.gpuRpm = info.gpu_rpm || 0
                     root.cpuTemp = info.temp || 0
@@ -192,7 +192,6 @@ PlasmoidItem {
                         if (info.tdp_manual !== undefined) root.tdpManual = info.tdp_manual
                         if (info.perfil !== undefined) {
                             var pSys = parseInt(info.perfil)
-                            root.ultimoPerfilKernel = pSys
                             root.perfilEnergia = pSys
                         }
                         if (!root.tdpManual) root.tdpWatts = (root.perfilEnergia === 0) ? 13 : (root.perfilEnergia === 1 ? 17 : (root.acConectado ? 30 : 25))
@@ -287,7 +286,6 @@ PlasmoidItem {
     function aplicarCurva() {
         guardarConfig()
         ejecutarComando("guardar_curva " + root.curvaPuntos.join(","))
-        root.ultimoPctCurva = -1
     }
 
     Timer {
@@ -422,11 +420,21 @@ PlasmoidItem {
                         PlasmaComponents.Label { text: "Fan GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
 
                         // Valores
-                        PlasmaComponents.Label { text: root.cpuMhz + " MHz"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: root.gpuMhz + " MHz"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        ColumnLayout {
+                            spacing: 0
+                            Layout.fillWidth: true
+                            PlasmaComponents.Label { text: root.cpuUso + "%"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: (root.cpuMhz / 1000).toFixed(1) + " GHz"; font.pointSize: 7.2; opacity: 0.7; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        }
+                        ColumnLayout {
+                            spacing: 0
+                            Layout.fillWidth: true
+                            PlasmaComponents.Label { text: root.gpuUso + "%"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: (root.gpuMhz / 1000).toFixed(1) + " GHz"; font.pointSize: 7.2; opacity: 0.7; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        }
                         PlasmaComponents.Label {
                             text: root.cpuTemp + " °C"
-                            font.pointSize: 8.5
+                            font.pointSize: 10.5
                             font.bold: true
                             color: root.cpuTemp >= 86 ? "#ef4444" :
                             root.cpuTemp >= 76 ? "#f97316" :
@@ -436,9 +444,9 @@ PlasmoidItem {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                         }
-                        PlasmaComponents.Label { text: root.apuWatts + " W"; font.pointSize: 8.5; font.bold: true; color: Kirigami.Theme.positiveTextColor; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: root.cpuRpm + " RPM"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: root.gpuRpm + " RPM"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: root.apuWatts + " W"; font.pointSize: 10.5; font.bold: true; color: Kirigami.Theme.positiveTextColor; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: root.cpuRpm + " RPM"; font.pointSize: 9.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        PlasmaComponents.Label { text: root.gpuRpm + " RPM"; font.pointSize: 9.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
                     }
 
                     // Línea divisoria sutil (igual que en Gamescope)
@@ -575,14 +583,12 @@ PlasmoidItem {
                                     function onAcConectadoChanged() { comboPerfil.refrescarTextos() }
                                 }
                                 onActivated: (index) => {
-                                    if (index === 3) return
-                                        pausarSync()
-                                        root.perfilEnergia = index
-                                        root.ultimoPerfilKernel = index
-                                        root.tdpManual = false
-                                        root.tdpBoost = false
-                                        root.tdpWatts = (index === 0) ? 13 : (index === 1 ? 17 : (root.acConectado ? 30 : 25))
-                                        ejecutarComando("perfil " + index)
+                                    pausarSync()
+                                    root.perfilEnergia = index
+                                    root.tdpManual = false
+                                    root.tdpBoost = false
+                                    root.tdpWatts = (index === 0) ? 13 : (index === 1 ? 17 : (root.acConectado ? 30 : 25))
+                                    ejecutarComando("perfil " + index)
                                 }
                             }
                         }
@@ -595,7 +601,6 @@ PlasmoidItem {
                             checked: root.tdpManual
                             onToggled: {
                                 root.tdpManual = checked
-                                if (checked) root.ultimoPerfilKernel = 2
                                 pausarSync()
                                 guardarConfig()
                                 if (checked) {
@@ -635,7 +640,6 @@ PlasmoidItem {
                                     if (root.tdpWatts < 25) root.tdpBoost = false
                                 }
                                 onPressedChanged: if (!pressed) {
-                                    timerRgbLive.stop()
                                     root.aplicarTodoEnergia()
                                 }
                             }
@@ -719,21 +723,6 @@ PlasmoidItem {
 
                         Kirigami.Separator { Layout.fillWidth: true }
 
-                        PlasmaComponents.Switch {
-                            text: t("manual_gpu_clock")
-                            font.pointSize: 9
-                            checked: root.gpuManual
-                            onToggled: {
-                                pausarSync()
-                                root.gpuManual = checked
-                                if (checked) {
-                                    ejecutarComando("gpu manual " + root.gpuMaxMhz)
-                                } else {
-                                    ejecutarComando("gpu auto")
-                                }
-                            }
-                        }
-
                         ColumnLayout {
                             Layout.fillWidth: true
                             enabled: root.gpuManual
@@ -750,6 +739,7 @@ PlasmoidItem {
                                 Layout.fillWidth: true
                                 from: root.gpuMinHw; to: root.gpuMaxHw; stepSize: 100
                                 value: root.gpuMaxMhz
+                                onToChanged: if (!pressed) value = root.gpuMaxMhz
                                 Connections {
                                     target: root
                                     function onGpuMaxMhzChanged() {
@@ -793,6 +783,21 @@ PlasmoidItem {
                                 }
                             }
                         }
+                        PlasmaComponents.Switch {
+                            text: t("manual_gpu_clock")
+                            font.pointSize: 9
+                            checked: root.gpuManual
+                            onToggled: {
+                                pausarSync()
+                                root.gpuManual = checked
+                                if (checked) {
+                                    ejecutarComando("gpu manual " + root.gpuMaxMhz)
+                                } else {
+                                    ejecutarComando("gpu auto")
+                                }
+                            }
+                        }
+
                     }
                     // SECCION VENTILADORES
                     ColumnLayout {
@@ -826,6 +831,28 @@ PlasmoidItem {
                                         if (typeof graficoCanvas !== "undefined") graficoCanvas.requestPaint()
                                     }
                                 }
+                            }
+                        }
+                        Kirigami.Separator { Layout.fillWidth: true }
+                        Rectangle {
+                            visible: root.modoActual === 0
+                            Layout.fillWidth: true
+                            implicitHeight: lblFanAutoDesc.implicitHeight + 24
+                            radius: 8
+                            color: Qt.rgba(1, 1, 1, 0.04)
+                            border.color: Qt.rgba(1, 1, 1, 0.08)
+                            border.width: 1
+
+                            PlasmaComponents.Label {
+                                id: lblFanAutoDesc
+                                anchors.fill: parent
+                                anchors.margins: 20
+                                text: t("fan_auto_desc")
+                                font.pointSize: 10
+                                opacity: 0.75
+                                wrapMode: Text.WordWrap
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
                             }
                         }
 

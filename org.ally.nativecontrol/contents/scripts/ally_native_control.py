@@ -17,8 +17,6 @@ import struct
 
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
 RUN_DIR = "/run/ally-native-control"
-os.makedirs(RUN_DIR, mode=0o755, exist_ok=True)
-LOCK_FILE = f"{RUN_DIR}/ally_native_control.lock"
 CACHE_TRAMO_FILE = f"{RUN_DIR}/ally_temp_tramo"
 CACHE_TICK_FILE = f"{RUN_DIR}/ally_rgb_tick_cache"
 ALERTA_FLAG_FILE = f"{RUN_DIR}/alerta_termica"
@@ -984,6 +982,7 @@ def cancelar_alerta_termica(restaurar=True, esperar_enfriamiento=False):
 
 
 def vigilar_hardware():
+    global SEGUNDOS_SOBRE_90, ESPERAR_ENFRIAMIENTO_MANUAL
     while DEMONIO_ACTIVO:
         time.sleep(1.0)
         if time.monotonic() - ULTIMA_ACCION_MANUAL < GRACIA_MANUAL_SEG:
@@ -1144,6 +1143,7 @@ def iniciar_demonio():
     global DEMONIO_ACTIVO
     if os.geteuid() != 0:
         sys.exit("ERROR: --daemon requiere root")
+    os.makedirs(RUN_DIR, mode=0o755, exist_ok=True)
     if os.path.exists(SOCKET_PATH):
         os.unlink(SOCKET_PATH)
     if os.path.exists(ALERTA_FLAG_FILE):
