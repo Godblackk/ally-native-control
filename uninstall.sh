@@ -12,10 +12,6 @@ else
 fi
 msg() { if [ "$IS_ES" -eq 1 ]; then echo -e "$1"; else echo -e "$2"; fi; }
 
-pausar_salida() {
-    echo ""
-    read -rp "$(msg 'Presiona Enter para cerrar esta ventana...' 'Press Enter to close this window...')" < /dev/tty || true
-}
 
 # Función de limpieza garantizada (borra contraseña temporal si se creó)
 limpiar() {
@@ -29,7 +25,6 @@ trap limpiar EXIT
 USUARIO=$(whoami)
 if [ "$USUARIO" = "root" ]; then
     echo -e "\n❌ $(msg 'Ejecuta el desinstalador como tu usuario normal (sin sudo).' 'Run the uninstaller as your normal user (without sudo).')"
-    pausar_salida
     exit 1
 fi
 
@@ -68,7 +63,6 @@ else
         msg \
             "⚠️  Tu cuenta ($USUARIO) está bloqueada temporalmente por demasiados intentos fallidos.\n⏳ Espera unos 10 minutos o desbloquéala en otra terminal ejecutando:\n    faillock --reset" \
             "⚠️  Your account ($USUARIO) is temporarily locked due to too many failed attempts.\n⏳ Wait about 10 minutes or unlock it in another terminal by running:\n    faillock --reset"
-        pausar_salida
         exit 1
     fi
 
@@ -85,7 +79,6 @@ else
                 "❌ Contraseña incorrecta o demasiados intentos fallidos. Desinstalación cancelada." \
                 "❌ Incorrect password or too many failed attempts. Uninstallation cancelled."
         fi
-        pausar_salida
         exit 1
     fi
 fi
@@ -125,7 +118,7 @@ rm -f /tmp/ally_fast_cmd.sh
 command -v flatpak >/dev/null 2>&1 && flatpak override --user --unset-env=SDL_JOYSTICK_HIDAPI 2>/dev/null || true
 
 echo "[85%] $(msg 'Eliminando widget de KDE Plasma 6...' 'Removing KDE Plasma 6 widget...')"
-kpackagetool6 -t Plasma/Applet -r org.ally.nativecontrol 2>/dev/null || true
+kpackagetool6 -t Plasma/Applet -r org.ally.nativecontrol >/dev/null 2>&1 || true
 rm -rf "$HOME/.local/share/plasma/plasmoids/org.ally.nativecontrol"
 rm -f "$HOME/.local/share/icons/hicolor/scalable/apps/ally-native-control.svg"
 gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
@@ -140,9 +133,7 @@ systemctl --user restart plasma-plasmashell 2>/dev/null || true
 echo ""
 if [ -d "/etc/ally-native-control" ] || [ -d "$HOME/.local/share/plasma/plasmoids/org.ally.nativecontrol" ]; then
     echo "❌ $(msg 'Algunos archivos no pudieron eliminarse. Ejecuta el script desde la terminal.' 'Some files could not be removed. Run the script from the terminal.')"
-    pausar_salida
     exit 1
 fi
 
 echo "✅ $(msg '¡Desinstalación completa! Ally Native Control ha sido eliminado.' 'Uninstallation complete! Ally Native Control has been removed.')"
-pausar_salida

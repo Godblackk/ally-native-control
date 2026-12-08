@@ -17,10 +17,6 @@ else
 fi
 msg() { if [ "$IS_ES" -eq 1 ]; then echo -e "$1"; else echo -e "$2"; fi; }
 
-pausar_salida() {
-    echo ""
-    read -rp "$(msg 'Presiona Enter para cerrar esta ventana...' 'Press Enter to close this window...')" < /dev/tty || true
-}
 
 # Función de limpieza garantizada (borra contraseña temporal y archivos de /tmp)
 limpiar() {
@@ -35,7 +31,6 @@ trap limpiar EXIT
 USUARIO=$(whoami)
 if [ "$USUARIO" = "root" ]; then
     echo -e "\n❌ $(msg 'Ejecuta el instalador como tu usuario normal (sin sudo).' 'Run the installer as your normal user (without sudo).')"
-    pausar_salida
     exit 1
 fi
 # ==============================================================================
@@ -93,7 +88,6 @@ else
         msg \
             "⚠️  Tu cuenta ($USUARIO) está bloqueada temporalmente por demasiados intentos fallidos.\n⏳ Espera unos 10 minutos o desbloquéala en otra terminal ejecutando:\n    faillock --reset" \
             "⚠️  Your account ($USUARIO) is temporarily locked due to too many failed attempts.\n⏳ Wait about 10 minutes or unlock it in another terminal by running:\n    faillock --reset"
-        pausar_salida
         exit 1
     fi
 
@@ -110,7 +104,6 @@ else
                 "❌ Contraseña incorrecta o demasiados intentos fallidos. Instalación cancelada." \
                 "❌ Incorrect password or too many failed attempts. Installation cancelled."
         fi
-        pausar_salida
         exit 1
     fi
 fi
@@ -131,7 +124,6 @@ echo "[10%] $(msg 'Descargando archivos desde GitHub...' 'Downloading files from
 rm -rf "$TEMP_DIR"
 if ! git clone --depth 1 "$REPO_URL" "$TEMP_DIR" > /dev/null 2>&1; then
     echo -e "\n❌ $(msg 'Fallo al clonar el repositorio desde GitHub. Verifica tu conexión a internet.' 'Failed to clone repository from GitHub. Check your internet connection.')"
-    pausar_salida
     exit 1
 fi
 DIR_SCRIPT="$TEMP_DIR"
@@ -153,13 +145,12 @@ rm -rf "$HOME/.local/share/plasma/plasmoids/org.ally.center" \
        "$HOME/.config/environment.d/ally-center.conf"
 
 echo "[40%] $(msg 'Instalando widget en KDE Plasma 6...' 'Installing widget in KDE Plasma 6...')"
-kpackagetool6 -t Plasma/Applet -r "$PLASMOID_ID" 2>/dev/null || true
+kpackagetool6 -t Plasma/Applet -r "$PLASMOID_ID" >/dev/null 2>&1 || true
 rm -rf "$PLASMOID_DIR"
 
 if ! ERR_KPKG=$(kpackagetool6 -t Plasma/Applet -i "$DIR_SCRIPT/$PLASMOID_ID" 2>&1); then
     echo -e "\n❌ $(msg 'Error al instalar el widget en Plasma:' 'Error installing Plasma widget:')"
     echo "$ERR_KPKG"
-    pausar_salida
     exit 1
 fi
 
@@ -204,7 +195,7 @@ KillMode=control-group
 WantedBy=multi-user.target
 " | sudo tee /etc/systemd/system/ally-native-control.service > /dev/null
 sudo systemctl daemon-reload
-sudo systemctl enable ally-native-control.service
+sudo systemctl enable ally-native-control.service >/dev/null 2>&1
 sudo systemctl restart ally-native-control.service
 sudo mkdir -p /etc/systemd/system-sleep
 cat << 'EOF' | sudo tee /etc/systemd/system-sleep/ally-native-control > /dev/null
@@ -281,7 +272,7 @@ WantedBy=default.target
 EOF
 
 systemctl --user daemon-reload
-systemctl --user enable ally-steam-bridge.service
+systemctl --user enable ally-steam-bridge.service >/dev/null 2>&1
 systemctl --user restart ally-steam-bridge.service
 
 mkdir -p "$HOME/.config/environment.d"
@@ -294,7 +285,6 @@ systemctl --user restart plasma-plasmashell 2>/dev/null || true
 echo ""
 if [ ! -f "$ALLY_SCRIPT" ] || [ ! -d "$PLASMOID_DIR" ]; then
     echo "❌ $(msg 'Error durante la instalación: No se encontraron los archivos instalados.' 'Installation error: Installed files were not found.')"
-    pausar_salida
     exit 1
 fi
 
@@ -313,4 +303,3 @@ if ! id -nG "$USUARIO" | grep -qw "allycontrol"; then
     echo "⚠️  $(msg "Nota: Cierra sesión o reinicia tu equipo una vez para activar los permisos del grupo 'allycontrol'." "Note: Log out or restart your device once to activate the 'allycontrol' group permissions.")"
 fi
 
-pausar_salida
