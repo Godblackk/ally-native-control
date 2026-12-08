@@ -1567,16 +1567,54 @@ PlasmoidItem {
                             }
 
                             PlasmaComponents.Slider {
+                                id: sliderVib
                                 Layout.fillWidth: true
                                 enabled: root.vibActiva
                                 opacity: root.vibActiva ? 1.0 : 0.45
                                 from: 10; to: 100; stepSize: 5
                                 value: Math.max(10, root.vibPct)
+
+                                property int valorAlEmpezar: Math.max(10, root.vibPct)
+                                property bool movidoPorTecla: false
+
+                                Keys.onPressed: function(event) {
+                                    if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+                                        if (!event.isAutoRepeat) {
+                                            valorAlEmpezar = value
+                                            movidoPorTecla = true
+                                        }
+                                        if (event.key === Qt.Key_Left) decrease()
+                                        else increase()
+                                        pausarSync()
+                                        root.vibPct = value
+                                        event.accepted = true
+                                    }
+                                }
+
+                                Keys.onReleased: function(event) {
+                                    if ((event.key === Qt.Key_Left || event.key === Qt.Key_Right) && !event.isAutoRepeat) {
+                                        movidoPorTecla = false
+                                        if (value !== valorAlEmpezar) {
+                                            root.aplicarVibracion("ambos")
+                                        }
+                                    }
+                                }
+
                                 onMoved: {
                                     pausarSync()
                                     root.vibPct = value
                                 }
-                                onPressedChanged: if (!pressed) root.aplicarVibracion("ambos")
+
+                                onPressedChanged: {
+                                    if (pressed) {
+                                        if (!movidoPorTecla) valorAlEmpezar = value
+                                    } else {
+                                        if (movidoPorTecla) return
+                                        if (value !== valorAlEmpezar) {
+                                            root.aplicarVibracion("ambos")
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

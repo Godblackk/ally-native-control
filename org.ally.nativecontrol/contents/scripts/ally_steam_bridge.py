@@ -2291,6 +2291,7 @@ JS_INJECT = """
             return;
         }
 
+
         if (accion === "LB" || accion === "RB") {
             const tabs = Array.from(sec.querySelectorAll(".ally-subtab")).filter(__allyEsEditable);
             if (tabs.length >= 2) {

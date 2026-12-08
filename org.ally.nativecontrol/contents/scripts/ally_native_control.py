@@ -15,6 +15,7 @@ import threading
 import time
 import struct
 
+
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
 RUN_DIR = "/run/ally-native-control"
 CACHE_TRAMO_FILE = f"{RUN_DIR}/ally_temp_tramo"
@@ -107,33 +108,72 @@ def soporta_vibracion():
     return any(os.path.exists(p) for p in glob.glob("/sys/bus/hid/devices/*0B05*/vibration_intensity"))
 
 
-def emitir_pulso_vibracion(pct=100):
-    EVIOCGBIT_FF = 0x80104535
-    fuerza = max(0x1800, min(0xFFFF, int(0xFFFF * int(pct) / 100)))
-    fds = []
-    for ev in sorted(glob.glob("/dev/input/event*")):
+_FF_LOCK = threading.Lock()
+_FF_ACTIVOS = []
+_FF_TIMER = None
+
+def _detener_y_cerrar_ff():
+    global _FF_ACTIVOS
+    lista, _FF_ACTIVOS = _FF_ACTIVOS, []
+    for f_dev, e_id in lista:
         try:
-            fd = open(ev, "rb+", buffering=0)
-            buf = bytearray(16)
-            fcntl.ioctl(fd, EVIOCGBIT_FF, buf)
-            if any(buf):
-                buf_eff = bytearray(struct.pack("@HhHHHHHHH28x", 0x50, -1, 0, 0, 0, 160, 0, fuerza, fuerza))
-                fcntl.ioctl(fd, 0x40304580, buf_eff)
-                eff_id = struct.unpack("@Hh", buf_eff[:4])[1]
-                fd.write(struct.pack("@llHHi", 0, 0, 0x15, eff_id, 1))
-                fds.append((fd, eff_id))
-            else:
-                fd.close()
+            f_dev.write(struct.pack("@llHHi", 0, 0, 0x15, e_id, 0))
+            fcntl.ioctl(f_dev, 0x40044581, e_id)
         except Exception:
             pass
-    if fds:
-        time.sleep(0.18)
-        for fd, eff_id in fds:
+        finally:
             try:
-                fcntl.ioctl(fd, 0x40044581, eff_id)
-                fd.close()
+                f_dev.close()
             except Exception:
                 pass
+
+def emitir_pulso_vibracion(pct=100):
+    global _FF_ACTIVOS, _FF_TIMER
+    es_daemon = "--daemon" in sys.argv
+    with _FF_LOCK:
+        if _FF_TIMER is not None:
+            _FF_TIMER.cancel()
+            _FF_TIMER = None
+        _detener_y_cerrar_ff()
+
+        EVIOCGBIT_FF = 0x80104535
+        fuerza = max(0x1800, min(0xFFFF, int(0xFFFF * int(pct) / 100)))
+        nuevos = []
+
+        for ev in sorted(glob.glob("/dev/input/event*")):
+            try:
+                fd = open(ev, "rb+", buffering=0)
+                try:
+                    buf = bytearray(16)
+                    fcntl.ioctl(fd, EVIOCGBIT_FF, buf)
+                    if any(buf):
+                        buf_eff = bytearray(struct.pack("@HhHHHHHHH28x", 0x50, -1, 0, 0, 0, 160, 0, fuerza, fuerza))
+                        fcntl.ioctl(fd, 0x40304580, buf_eff)
+                        eff_id = struct.unpack("@Hh", buf_eff[:4])[1]
+                        fd.write(struct.pack("@llHHi", 0, 0, 0x15, eff_id, 1))
+                        nuevos.append((fd, eff_id))
+                    else:
+                        fd.close()
+                except Exception:
+                    try:
+                        fd.close()
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        _FF_ACTIVOS = nuevos
+        if _FF_ACTIVOS:
+            if es_daemon:
+                def _auto_apagar():
+                    with _FF_LOCK:
+                        _detener_y_cerrar_ff()
+                _FF_TIMER = threading.Timer(0.18, _auto_apagar)
+                _FF_TIMER.daemon = True
+                _FF_TIMER.start()
+            else:
+                time.sleep(0.18)
+                _detener_y_cerrar_ff()
 
 
 def ajustar_vibracion(pct, activa=True, probar=""):
