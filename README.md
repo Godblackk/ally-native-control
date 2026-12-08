@@ -88,9 +88,9 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center"><b>Power, TDP & GPU</b></td>
-    <td align="center"><b>Fans</b></td>
-    <td align="center"><b>RGB & Vibration</b></td>
+    <td align="center"><b>Energía, TDP y GPU</b></td>
+    <td align="center"><b>Ventilacion</b></td>
+    <td align="center"><b>RGB y Vibración</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-tdp-manual.png" width="230"></td>
@@ -101,14 +101,14 @@
 </div>
 
 <details>
-<summary><b>📂 View more Desktop Mode screenshots (12 additional images)</b></summary>
+<summary><b>📂 Ver más capturas de Modo Escritorio (12 imágenes adicionales)</b></summary>
 <br>
 <div align="center">
 <table>
   <tr>
-    <td align="center"><b>TDP Profiles</b></td>
-    <td align="center"><b>Fans (BIOS)</b></td>
-    <td align="center"><b>Curve (Sliders)</b></td>
+    <td align="center"><b>Perfiles TDP</b></td>
+    <td align="center"><b>Ventiladores (BIOS)</b></td>
+    <td align="center"><b>Curva (Deslizadores)</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-tdp-perfiles.png" width="230"></td>
@@ -116,9 +116,9 @@
     <td><img src="docs/capturas/kde-venti-desliz.png" width="230"></td>
   </tr>
   <tr>
-    <td align="center"><b>Linked Fans</b></td>
-    <td align="center"><b>Dual Fans</b></td>
-    <td align="center"><b>RGB Modes</b></td>
+    <td align="center"><b>Ventilador Vinculado</b></td>
+    <td align="center"><b>Ventiladores Dual</b></td>
+    <td align="center"><b>Modos RGB</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-venti-perfil-solo.png" width="230"></td>
@@ -126,9 +126,9 @@
     <td><img src="docs/capturas/kde-rgb-modos.png" width="230"></td>
   </tr>
   <tr>
-    <td align="center"><b>RGB Breathing</b></td>
-    <td align="center"><b>RGB Cycle</b></td>
-    <td align="center"><b>RGB Temp Sensor</b></td>
+    <td align="center"><b>RGB Respiración</b></td>
+    <td align="center"><b>RGB Ciclo</b></td>
+    <td align="center"><b>RGB Sensor Temp</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-rgb-respi.png" width="230"></td>
@@ -136,9 +136,9 @@
     <td><img src="docs/capturas/kde-rgb-temp.png" width="230"></td>
   </tr>
   <tr>
-    <td align="center"><b>RGB Off</b></td>
-    <td align="center"><b>Automatic Profile</b></td>
-    <td align="center"><b>Manual Profile</b></td>
+    <td align="center"><b>RGB Apagado</b></td>
+    <td align="center"><b>Perfil Automático</b></td>
+    <td align="center"><b>Perfil Manual</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-rgb-off.png" width="230"></td>
@@ -195,10 +195,13 @@
 * **Dependencias del sistema:** `python3`, `python-websockets` *(instalada automáticamente si falta en distros mutables)*, `systemd` y `zenity` *(opcional, con modo terminal automático)*.
 * **Sistemas compatibles:** Distribuciones tradicionales (CachyOS, Arch, EndeavourOS, Fedora) e inmutables (**SteamOS**, **Bazzite**), desplegando archivos exclusivamente en rutas escribibles (`/etc/` y `~/.local/share/`).
 
+
 ### Compatibilidad de Hardware y Sistemas
 
 * **ASUS ROG Ally (Z1 / Z1 Extreme - 2023) y Ally X (2024):** Compatibilidad completa con ajuste de TDP (**hasta 25W en batería / 30W en corriente**), control de ventiladores, iluminación RGB nativa y límite de carga al 80%.
 * **ASUS ROG Xbox Ally (`RC73YA`) / Ally X (`RC73XA`):** Soporte nativo para control de TDP (`hasta 20 W` / `24 W Boost` en Xbox Ally y `hasta 35 W` en Xbox Ally X), frecuencia GPU dinámica (`400–1800 MHz` y `800–2900 MHz` respectivamente), energía y ventiladores mediante `asus-armoury` y `hwmon`. *(Nota: las secciones de **RGB y Vibración se ocultan automáticamente** cuando el kernel no expone dichos nodos HID).*
+
+
 
 ### ⚠️ Nota sobre Otros Gestores de Control
 
@@ -215,6 +218,7 @@
 3. Se abrirá una ventana de **terminal** pidiendo tu **contraseña de usuario** (`sudo`) para autorizar los permisos del sistema; escríbela y presiona **Enter** *(no verás caracteres mientras la escribes)*.
    *(Tras validarla, aparecerá un diálogo gráfico de progreso mientras el instalador descarga los archivos, configura el hardware y habilita la integración con Modo Juego).*
 4. **Añadir al escritorio (Modo Escritorio):** Haz clic derecho sobre tu panel o escritorio de KDE Plasma → **Añadir o gestionar widgets** → busca **Ally Native Control** y añádelo *(si es tu primera instalación, cierra sesión o reinicia una vez para activar los permisos del grupo `allycontrol`)*.
+
 
 <details>
 <summary>💻 <b>Instalación Manual mediante Terminal (Opcional)</b></summary>

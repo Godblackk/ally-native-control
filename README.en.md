@@ -88,9 +88,9 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center"><b>Power & TDP</b></td>
-    <td align="center"><b>Thermal Curve Graph</b></td>
-    <td align="center"><b>RGB Lighting</b></td>
+    <td align="center"><b>Power, TDP & GPU</b></td>
+    <td align="center"><b>Fans</b></td>
+    <td align="center"><b>RGB & Vibration</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-tdp-manual.png" width="230"></td>
@@ -101,7 +101,7 @@
 </div>
 
 <details>
-<summary><b>📂 View more Desktop Mode screenshots (10 additional images)</b></summary>
+<summary><b>📂 View more Desktop Mode screenshots (12 additional images)</b></summary>
 <br>
 <div align="center">
 <table>
@@ -128,7 +128,7 @@
   <tr>
     <td align="center"><b>RGB Breathing</b></td>
     <td align="center"><b>RGB Cycle</b></td>
-    <td align="center"><b>RGB Sensor Temp</b></td>
+    <td align="center"><b>RGB Temp Sensor</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-rgb-respi.png" width="230"></td>
@@ -137,13 +137,13 @@
   </tr>
   <tr>
     <td align="center"><b>RGB Off</b></td>
-    <td></td>
-    <td></td>
+    <td align="center"><b>Automatic Profile</b></td>
+    <td align="center"><b>Manual Profile</b></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/kde-rgb-off.png" width="230"></td>
-    <td></td>
-    <td></td>
+    <td><img src="docs/capturas/kde-tdp-auto.png" width="230"></td>
+    <td><img src="docs/capturas/kde-tdp-gpu-manual.png" width="230"></td>
   </tr>
 </table>
 </div>
