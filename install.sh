@@ -22,7 +22,7 @@ limpiar() {
     if [ "$PASS_CREATED" = true ]; then
         printf '%s\n' "$TEMP_PASS" | sudo -S passwd -d "$USUARIO" >/dev/null 2>&1 || true
     fi
-    rm -rf "$TMP_DIR"
+    rm -rf "$TEMP_DIR"
 }
 trap limpiar EXIT
 
@@ -36,16 +36,41 @@ fi
 # ==============================================================================
 # GESTIÓN DE CONTRASEÑA SUDO NATIVA
 # ==============================================================================
+esta_bloqueado_faillock() {
+    command -v faillock >/dev/null 2>&1 && faillock --user "$USUARIO" 2>/dev/null | grep -qE '[[:space:]]V$'
+}
+
 if passwd -S "$USUARIO" 2>/dev/null | grep -q "NP"; then
     # El usuario no tiene contraseña -> Crear temporal
     printf '%s\n%s\n' "$TEMP_PASS" "$TEMP_PASS" | passwd "$USUARIO" > /dev/null 2>&1
     printf '%s\n' "$TEMP_PASS" | sudo -S -v > /dev/null 2>&1
     PASS_CREATED=true
 else
+    if esta_bloqueado_faillock; then
+        LOCK_MSG=$(msg \
+            "⚠️  Tu cuenta ($USUARIO) está bloqueada temporalmente por demasiados intentos fallidos.\n⏳ Espera unos 10 minutos o desbloquéala en otra terminal ejecutando:\n    faillock --reset" \
+            "⚠️  Your account ($USUARIO) is temporarily locked due to too many failed attempts.\n⏳ Wait about 10 minutes or unlock it in another terminal by running:\n    faillock --reset")
+
+        echo -e "\n$LOCK_MSG"
+        zenity --error --title="Ally Native Control" --text="$LOCK_MSG" --width=440 2>/dev/null || true
+        exit 1
+    fi
+
     # Pedir contraseña directamente en la terminal (soporta caracteres especiales y reintentos)
     echo "$(msg 'Introduce tu contraseña de administrador para instalar Ally Native Control:' 'Enter your administrator password to install Ally Native Control:')"
     if ! sudo -v < /dev/tty; then
-        echo "$(msg 'Contraseña incorrecta o demasiados intentos fallidos. Instalación cancelada.' 'Incorrect password or too many failed attempts. Installation cancelled.')"
+        if esta_bloqueado_faillock; then
+            ERR_MSG=$(msg \
+                "⚠️  Cuenta bloqueada temporalmente por demasiados intentos fallidos.\n⏳ Espera unos 10 minutos o desbloquéala en otra terminal ejecutando:\n    faillock --reset" \
+                "⚠️  Account temporarily locked due to too many failed attempts.\n⏳ Wait about 10 minutes or unlock it in another terminal by running:\n    faillock --reset")
+
+        else
+            ERR_MSG=$(msg \
+                "Contraseña incorrecta o demasiados intentos fallidos. Instalación cancelada." \
+                "Incorrect password or too many failed attempts. Installation cancelled.")
+        fi
+        echo -e "\n$ERR_MSG"
+        zenity --error --title="Ally Native Control" --text="$ERR_MSG" --width=440 2>/dev/null || true
         exit 1
     fi
 fi
