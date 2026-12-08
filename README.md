@@ -216,7 +216,7 @@
 1. **[Descargar Instalador](https://github.com/Godblackk/ally-native-control/releases/latest/download/install_ally_native_control.desktop)** *(Si tu navegador le añade `.download` al final del nombre, bórralo)*.
 2. Muévelo al **Escritorio** (o déjalo en **Descargas**) y haz **doble clic** sobre él. Selecciona **Continuar / Ejecutar** cuando KDE Plasma lo solicite.
 3. Se abrirá una ventana de **terminal** pidiendo tu **contraseña de usuario** (`sudo`) para autorizar los permisos del sistema; escríbela y presiona **Enter** *(no verás caracteres mientras la escribes)*.
-   *(Tras validarla, aparecerá un diálogo gráfico de progreso mientras el instalador descarga los archivos, configura el hardware y habilita la integración con Modo Juego).*
+   *(Una vez autenticado, el progreso paso a paso por porcentajes y la confirmación final se mostrarán directamente en esa misma ventana de terminal)*.
 4. **Añadir al escritorio (Modo Escritorio):** Haz clic derecho sobre tu panel o escritorio de KDE Plasma → **Añadir o gestionar widgets** → busca **Ally Native Control** y añádelo *(si es tu primera instalación, cierra sesión o reinicia una vez para activar los permisos del grupo `allycontrol`)*.
 
 

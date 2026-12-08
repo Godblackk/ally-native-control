@@ -111,7 +111,7 @@ Stores all user preferences via atomic writes (`tempfile` + `os.replace`) to pre
 Both installation and uninstallation are designed to work via double-clickable `.desktop` files or by running `install.sh` / `uninstall.sh`:
 
 1. **Console Authentication:** When launching the `.desktop` file or script, a terminal window opens prompting for the user password via `sudo` to elevate privileges *(if the user has an empty password / `NP` status on SteamOS, the script automatically sets a temporary password for the session)*.
-2. **Graphical Feedback:** Once permissions are validated in the terminal, the installer proceeds to display real-time progress via `zenity --progress` bars and summary dialogs upon completion.
+2. **Console Progress & Feedback:** After confirming the initial prompt and validating permissions in the terminal, the installer displays real-time progress percentages and final status messages directly in the console.
 3. **File Deployment:**
    * Installs the QML plasmoid into `~/.local/share/plasma/plasmoids/org.ally.nativecontrol/`.
    * Copies the Python daemon to `/etc/ally-native-control/` with `755` permissions.
