@@ -1,0 +1,17 @@
+---
+name: Feature Request / Solicitud de Función
+about: Sugiere una nueva función o soporte de hardware / Suggest a new feature or hardware support
+title: '[FEAT] '
+labels: enhancement
+assignees: ''
+---
+
+**¿Qué función o mejora te gustaría ver? / What feature or improvement would you like to see?**
+Describe claramente tu idea / Clearly describe your idea.
+
+**¿Por qué sería útil? / Why would this be useful?**
+Explica cómo mejora el uso diario en la consola / Explain how it improves daily handheld usage.
+
+**Hardware / Distribución (Si aplica) / Hardware & Distro (If applicable)**
+- **Modelo / Model:** (ROG Ally Z1 / ROG Ally Z1 Extreme / ROG Ally X / ROG Xbox Ally / ROG Xbox Ally X)
+- **Distribución / Distro:** (CachyOS / SteamOS / Bazzite / Arch / EndeavourOS / Fedora / Otra)
