@@ -257,6 +257,7 @@ cat > "$HOME/.config/systemd/user/ally-steam-bridge.service" << EOF
 [Unit]
 Description=Ally Native Control - Puente Modo Juego (Steam CEF)
 After=plasma-powerdevil.service graphical-session.target
+Before=shutdown.target reboot.target halt.target
 Wants=plasma-powerdevil.service
 
 [Service]

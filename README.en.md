@@ -176,6 +176,8 @@
 * **🔋 Battery Health & Real-Time Monitoring:**
   * Charge limit set to **80%** (Battery Care) or **100%** (Full Charge).
   * Real-time telemetry: live **CPU and GPU utilization (`%`) and frequencies in GHz**, APU temperature with dynamic RGB matching, fan RPM, APU power draw, and battery status.
+* **📊 Enhanced Game Mode Telemetry (MangoHud Level 2):**
+  * Automatically upgrades Gamescope's Level 2 performance overlay with **real-time CPU & GPU temperatures, VRAM usage, battery wattage (`W`), and system clock (`HH:MM`)** alongside FPS and the frametime graph, while preserving official Levels 1, 3, and 4 and cleanly reverting upon uninstallation.
 * **🌐 Automatic Multi-Language Support:**
   * Automatically detects your system language and adapts both the Desktop and Game Mode interfaces into **Spanish, English, Portuguese, French, German, Japanese, and Simplified Chinese** *(defaulting to **English** for any other language)*.
 * **🔒 `sudo`-less Background Daemon & Smart Protection:**
@@ -194,6 +196,9 @@
 * **Linux Kernel:** Version `6.10+` recommended (with `asus-armoury` or `asus-nb-wmi` support).
 * **System dependencies:** `python3`, `python-websockets`, `systemd`, and `zenity` *(optional; automatically falls back to terminal output)*.
 * **Supported distributions:** Traditional (CachyOS, Arch, EndeavourOS, Fedora) and immutable systems (**SteamOS**, **Bazzite**), installing files strictly into writable paths (`/etc/` and `~/.local/share/`).
+
+> **Compatibility Note:** Active development and real-hardware testing are primarily conducted on **CachyOS (Handheld Edition)**. Support for **SteamOS, Bazzite, Arch, EndeavourOS, and Fedora** is built around standard kernel (`asus-armoury`, `hwmon`), `gamescope`, and `MangoHud` paths; if you run any of these distributions and notice any quirks, feedback and PRs via [Issues](https://github.com/Godblackk/ally-native-control/issues) are welcome!
+
 
 ### Hardware & System Compatibility
 

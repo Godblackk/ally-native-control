@@ -176,6 +176,8 @@
 * **🔋 Salud de Batería y Monitorización en Tiempo Real:**
   * Límite de carga al **80%** (Cuidado de batería) o **100%** (Carga completa).
   * Telemetría en vivo: **uso (`%`) y frecuencias en GHz de CPU y GPU**, temperatura de la APU con sincronización RGB dinámica, RPM de ambos ventiladores, consumo de la APU y estado de la batería.
+* **📊 Telemetría Mejorada en Modo Juego (MangoHud Nivel 2):**
+  * Enriquece automáticamente el Nivel 2 del monitor de rendimiento de Gamescope con **temperaturas de CPU y GPU en tiempo real, uso de VRAM, consumo de batería en vatios (`W`) y reloj (`HH:MM`)** junto a los FPS y la gráfica de *frametime*, manteniendo intactos los niveles 1, 3 y 4 oficiales y limpiando la configuración automáticamente al desinstalar.
 * **🌐 Soporte Multi-idioma Automático:**
   * Detecta automáticamente el idioma del sistema y adapta la interfaz de escritorio y Modo Juego en **Español, Inglés, Portugués, Francés, Alemán, Japonés y Chino Simplificado** *(con **Inglés** por defecto para cualquier otro idioma)*.
 * **🔒 Demon Persistente sin `sudo` y Protección Inteligente:**
@@ -194,6 +196,9 @@
 * **Kernel Linux:** Versión `6.10+` recomendada (con soporte para `asus-armoury` o `asus-nb-wmi`).
 * **Dependencias del sistema:** `python3`, `python-websockets` *(instalada automáticamente si falta en distros mutables)*, `systemd` y `zenity` *(opcional, con modo terminal automático)*.
 * **Sistemas compatibles:** Distribuciones tradicionales (CachyOS, Arch, EndeavourOS, Fedora) e inmutables (**SteamOS**, **Bazzite**), desplegando archivos exclusivamente en rutas escribibles (`/etc/` y `~/.local/share/`).
+
+> **Nota de compatibilidad:** El desarrollo y las pruebas en hardware real se realizan principalmente sobre **CachyOS (Handheld Edition)**. El soporte para **SteamOS, Bazzite, Arch, EndeavourOS y Fedora** está diseñado bajo las rutas estándar de kernel (`asus-armoury`, `hwmon`), `gamescope` y `MangoHud`; si utilizas alguna de estas distribuciones y encuentras algún detalle particular, ¡tus reportes y PRs en [Issues](https://github.com/Godblackk/ally-native-control/issues) son bienvenidos!
+
 
 
 ### Compatibilidad de Hardware y Sistemas

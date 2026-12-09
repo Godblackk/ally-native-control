@@ -13,12 +13,136 @@ import re
 import struct
 import socket
 import threading
+import re
+import tempfile
+
 
 SCRIPT_ALLY = "/etc/ally-native-control/ally_native_control.py"
 SCRIPT_ESTADO = os.path.expanduser("~/.local/share/plasma/plasmoids/org.ally.nativecontrol/contents/scripts/estado.sh")
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
 
 ULTIMO_CMD_TS = 0.0
+
+HUD_NIVEL_2_ALLY = (
+    "legacy_layout=0\n"
+    "horizontal\n"
+    "hud_no_margin\n"
+    "table_columns=20\n"
+    "fps\n"
+    "frame_timing=1\n"
+    "frametime=0\n"
+    "cpu_stats\n"
+    "cpu_temp\n"
+    "gpu_stats\n"
+    "gpu_temp\n"
+    "ram\n"
+    "vram\n"
+    "battery\n"
+    "battery_watt\n"
+    "time\n"
+    "time_format=%H:%M\n"
+    "# Ally Native Control HUD\n"
+)
+
+PRESETS_ALLY_COMPLETO = (
+    "[preset 1]\n"
+    "legacy_layout=0\n"
+    "fps_only\n"
+    "hud_no_margin\n\n"
+    "[preset 2]\n"
+    + HUD_NIVEL_2_ALLY + "\n"
+    "[preset 3]\n"
+    "legacy_layout=0\n"
+    "battery\n"
+    "gpu_stats\n"
+    "gpu_temp\n"
+    "cpu_stats\n"
+    "cpu_temp\n"
+    "ram\n"
+    "vram\n"
+    "fps\n"
+    "frame_timing=1\n"
+    "frametime=1\n\n"
+    "[preset 4]\n"
+    "legacy_layout=0\n"
+    "full\n"
+    "# Ally Native Control HUD\n"
+)
+
+_ULTIMOS_MANGO_MTIME = {}
+
+def _detectar_rutas_mangohud_sesion():
+    rutas = set()
+    uid = os.getuid()
+    for pat in (
+        f"/run/user/{uid}/gamescope.*/mangohud.config",
+        f"/run/user/{uid}/mangohud*",
+        "/tmp/mangohud*",
+    ):
+        for r in glob.glob(pat):
+            if os.path.isfile(r):
+                rutas.add(r)
+
+    try:
+        for p in os.listdir("/proc"):
+            if not p.isdigit():
+                continue
+            try:
+                with open(f"/proc/{p}/comm", "r") as fc:
+                    comm = fc.read().strip()
+                if comm not in ("mangoapp", "gamescope", "gamescope-wl"):
+                    continue
+                with open(f"/proc/{p}/environ", "rb") as fe:
+                    env_txt = fe.read().decode("utf-8", errors="ignore")
+                for m in re.finditer(r"MANGOHUD_(?:CONFIG|PRESETS)FILE=([^\x00]+)", env_txt):
+                    ruta_env = m.group(1).strip()
+                    if ruta_env and os.path.isfile(ruta_env):
+                        rutas.add(ruta_env)
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return rutas
+
+def sincronizar_mangohud_n2():
+    if os.path.isdir(os.path.expanduser("~/homebrew/plugins/MangoPeel")):
+        return
+
+    for cfg_path in _detectar_rutas_mangohud_sesion():
+        try:
+            mtime = os.path.getmtime(cfg_path)
+            if _ULTIMOS_MANGO_MTIME.get(cfg_path) == mtime:
+                continue
+            with open(cfg_path, "r+", encoding="utf-8", errors="ignore") as f:
+                contenido = f.read()
+                if "horizontal" in contenido and "# Ally Native Control HUD" not in contenido:
+                    f.seek(0)
+                    f.write(HUD_NIVEL_2_ALLY)
+                    f.truncate()
+                    f.flush()
+            _ULTIMOS_MANGO_MTIME[cfg_path] = os.path.getmtime(cfg_path)
+        except Exception:
+            pass
+
+    # 2. Presets completos (incluyendo [preset 1] fps_only para no perder los FPS blancos)
+    for p_conf in (
+        os.path.expanduser("~/.config/MangoHud/presets.conf"),
+        os.path.expanduser("~/.var/app/com.valvesoftware.Steam/.config/MangoHud/presets.conf"),
+    ):
+        try:
+            carpeta = os.path.dirname(p_conf)
+            if ".var/app/" in p_conf and not os.path.isdir(os.path.dirname(carpeta)):
+                continue
+            os.makedirs(carpeta, exist_ok=True)
+            if os.path.isfile(p_conf):
+                with open(p_conf, "r", encoding="utf-8", errors="ignore") as f:
+                    if "[preset 1]" in f.read() and "# Ally Native Control HUD" in f.read():
+                        continue
+            with open(p_conf, "w", encoding="utf-8") as f:
+                f.write(PRESETS_ALLY_COMPLETO)
+        except Exception:
+            pass
+
 
 
 def obtener_targets():
@@ -2639,6 +2763,7 @@ async def manejar_target(ws_url):
     try:
         async with websockets.connect(ws_url) as ws:
             SOCKETS_ACTIVOS[ws_url] = ws
+            await asyncio.to_thread(sincronizar_mangohud_n2)
             await ws.send(json.dumps({"id": 1, "method": "Runtime.enable"}))
             await ws.send(json.dumps({"id": 2, "method": "Runtime.addBinding", "params": {"name": "allyBridgeSend"}}))
             await ws.send(json.dumps({"id": 3, "method": "Runtime.evaluate", "params": {"expression": JS_INJECT}}))
@@ -2819,6 +2944,9 @@ async def bucle_principal():
                     ids_inst = await asyncio.to_thread(obtener_juegos_steam_instalados)
                     if ids_inst:
                         await ejecutar_ally_async(["limpiar_huerfanos", ",".join(ids_inst)], "game")
+
+            if entorno_actual == "game":
+                await asyncio.to_thread(sincronizar_mangohud_n2)
 
             juego_actual = await asyncio.to_thread(detectar_appid_en_proc) if entorno_actual == "game" else ""
             if juego_actual != juego_anterior:

@@ -114,6 +114,11 @@ sudo rm -f /run/ally-native-control.sock
 sudo gpasswd -d "$USUARIO" allycontrol 2>/dev/null || true
 sudo groupdel allycontrol 2>/dev/null || true
 rm -f "$HOME/.config/environment.d/ally-native-control.conf"
+for P_CONF in "$HOME/.config/MangoHud/presets.conf" "$HOME/.var/app/com.valvesoftware.Steam/.config/MangoHud/presets.conf"; do
+    if [ -f "$P_CONF" ] && grep -q "# Ally Native Control HUD" "$P_CONF"; then
+        rm -f "$P_CONF"
+    fi
+done
 rm -f /tmp/ally_fast_cmd.sh
 command -v flatpak >/dev/null 2>&1 && flatpak override --user --unset-env=SDL_JOYSTICK_HIDAPI 2>/dev/null || true
 
