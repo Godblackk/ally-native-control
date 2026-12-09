@@ -1,6 +1,6 @@
 ---
 name: Feature Request / Solicitud de Función
-about: Sugiere una nueva función o soporte de hardware / Suggest a new feature or hardware support
+about: Sugiere una nueva función para ASUS ROG Ally / Suggest a new feature for ASUS ROG Ally
 title: '[FEAT] '
 labels: enhancement
 assignees: ''
@@ -15,3 +15,5 @@ Explica cómo mejora el uso diario en la consola / Explain how it improves daily
 **Hardware / Distribución (Si aplica) / Hardware & Distro (If applicable)**
 - **Modelo / Model:** (ROG Ally Z1 / ROG Ally Z1 Extreme / ROG Ally X / ROG Xbox Ally / ROG Xbox Ally X)
 - **Distribución / Distro:** (CachyOS / SteamOS / Bazzite / Arch / EndeavourOS / Fedora / Otra)
+
+> *Nota: Este proyecto está enfocado exclusivamente en la familia **ASUS ROG Ally**. El soporte para otras consolas (Legion Go, Steam Deck, MSI Claw) no está planificado salvo mediante contribuciones de la comunidad (Pull Requests).*
