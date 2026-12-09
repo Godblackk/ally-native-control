@@ -199,6 +199,7 @@
 
 > **Nota de compatibilidad:** El desarrollo y las pruebas en hardware real se realizan principalmente sobre **CachyOS (Handheld Edition)**. El soporte para **SteamOS, Bazzite, Arch, EndeavourOS y Fedora** está diseñado bajo las rutas estándar de kernel (`asus-armoury`, `hwmon`), `gamescope` y `MangoHud`; si utilizas alguna de estas distribuciones y encuentras algún detalle particular, ¡tus reportes y PRs en [Issues](https://github.com/Godblackk/ally-native-control/issues) son bienvenidos!
 
+> **Alcance del hardware:** Este proyecto está diseñado exclusivamente para la familia **ASUS ROG Ally** (*Z1, Z1 Extreme, Ally X y Xbox Ally*), aprovechando las interfaces nativas de ASUS en el kernel de Linux (`asus-armoury` / `asus-wmi`). No se brinda soporte oficial para otras consolas portátiles, aunque las contribuciones externas (*Pull Requests*) bien estructuradas siempre son bienvenidas.
 
 
 ### Compatibilidad de Hardware y Sistemas
