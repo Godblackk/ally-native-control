@@ -1,38 +1,20 @@
 ---
-name: Bug report
-about: Create a report to help us improve
-title: ''
-labels: ''
+name: Bug Report / Reporte de Fallo
+about: Reporta un problema o compatibilidad con tu ROG Ally / Report an issue on your ROG Ally
+title: '[BUG] '
+labels: bug
 assignees: ''
-
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+**Descripción del problema / Issue Description**
+Describe brevemente qué ocurre y qué esperabas que pasara / Briefly describe what happened and what you expected.
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+**Entorno / Environment**
+- **Modelo / Model:** (ROG Ally Z1 / ROG Ally Z1 Extreme / ROG Ally X / ROG Xbox Ally / ROG Xbox Ally X)
+- **Distribución / Distro:** (CachyOS / SteamOS / Bazzite / Arch / EndeavourOS / Fedora / Otra)
+- **Versión de Kernel / Kernel Version:** (ej. `uname -r`)
+- **Modo donde ocurre / Mode:** (Modo Juego / Modo Escritorio / Ambos)
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
-
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
-
-**Desktop (please complete the following information):**
- - OS: [e.g. iOS]
- - Browser [e.g. chrome, safari]
- - Version [e.g. 22]
-
-**Smartphone (please complete the following information):**
- - Device: [e.g. iPhone6]
- - OS: [e.g. iOS8.1]
- - Browser [e.g. stock browser, safari]
- - Version [e.g. 22]
-
-**Additional context**
-Add any other context about the problem here.
+**Logs útiles (Opcional) / Useful Logs (Optional)**
+Si aplica, pega la salida de / If applicable, paste the output of:
+`systemctl status ally-native-control.service` o `systemctl --user status ally-steam-bridge.service`
