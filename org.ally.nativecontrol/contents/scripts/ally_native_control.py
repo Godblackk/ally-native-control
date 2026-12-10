@@ -681,7 +681,7 @@ def calibrar_color_mcu(r, g, b):
     return r, g_cal, b_cal
 
 
-def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2):
+def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2, actualizar_energia=True):
     if not soporta_rgb():
         return
     pct = max(0, min(100, int(brillo_pct)))
@@ -692,10 +692,19 @@ def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2):
     b_out = int(round(b_c * factor))
     modo_efectivo = 0x00 if pct == 0 else modo_hw
     vel_byte = VELOCIDADES_AURA.get(int(vel), 0xEB)
+
     pkt_color = bytearray(64)
     pkt_color[:12] = bytes([0x5A, 0xB3, 0x00, modo_efectivo, r_out, g_out, b_out, vel_byte, 0x00, 0x00, 0x00, 0x00])
+
+    # 0x00 = Todo apagado | 0x0B = Encendido + Uso + Apagado (Suspensión siempre apagada)
+    power_mask = 0x00 if pct == 0 else 0x0B
+    pkt_power = bytearray(64)
+    pkt_power[:5] = bytes([0x5D, 0xD1, 0x09, 0x01, power_mask])
+
     pkt_apply = bytearray(64)
     pkt_apply[:2] = bytes([0x5A, 0xB5])
+
+    HIDIOCSFEATURE_64 = 0xC0404806
 
     for h in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
         try:
@@ -704,10 +713,18 @@ def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2):
             if "0003:00000B05:00001B4C" in uev or "0003:00000B05:00001ABE" in uev:
                 dev = "/dev/" + os.path.basename(h)
                 fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
-                os.write(fd, pkt_color)
-                time.sleep(0.015)
-                os.write(fd, pkt_apply)
-                os.close(fd)
+                try:
+                    os.write(fd, pkt_color)
+                    if actualizar_energia:
+                        time.sleep(0.015)
+                        try:
+                            fcntl.ioctl(fd, HIDIOCSFEATURE_64, pkt_power)
+                            time.sleep(0.015)
+                        except OSError:
+                            pass
+                        os.write(fd, pkt_apply)
+                finally:
+                    os.close(fd)
         except Exception:
             pass
 
@@ -735,7 +752,14 @@ def ajustar_rgb(modo, r, g, b, brillo_pct, activo=True, vel=2):
 
 
 def resolver_modo_vel(modo, vel):
+    if modo == "temp" and MODO_ACTUAL != "game" and os.path.exists(CACHE_TRAMO_FILE):
+        try:
+            if int(open(CACHE_TRAMO_FILE).read().strip()) == 5:
+                return MODOS_HW_AURA.get("respiracion", 0x01), 3
+        except Exception:
+            pass
     return MODOS_HW_AURA.get(modo, 0x00), vel
+
 
 
 def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
@@ -750,8 +774,10 @@ def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
                 pass
 
         # Histéresis de 2 °C al bajar para evitar parpadeo en fronteras
-        if temp > 85 or (prev_tramo == 4 and temp > 83):
-            tramo = 4   # Rojo fijo (>= 86 °C)
+        if (MODO_ACTUAL != "game" and temp >= 90) or (prev_tramo == 5 and temp > 88):
+            tramo = 5  # Rojo respiración (>= 90 °C en KDE)
+        elif temp > 85 or (prev_tramo >= 4 and temp > 83):
+            tramo = 4  # Rojo fijo (>= 86 °C)
         elif temp > 75 or (prev_tramo == 3 and temp > 73):
             tramo = 3   # Naranja (76 - 85 °C)
         elif temp > 65 or (prev_tramo == 2 and temp > 63):
@@ -773,6 +799,7 @@ def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
             (255, 220, 0),  # 2: Amarillo
             (255, 65, 0),   # 3: Naranja
             (255, 0, 0),    # 4: Rojo fijo
+            (255, 0, 0),    # 5: Rojo respiración (>= 90 °C en KDE)
         )
         return colores_temp[tramo]
 
@@ -1404,7 +1431,7 @@ def ejecutar_cli():
             vel_live = int(args[5]) if len(args) >= 6 else 2
             rc, gc, bc = calcular_color_dinamico(m_rgb, int(r_s), int(g_s), int(b_s))
             m_hw, v_hw = resolver_modo_vel(m_rgb, vel_live)
-            escribir_led_rgb(rc, gc, bc, int(br_s), modo_hw=m_hw, vel=v_hw)
+            escribir_led_rgb(rc, gc, bc, int(br_s), modo_hw=m_hw, vel=v_hw, actualizar_energia=False)
         sys.exit(0)
     elif comando == "vibracion" and len(args) >= 2:
         pct_v = int(args[0])

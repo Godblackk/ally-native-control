@@ -600,7 +600,7 @@ JS_INJECT = """
     function crearSeccionAlly() {
         const box = document.createElement("div");
         box.id = "ally-center-qam-section";
-        box.style.cssText = "background: rgba(14, 20, 27, 0.94); border: 1px solid rgba(102, 192, 244, 0.28); border-radius: 10px; padding: 12px; width: 100%; box-sizing: border-box; margin: 14px 0 24px 0; color: #dcdedf; font-family: Motiva Sans, Arial, sans-serif; user-select: none;";
+        box.style.cssText = "background: rgba(14, 20, 27, 0.94); border: 1px solid rgba(102, 192, 244, 0.28); border-radius: 10px; padding: 12px; width: 100%; box-sizing: border-box; font-family: Motiva Sans, Arial, sans-serif; user-select: none; contain: layout style; transform: translateZ(0);";
         box.innerHTML = `
 
             <style>
@@ -927,7 +927,7 @@ JS_INJECT = """
                     </div>
                 </div>
             </div>
-            <div id="ally-pane-fan" style="display: none; background: #1b2838; border-radius: 8px; padding: 10px;">
+            <div id="ally-pane-fan" style="display: none; background: #1b2838; border-radius: 8px; padding: 10px; min-height: 155px; color: #fff;">
                 <div style="position: relative; margin-bottom: 10px;">
                     <div id="ally-row-fan-modo" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer;">
                         <span>${t("mode")}</span>
@@ -940,7 +940,7 @@ JS_INJECT = """
                     </div>
                 </div>
 
-                <div id="ally-fan-sub-auto" style="font-size: 11px; color: #8b929a; text-align: center; padding: 10px 4px;">
+                <div id="ally-fan-sub-auto" style="font-size: 11px; color: #fff; text-align: center; padding: 28px 4px;">
                     ${t("fan_auto_desc")}
                 </div>
 
@@ -1091,14 +1091,14 @@ JS_INJECT = """
                         </div>
                     </div>
                 </div>
-                <div id="ally-vib-section" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #2a475e;">
+                <div id="ally-vib-section" style="margin-top: 8px; padding-top: 12px; border-top: 1px solid #2a475e; color: #fff;">
                     <div id="ally-row-vib-activo" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 10px; cursor: pointer; padding: 2px 0;">
-                        <span style="font-weight: 600;">${t("vibration")}</span>
+                        <span id="ally-lbl-vib-activo">${t("vibration")}</span>
                         <span id="ally-vib-activo-badge" style="background: #66c0f4; color: #0e141b; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">ON</span>
                     </div>
                     <div id="ally-vib-slider-wrap" style="transition: opacity 0.15s;">
                         <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;">
-                            <span>${t("vibration")}</span>
+                            <span id="ally-lbl-vib-val">${t("vibration")}</span>
                             <strong id="ally-vib-val" style="color: #66c0f4;">100%</strong>
                         </div>
                         <input id="ally-vib-slider" type="range" min="10" max="100" step="5" value="100" style="width: 100%; margin: 4px 0;">
@@ -1801,6 +1801,10 @@ JS_INJECT = """
             const vVal = sec.querySelector("#ally-vib-val");
             const vWrap = sec.querySelector("#ally-vib-slider-wrap");
             const vSl = sec.querySelector("#ally-vib-slider");
+            const vLblAct = sec.querySelector("#ally-lbl-vib-activo");
+            const vLblVal = sec.querySelector("#ally-lbl-vib-val");
+            if (vLblAct) vLblAct.style.color = vAct ? "#ffffff" : "#8b929a";
+            if (vLblVal) vLblVal.style.color = vAct ? "#ffffff" : "#8b929a";
             if (vBadge) {
                 vBadge.textContent = vAct ? "ON" : "OFF";
                 vBadge.style.background = vAct ? "#66c0f4" : "#2a475e";
@@ -2004,25 +2008,31 @@ JS_INJECT = """
         gpuS.value = Math.max(gMin, Math.min(gMax, estado.gpu_max || 1800));
         __allyPintarRellenoSlider(gpuS);
         sec.querySelector("#ally-gpu-val").textContent = `${gpuS.value} MHz`;
+
         const ticksEl = sec.querySelector("#ally-gpu-ticks");
         if (ticksEl) {
             const minHw = gMin;
             const maxHw = gMax;
-            const marcas = [minHw, 1400, 2100, maxHw].filter((v, idx, arr) => v >= minHw && v <= maxHw && arr.indexOf(v) === idx);
-            let html = "";
-            for (let f = minHw; f <= maxHw; f += 100) {
-                const pct = ((f - minHw) / (maxHw - minHw)) * 100;
-                const esPrincipal = marcas.includes(f);
-                const alto = esPrincipal ? "6px" : "4px";
-                const color = esPrincipal ? "#3daee9" : "rgba(61, 174, 233, 0.55)";
-                html += `<span style="position: absolute; top: 0; left: calc(12px + (100% - 24px) * ${pct / 100}); transform: translateX(-50%); width: 1.5px; height: ${alto}; background: ${color};"></span>`;
+            const rangoKey = `${minHw}-${maxHw}`;
+            if (ticksEl.dataset.rango !== rangoKey) {
+                ticksEl.dataset.rango = rangoKey;
+                const marcas = [minHw, 1400, 2100, maxHw].filter((v, idx, arr) => v >= minHw && v <= maxHw && arr.indexOf(v) === idx);
+                let html = "";
+                for (let f = minHw; f <= maxHw; f += 100) {
+                    const pct = ((f - minHw) / (maxHw - minHw)) * 100;
+                    const esPrincipal = marcas.includes(f);
+                    const alto = esPrincipal ? "6px" : "4px";
+                    const color = esPrincipal ? "#3dace9" : "rgba(61, 174, 233, 0.55)";
+                    html += `<span style="position: absolute; top: 0; left: calc(12px + (100% - 24px) * ${pct / 100}); transform: translateX(-50%); width: 1.5px; height: ${alto}; background: ${color};"></span>`;
+                }
+                html += marcas.map(v => {
+                    const pct = ((v - minHw) / (maxHw - minHw)) * 100;
+                    return `<span style="position: absolute; top: 8px; left: calc(11px + (100% - 22px) * ${pct / 100}); transform: translateX(-50%); white-space: nowrap;">${v}</span>`;
+                }).join("");
+                ticksEl.innerHTML = html;
             }
-            html += marcas.map(v => {
-                const pct = ((v - minHw) / (maxHw - minHw)) * 100;
-                return `<span style="position: absolute; top: 8px; left: calc(11px + (100% - 22px) * ${pct / 100}); transform: translateX(-50%); white-space: nowrap;">${v}</span>`;
-            }).join("");
-            ticksEl.innerHTML = html;
         }
+
         const modoFan = estado.modo_fan || "auto";
         const nombresFan = { auto: t("fan_auto_bios"), manual: t("fan_manual_profiles"), curva: t("fan_custom_curve") };
         sec.querySelector("#ally-fan-modo-badge").textContent = (nombresFan[modoFan] || t("fan_auto_bios")) + " ▾";
@@ -2245,17 +2255,12 @@ JS_INJECT = """
     }
     let __allyElFoco = null;
     let __allyLastTs = 0, __allyLastAcc = "";
-
     function __allyEsEditable(el) {
         if (!el || !el.isConnected) return false;
-        let cur = el;
-        while (cur && cur !== document.body) {
-            const st = window.getComputedStyle(cur);
-            if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) < 0.45) return false;
-            if (st.pointerEvents === "none") return false;
-            cur = cur.parentElement;
-        }
         if (el.disabled) return false;
+        if (el.offsetParent === null) return false;
+        const st = window.getComputedStyle(el);
+        if (st.visibility === "hidden" || st.pointerEvents === "none" || parseFloat(st.opacity) < 0.45) return false;
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
     }
@@ -2357,7 +2362,7 @@ JS_INJECT = """
             el.style.setProperty("outline", "2px solid #ffffff", "important");
             el.style.setProperty("box-shadow", "0 0 10px rgba(231, 76, 60, 0.85)", "important");
         }
-        try { el.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {}
+        try { el.scrollIntoView({ behavior: "instant", block: "nearest" }); } catch (e) {}
     }
 
     function __allyEnfocarPrimeroDePestana() {

@@ -37,6 +37,27 @@ PlasmoidItem {
     property bool vibActiva: true
     property int vibPct: 100
 
+
+    property color rgbColor: "#00ff00"
+
+    readonly property color colorIndicadorRgb: {
+        if (!root.rgbActivo || root.rgbBrillo <= 0)
+            return "#444444"
+        if (root.rgbModo === "temperatura") {
+            let t = root.tempApu
+            if (t <= 48) return "#00d2ff" // Azul / cian frío
+            if (t <= 65) return "#00ff00" // Verde normal
+            if (t <= 75) return "#ffdc00" // Amarillo
+            if (t <= 85) return "#ff4100" // Naranjo
+            return "#ff0000"              // Rojo (>= 86 °C)
+        }
+        return root.rgbColor
+    }
+
+
+
+
+
     function aplicarVibracion(probar) {
         pausarSync()
         let sufijo = probar ? (" " + probar) : ""
@@ -289,8 +310,8 @@ PlasmoidItem {
     }
 
     Timer {
-        interval: 1000
-        running: root.expanded && root.visible && !root.bloqueadoSync
+        interval: root.expanded ? 1000 : 2500
+        running: root.visible && !root.bloqueadoSync
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -300,9 +321,22 @@ PlasmoidItem {
 
     compactRepresentation: Kirigami.Icon {
         source: root.tdpManual ? Qt.resolvedUrl("../icons/manual.svg") :
-        (root.perfilEnergia === 0 ? Qt.resolvedUrl("../icons/leaf.svg") :
-        (root.perfilEnergia === 1 ? Qt.resolvedUrl("../icons/balance.svg") :
-        Qt.resolvedUrl("../icons/rocket.svg")))
+                (root.perfilEnergia === 0 ? Qt.resolvedUrl("../icons/leaf.svg") :
+                (root.perfilEnergia === 1 ? Qt.resolvedUrl("../icons/balance.svg") :
+                Qt.resolvedUrl("../icons/rocket.svg")))
+        isMask: true
+        color: root.cpuTemp >= 90 ? "#ff1e1e" : Kirigami.Theme.textColor
+
+        SequentialAnimation on opacity {
+                    running: root.cpuTemp >= 90
+                    loops: Animation.Infinite
+                    onRunningChanged: if (!running) parent.opacity = 1.0
+
+                    NumberAnimation { to: 0.2; duration: 400; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1.0; duration: 400; easing.type: Easing.InOutSine }
+                }
+
+
         MouseArea {
             anchors.fill: parent
             onClicked: root.expanded = !root.expanded
@@ -1345,28 +1379,45 @@ PlasmoidItem {
                                     clip: true
                                     color: {
                                         if (root.rgbBrillo === 0) return "#222222"
-                                        if (root.rgbModo === "temp") {
-                                        if (root.cpuTemp <= 35) return Qt.rgba(0, 210/255, 1, 1)
-                                        if (root.cpuTemp <= 65) return Qt.rgba(0, 1, 0, 1)
-                                        if (root.cpuTemp <= 75) return Qt.rgba(1, 165/255, 0, 1)
-                                        if (root.cpuTemp <= 85) return Qt.rgba(1, 110/255, 0, 1)
+                                            if (root.rgbModo === "temp") {
+                                            if (root.cpuTemp <= 48) return Qt.rgba(0, 210/255, 1, 1)
+                                            if (root.cpuTemp <= 65) return Qt.rgba(0, 1, 0, 1)
+                                            if (root.cpuTemp <= 75) return Qt.rgba(1, 165/255, 0, 1)
+                                            if (root.cpuTemp <= 85) return Qt.rgba(1, 110/255, 0, 1)
                                             return Qt.rgba(1, 0, 0, 1)
-                                        }
-                                        if (root.rgbModo === "hora") {
-                                            let h = new Date().getHours()
-                                            if (h >= 7 && h < 13) return Qt.rgba(1, 1, 1, 1)
-                                            if (h >= 13 && h < 20) return Qt.rgba(0, 210/255, 1, 1)
+                                            }
+                                            if (root.rgbModo === "hora") {
+                                                let h = new Date().getHours()
+                                                if (h >= 7 && h < 13) return Qt.rgba(1, 1, 1, 1)
+                                                if (h >= 13 && h < 20) return Qt.rgba(0, 210/255, 1, 1)
                                                 return Qt.rgba(1, 0, 0, 1)
-                                        }
-                                        if (root.rgbModo === "bateria") {
-                                        if (root.acConectado || root.batPct > 60) return Qt.rgba(0, 1, 0, 1)
-                                        if (root.batPct >= 25) return Qt.rgba(1, 165/255, 0, 1)
-                                        if (root.batPct > 10) return Qt.rgba(1, 110/255, 0, 1)
-                                            return Qt.rgba(1, 0, 0, 1)
-                                        }
-                                        return Qt.rgba(root.rgbR / 255, root.rgbG / 255, root.rgbB / 255, 1)
+                                            }
+                                            if (root.rgbModo === "bateria") {
+                                                if (root.acConectado || root.batPct > 60) return Qt.rgba(0, 1, 0, 1)
+                                                if (root.batPct >= 25) return Qt.rgba(1, 165/255, 0, 1)
+                                                if (root.batPct > 10) return Qt.rgba(1, 110/255, 0, 1)
+                                                return Qt.rgba(1, 0, 0, 1)
+                                            }
+                                            return Qt.rgba(root.rgbR / 255, root.rgbG / 255, root.rgbB / 255, 1)
                                     }
                                     border.color: "#ffffff"; border.width: 1.5
+
+                                    SequentialAnimation on opacity {
+                                        id: animPulsoCirculo
+                                        property bool alertaTemp: root.cpuTemp >= 90 && root.rgbModo === "temp"
+                                        loops: Animation.Infinite
+                                        running: root.expanded && root.visible && root.rgbBrillo > 0 && (root.rgbModo === "respiracion" || alertaTemp)
+                                        NumberAnimation {
+                                            from: 1.0; to: 0.25
+                                            duration: animPulsoCirculo.alertaTemp ? 350 : (root.rgbVel === 1 ? 1800 : (root.rgbVel === 3 ? 350 : 1000))
+                                        }
+                                        NumberAnimation {
+                                            from: 0.25; to: 1.0
+                                            duration: animPulsoCirculo.alertaTemp ? 350 : (root.rgbVel === 1 ? 1800 : (root.rgbVel === 3 ? 350 : 1000))
+                                        }
+                                        onRunningChanged: if (!running) rgbIndicadorCirculo.opacity = 1.0
+                                    }
+
 
                                     Rectangle {
                                         anchors.fill: parent
@@ -1386,14 +1437,6 @@ PlasmoidItem {
                                             running: root.expanded && root.visible && root.rgbBrillo > 0 && (root.rgbModo === "ciclo" || root.rgbModo === "arcoiris")
                                         }
                                     }
-
-                                    SequentialAnimation on opacity {
-                                        loops: Animation.Infinite
-                                        running: root.expanded && root.visible && root.rgbBrillo > 0 && root.rgbModo === "respiracion"
-                                        NumberAnimation { from: 1.0; to: 0.25; duration: root.rgbVel === 1 ? 1800 : (root.rgbVel === 3 ? 550 : 1000) }
-                                        NumberAnimation { from: 0.25; to: 1.0; duration: root.rgbVel === 1 ? 1800 : (root.rgbVel === 3 ? 550 : 1000) }
-                                    }
-                                    onOpacityChanged: if (root.rgbModo !== "respiracion" && opacity !== 1.0) opacity = 1.0
                                 }
                             }
 
