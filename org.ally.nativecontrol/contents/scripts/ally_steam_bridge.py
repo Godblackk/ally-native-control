@@ -39,9 +39,10 @@ HUD_NIVEL_2_ALLY = (
     "vram\n"
     "battery\n"
     "battery_watt\n"
+    "battery_time\n"
     "time\n"
     "time_format=%H:%M\n"
-    "# Ally Native Control HUD\n"
+    "# Ally Native Control HUD v2\n"
 )
 
 PRESETS_ALLY_COMPLETO = (
@@ -54,6 +55,7 @@ PRESETS_ALLY_COMPLETO = (
     "[preset 3]\n"
     "legacy_layout=0\n"
     "battery\n"
+    "battery_time\n"
     "gpu_stats\n"
     "gpu_temp\n"
     "cpu_stats\n"
@@ -65,8 +67,32 @@ PRESETS_ALLY_COMPLETO = (
     "frametime=1\n\n"
     "[preset 4]\n"
     "legacy_layout=0\n"
-    "full\n"
-    "# Ally Native Control HUD\n"
+    "fps\n"
+    "frametime\n"
+    "frame_timing=1\n"
+    "cpu_stats\n"
+    "cpu_temp\n"
+    "cpu_power\n"
+    "cpu_mhz\n"
+    "core_load\n"
+    "gpu_stats\n"
+    "gpu_temp\n"
+    "gpu_power\n"
+    "gpu_core_clock\n"
+    "gpu_mem_clock\n"
+    "ram\n"
+    "vram\n"
+    "battery\n"
+    "battery_watt\n"
+    "battery_time\n"
+    "fsr\n"
+    "hdr\n"
+    "refresh_rate\n"
+    "resolution\n"
+    "engine_version\n"
+    "arch\n"
+    "wine\n"
+    "# Ally Native Control HUD v2\n"
 )
 
 _ULTIMOS_MANGO_MTIME = {}
@@ -115,7 +141,7 @@ def sincronizar_mangohud_n2():
                 continue
             with open(cfg_path, "r+", encoding="utf-8", errors="ignore") as f:
                 contenido = f.read()
-                if "horizontal" in contenido and "# Ally Native Control HUD" not in contenido:
+                if "horizontal" in contenido and "# Ally Native Control HUD v2" not in contenido:
                     f.seek(0)
                     f.write(HUD_NIVEL_2_ALLY)
                     f.truncate()
