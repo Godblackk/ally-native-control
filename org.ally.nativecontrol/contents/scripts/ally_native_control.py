@@ -752,14 +752,16 @@ def ajustar_rgb(modo, r, g, b, brillo_pct, activo=True, vel=2):
 
 
 def resolver_modo_vel(modo, vel):
-    if modo == "temp" and MODO_ACTUAL != "game" and os.path.exists(CACHE_TRAMO_FILE):
-        try:
-            if int(open(CACHE_TRAMO_FILE).read().strip()) == 5:
-                return MODOS_HW_AURA.get("respiracion", 0x01), 3
-        except Exception:
-            pass
+    if modo == "temp":
+        cfg_actual = resolver_config_efectiva() or {}
+        solo_visual = (MODO_ACTUAL != "game") or (not cfg_actual.get("proteccion_termica", True))
+        if solo_visual and os.path.exists(CACHE_TRAMO_FILE):
+            try:
+                if int(open(CACHE_TRAMO_FILE).read().strip()) == 5:
+                    return MODOS_HW_AURA.get("respiracion", 0x01), 3
+            except Exception:
+                pass
     return MODOS_HW_AURA.get(modo, 0x00), vel
-
 
 
 def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
@@ -772,10 +774,11 @@ def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
                 prev_tramo = int(open(tramo_file).read().strip())
             except Exception:
                 pass
-
-        # Histéresis de 2 °C al bajar para evitar parpadeo en fronteras
-        if (MODO_ACTUAL != "game" and temp >= 90) or (prev_tramo == 5 and temp > 88):
-            tramo = 5  # Rojo respiración (>= 90 °C en KDE)
+        # Alerta visual informativa (>= 90 °C activa, <= 88 °C apaga) en KDE o en Modo Juego si la protección está OFF
+        cfg_actual = resolver_config_efectiva() or {}
+        solo_visual = (MODO_ACTUAL != "game") or (not cfg_actual.get("proteccion_termica", True))
+        if (solo_visual and temp >= 90) or (prev_tramo == 5 and temp > 88 and solo_visual):
+            tramo = 5  # Rojo respiración (>= 90 °C informativo)
         elif temp > 85 or (prev_tramo >= 4 and temp > 83):
             tramo = 4  # Rojo fijo (>= 86 °C)
         elif temp > 75 or (prev_tramo == 3 and temp > 73):

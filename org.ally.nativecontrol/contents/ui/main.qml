@@ -1377,34 +1377,46 @@ PlasmoidItem {
                                     id: rgbIndicadorCirculo
                                     width: 22; height: 22; radius: 11
                                     clip: true
+                                    property int tramoTemp: 0
+
                                     color: {
                                         if (root.rgbBrillo === 0) return "#222222"
-                                            if (root.rgbModo === "temp") {
-                                            if (root.cpuTemp <= 48) return Qt.rgba(0, 210/255, 1, 1)
-                                            if (root.cpuTemp <= 65) return Qt.rgba(0, 1, 0, 1)
-                                            if (root.cpuTemp <= 75) return Qt.rgba(1, 165/255, 0, 1)
-                                            if (root.cpuTemp <= 85) return Qt.rgba(1, 110/255, 0, 1)
+                                        if (root.rgbModo === "temp") {
+                                            var t = root.cpuTemp
+                                            var p = tramoTemp
+                                            var nuevo = 0
+                                            if (t >= 90 || (p === 5 && t > 88)) nuevo = 5
+                                            else if (t > 85 || (p >= 4 && t > 83)) nuevo = 4
+                                            else if (t > 75 || (p >= 3 && t > 73)) nuevo = 3
+                                            else if (t > 65 || (p >= 2 && t > 63)) nuevo = 2
+                                            else if (t > 48 || (p >= 1 && t > 46)) nuevo = 1
+                                            if (nuevo !== p) tramoTemp = nuevo
+
+                                            if (nuevo === 0) return Qt.rgba(0, 210/255, 1, 1)   // Azul / cian
+                                            if (nuevo === 1) return Qt.rgba(0, 1, 0, 1)         // Verde
+                                            if (nuevo === 2) return Qt.rgba(1, 220/255, 0, 1)   // Amarillo
+                                            if (nuevo === 3) return Qt.rgba(1, 65/255, 0, 1)    // Naranja
+                                            return Qt.rgba(1, 0, 0, 1)                          // Rojo (tramo 4 y 5)
+                                        }
+                                        if (root.rgbModo === "hora") {
+                                            let h = new Date().getHours()
+                                            if (h >= 7 && h < 13) return Qt.rgba(1, 1, 1, 1)
+                                            if (h >= 13 && h < 20) return Qt.rgba(0, 210/255, 1, 1)
                                             return Qt.rgba(1, 0, 0, 1)
-                                            }
-                                            if (root.rgbModo === "hora") {
-                                                let h = new Date().getHours()
-                                                if (h >= 7 && h < 13) return Qt.rgba(1, 1, 1, 1)
-                                                if (h >= 13 && h < 20) return Qt.rgba(0, 210/255, 1, 1)
-                                                return Qt.rgba(1, 0, 0, 1)
-                                            }
-                                            if (root.rgbModo === "bateria") {
-                                                if (root.acConectado || root.batPct > 60) return Qt.rgba(0, 1, 0, 1)
-                                                if (root.batPct >= 25) return Qt.rgba(1, 165/255, 0, 1)
-                                                if (root.batPct > 10) return Qt.rgba(1, 110/255, 0, 1)
-                                                return Qt.rgba(1, 0, 0, 1)
-                                            }
-                                            return Qt.rgba(root.rgbR / 255, root.rgbG / 255, root.rgbB / 255, 1)
+                                        }
+                                        if (root.rgbModo === "bateria") {
+                                            if (root.acConectado || root.batPct > 60) return Qt.rgba(0, 1, 0, 1)
+                                            if (root.batPct >= 25) return Qt.rgba(1, 165/255, 0, 1)
+                                            if (root.batPct > 10) return Qt.rgba(1, 110/255, 0, 1)
+                                            return Qt.rgba(1, 0, 0, 1)
+                                        }
+                                        return Qt.rgba(root.rgbR / 255, root.rgbG / 255, root.rgbB / 255, 1)
                                     }
                                     border.color: "#ffffff"; border.width: 1.5
 
                                     SequentialAnimation on opacity {
                                         id: animPulsoCirculo
-                                        property bool alertaTemp: root.cpuTemp >= 90 && root.rgbModo === "temp"
+                                        property bool alertaTemp: rgbIndicadorCirculo.tramoTemp === 5 && root.rgbModo === "temp"
                                         loops: Animation.Infinite
                                         running: root.expanded && root.visible && root.rgbBrillo > 0 && (root.rgbModo === "respiracion" || alertaTemp)
                                         NumberAnimation {

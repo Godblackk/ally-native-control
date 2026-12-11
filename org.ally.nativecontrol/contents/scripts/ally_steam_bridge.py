@@ -863,7 +863,7 @@ JS_INJECT = """
                 <span class="ally-bumper-hint">RB</span>
             </div>
 
-            <div id="ally-pane-tdp" style="background: #1b2838; border-radius: 8px; padding: 10px;">
+            <div id="ally-pane-tdp" style="background: #1b2838; border-radius: 8px; padding: 10px; color: #fff; ">
                 <div id="ally-perfil-wrapper" style="position: relative; margin-bottom: 10px;">
                     <div id="ally-row-perfil" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer;">
                         <span>${t("power_profile")}</span>
@@ -875,7 +875,6 @@ JS_INJECT = """
                         <div class="ally-perfil-opt" data-val="2" style="padding: 9px 12px; font-size: 12px; cursor: pointer;">${t("performance")} (30W)</div>
                     </div>
                 </div>
-
                 <div id="ally-row-manual" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 8px; cursor: pointer; padding: 3px 0;">
                     <span id="ally-lbl-manual">${t("manual_tdp_limit")}</span>
                     <span id="ally-manual-badge" style="background: #2a475e; color: #fff; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">OFF</span>
@@ -1018,7 +1017,7 @@ JS_INJECT = """
                 </div>
             </div>
 
-            <div id="ally-pane-rgb" style="display: none; background: #1b2838; border-radius: 8px; padding: 10px;">
+            <div id="ally-pane-rgb" style="display: none; background: #1b2838; border-radius: 8px; padding: 10px; color: #fff;">
                 <div id="ally-row-rgb-activo" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 10px; cursor: pointer; padding: 2px 0;">
                     <span id="ally-lbl-rgb" style="font-weight: 600;">${t("led_lighting")}</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -1050,12 +1049,12 @@ JS_INJECT = """
                             <div style="display: flex; justify-content: space-between; align-items: flex-start; font-size: 10px; color: #8b929a; margin-top: 2px;">
                                 <div style="display: flex; flex-direction: column; align-items: flex-start;">
                                     <span style="width: 1px; height: 5px; background: #66c0f4; margin-bottom: 2px; margin-left: 8px;"></span>
-                                    <span>${t("slow")}</span>
+                                    <span style="color: #fff;">${t("slow")}</span>
                                 </div>
                                 <span style="width: 1px; height: 5px; background: #4f6478;"></span>
                                 <div style="display: flex; flex-direction: column; align-items: flex-end;">
                                     <span style="width: 1px; height: 5px; background: #4f6478; margin-bottom: 2px; margin-right: 8px;"></span>
-                                    <span>${t("fast")}</span>
+                                    <span style="color: #fff;">${t("fast")}</span>
                                 </div>
                             </div>
                         </div>
@@ -1068,7 +1067,7 @@ JS_INJECT = """
                     </div>
 
                     <div id="ally-rgb-colores-box" style="margin-bottom: 10px;">
-                        <div style="font-size: 11px; color: #8b929a; margin-bottom: 6px;">${t("quick_colors")}</div>
+                        <div style="font-size: 12px; color: #fff; margin-bottom: 6px;">${t("quick_colors")}</div>
                         <div class="ally-subcard" data-subcard="1" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px;">
                             <button class="ally-rgb-swatch" data-rgb="255,0,0" style="height: 26px; border-radius: 5px; border: 1px solid #444; background: rgb(255,0,0); cursor: pointer;"></button>
                             <button class="ally-rgb-swatch" data-rgb="0,210,255" style="height: 26px; border-radius: 5px; border: 2px solid #fff; background: rgb(0,210,255); cursor: pointer;"></button>
@@ -1808,7 +1807,7 @@ JS_INJECT = """
             if (vBadge) {
                 vBadge.textContent = vAct ? "ON" : "OFF";
                 vBadge.style.background = vAct ? "#66c0f4" : "#2a475e";
-                vBadge.style.color = vAct ? "#0e141b" : "#8b929a";
+                vBadge.style.color = vAct ? "#0e141b" : "#fff";
             }
             if (vVal) vVal.textContent = `${vPct}%`;
             if (vWrap) {
@@ -2757,7 +2756,10 @@ JS_INJECT = """
         __allyObsTimer = setTimeout(intentarMontarEnConfigRapida, 150);
     });
     window.__allyObs.observe(document.documentElement, { childList: true, subtree: true });
+
     intentarMontarEnConfigRapida();
+    setTimeout(() => { if (!document.getElementById("ally-center-qam-section")) intentarMontarEnConfigRapida(); }, 150);
+    setTimeout(() => { if (!document.getElementById("ally-center-qam-section")) intentarMontarEnConfigRapida(); }, 500);
 })();""".replace("__JS_STRINGS_I18N__", JS_STRINGS_I18N).replace("__LANG_UI__", LANG_UI).replace("__SFX_AVAILABLE__", SFX_AVAILABLE)
 
 SOCKETS_ACTIVOS = {}
@@ -2768,11 +2770,10 @@ async def manejar_target(ws_url):
     try:
         async with websockets.connect(ws_url) as ws:
             SOCKETS_ACTIVOS[ws_url] = ws
-            await asyncio.to_thread(sincronizar_mangohud_n2)
             await ws.send(json.dumps({"id": 1, "method": "Runtime.enable"}))
             await ws.send(json.dumps({"id": 2, "method": "Runtime.addBinding", "params": {"name": "allyBridgeSend"}}))
             await ws.send(json.dumps({"id": 3, "method": "Runtime.evaluate", "params": {"expression": JS_INJECT}}))
-
+            asyncio.create_task(asyncio.to_thread(sincronizar_mangohud_n2))
             async for raw in ws:
                 msg = json.loads(raw)
                 if msg.get("method") == "Runtime.bindingCalled" and msg.get("params", {}).get("name") == "allyBridgeSend":
@@ -2879,6 +2880,12 @@ async def manejar_target(ws_url):
     finally:
         SOCKETS_ACTIVOS.pop(ws_url, None)
 
+
+async def _sincronizar_huerfanos_bg():
+    ids_inst = await asyncio.to_thread(obtener_juegos_steam_instalados)
+    if ids_inst:
+        await ejecutar_ally_async(["limpiar_huerfanos", ",".join(ids_inst)], "game")
+
 async def bucle_principal():
     tareas_activas = {}
     entorno_anterior = None
@@ -2946,9 +2953,7 @@ async def bucle_principal():
                     await ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual)
                 else:
                     await ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual)
-                    ids_inst = await asyncio.to_thread(obtener_juegos_steam_instalados)
-                    if ids_inst:
-                        await ejecutar_ally_async(["limpiar_huerfanos", ",".join(ids_inst)], "game")
+                    asyncio.create_task(_sincronizar_huerfanos_bg())
 
             if entorno_actual == "game":
                 await asyncio.to_thread(sincronizar_mangohud_n2)
