@@ -1446,7 +1446,7 @@ def volcar_estado_vivo_ram():
             "sleep_activo": SLEEP_FIN_MONOTONIC is not None and rem > 0,
             "sleep_restante_seg": rem,
             "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
-            "descarga_suspender": bool(MODO_DESCARGA_SUSPENDER),
+            "descarga_suspender": bool(DESCARGA_SUSPENDER_FIN),
         }
         tmp = "/run/ally-native-control/live_state.json.tmp"
         dst = "/run/ally-native-control/live_state.json"
