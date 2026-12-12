@@ -1104,6 +1104,25 @@ def controlar_backlight_pantalla(apagar):
             except Exception:
                 pass
 
+def atenuar_backlight_aviso_25():
+    for bl in glob.glob("/sys/class/backlight/*"):
+        b_file = os.path.join(bl, "brightness")
+        max_file = os.path.join(bl, "max_brightness")
+        bl_pow = os.path.join(bl, "bl_power")
+        try:
+            if os.path.exists(b_file) and bl not in BACKLIGHT_PREVIO:
+                cur = int(open(b_file).read().strip())
+                if cur > 0:
+                    BACKLIGHT_PREVIO[bl] = cur
+            if os.path.exists(bl_pow):
+                open(bl_pow, "w").write("0")
+            max_b = int(open(max_file).read().strip()) if os.path.exists(max_file) else 255
+            val_25 = max(10, int(round(max_b * 0.25)))
+            if os.path.exists(b_file):
+                open(b_file, "w").write(str(val_25))
+        except Exception:
+            pass
+
 def detectar_toque_o_boton(timeout_seg=0.25):
     dispositivos = []
     for ev in glob.glob("/dev/input/event*"):
@@ -1215,7 +1234,7 @@ def activar_modo_descarga(suspender_fin=True):
     DESCARGA_CONTEO_VACIO = 0
     gestionar_inhibit_root(True)
     aplicar_hardware_descarga()
-    controlar_backlight_pantalla(True)
+    atenuar_backlight_aviso_25()
 
 def desactivar_modo_descarga():
     global MODO_DESCARGA_ACTIVO, PANTALLA_APAGADA_ACTUAL, DESCARGA_CONTEO_VACIO
@@ -1310,7 +1329,9 @@ def vigilar_hardware():
                 desactivar_modo_descarga()
                 CMD_LOCK.release()
                 continue
-            if ahora - DESCARGA_INICIO_TS > 2.0:
+            if ahora - DESCARGA_INICIO_TS >= 10.0:
+                if PANTALLA_APAGADA_ACTUAL is False and ULTIMO_VISTAZO_TS == 0.0:
+                    controlar_backlight_pantalla(True)
                 if detectar_toque_o_boton(0.25):
                     ULTIMO_VISTAZO_TS = time.monotonic()
                     if PANTALLA_APAGADA_ACTUAL:
@@ -1320,9 +1341,10 @@ def vigilar_hardware():
             else:
                 time.sleep(0.25)
 
+
             aplicar_hardware_descarga()
 
-            if (ahora - DESCARGA_INICIO_TS > 30.0) and (ahora - ULTIMA_REV_DESCARGA_TS >= 5.0):
+            if (ahora - DESCARGA_INICIO_TS > 60.0) and (ahora - ULTIMA_REV_DESCARGA_TS >= 5.0):
                 ULTIMA_REV_DESCARGA_TS = ahora
                 if hay_descargas_steam_activas():
                     DESCARGA_CONTEO_VACIO = 0
