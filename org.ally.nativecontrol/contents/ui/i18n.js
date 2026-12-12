@@ -72,8 +72,18 @@ var STRINGS = {
         current_config: "Perfil actual",
         applying: "Aplicando...",
         global_cfg: "Global",
-        game_cfg: "Juego"
-
+        game_cfg: "Juego",
+        force_close_tip: "Doble A para forzar cierre",
+        force_close_msg: "¿Forzar cierre? Se perderá el progreso no guardado.",
+        cancel: "Cancelar",
+        yes_close: "Sí, cerrar",
+        closing: "Cerrando...",
+        sleep_timer: "Temporizador de sueño",
+        cancel_timer: "Cancelar temporizador",
+        download_mode: "Modo Descarga",
+        suspend_when_done: "Suspender al terminar",
+        deactivating: "Desactivando...",
+        battery_care_short: "Cuidado Bat. 80%"
     },
     en: {
         sync_on: "Sync ON",
@@ -146,7 +156,18 @@ var STRINGS = {
         current_config: "Current profile",
         applying: "Applying...",
         global_cfg: "Global",
-        game_cfg: "Game"
+        game_cfg: "Game",
+        force_close_tip: "Double A to force close",
+        force_close_msg: "Force close? Unsaved progress will be lost.",
+        cancel: "Cancel",
+        yes_close: "Yes, close",
+        closing: "Closing...",
+        sleep_timer: "Sleep timer",
+        cancel_timer: "Cancel timer",
+        download_mode: "Download Mode",
+        suspend_when_done: "Suspend when finished",
+        deactivating: "Deactivating...",
+        battery_care_short: "Battery Care 80%",
     },
     pt: {
         sync_on: "Sync ON",
@@ -219,7 +240,18 @@ var STRINGS = {
         current_config: "Perfil atual",
         applying: "Aplicando...",
         global_cfg: "Global",
-        game_cfg: "Jogo"
+        game_cfg: "Jogo",
+        force_close_tip: "Duplo A para forçar encerramento",
+        force_close_msg: "Forçar encerramento? O progresso não salvo será perdido.",
+        cancel: "Cancelar",
+        yes_close: "Sim, fechar",
+        closing: "Fechando...",
+        sleep_timer: "Temporizador de suspensão",
+        cancel_timer: "Cancelar temporizador",
+        download_mode: "Modo Download",
+        suspend_when_done: "Suspender ao terminar",
+        deactivating: "Desativando...",
+        battery_care_short: "Cuidado Bat. 80%"
     },
     fr: {
         sync_on: "Sync ON",
@@ -292,7 +324,19 @@ var STRINGS = {
         current_config: "Profil actuel",
         applying: "Application...",
         global_cfg: "Global",
-        game_cfg: "Jeu"
+        game_cfg: "Jeu",
+        force_close_tip: "Double A pour forcer la fermeture",
+        force_close_msg: "Forcer la fermeture ? La progression non sauvegardée sera perdue.",
+        cancel: "Annuler",
+        yes_close: "Oui, fermer",
+        closing: "Fermeture...",
+        sleep_timer: "Minuterie de veille",
+        cancel_timer: "Annuler la minuterie",
+        download_mode: "Mode Téléchargement",
+        suspend_when_done: "Suspendre une fois terminé",
+        deactivating: "Désactivation...",
+        battery_care_short: "Soin Bat. 80%"
+
     },
     de: {
         sync_on: "Sync ON",
@@ -365,7 +409,18 @@ var STRINGS = {
         current_config: "Aktuelles Profil",
         applying: "Anwenden...",
         global_cfg: "Global",
-        game_cfg: "Spiel"
+        game_cfg: "Spiel",
+        force_close_tip: "Doppel-A zum Beenden erzwingen",
+        force_close_msg: "Beenden erzwingen? Ungespeicherter Fortschritt geht verloren.",
+        cancel: "Abbrechen",
+        yes_close: "Ja, schließen",
+        closing: "Wird geschlossen...",
+        sleep_timer: "Schlaf-Timer",
+        cancel_timer: "Timer abbrechen",
+        download_mode: "Download-Modus",
+        suspend_when_done: "Nach Abschluss standby",
+        deactivating: "Deaktivieren...",
+        battery_care_short: "Akkuschutz 80%"
     },
     ja: {
         sync_on: "Sync ON",
@@ -438,7 +493,18 @@ var STRINGS = {
         current_config: "現在のプロファイル",
         applying: "適用中...",
         global_cfg: "グローバル",
-        game_cfg: "ゲーム"
+        game_cfg: "ゲーム",
+        force_close_tip: "Aボタン2回で強制終了",
+        force_close_msg: "強制終了しますか？保存されていない進行状況は失われます。",
+        cancel: "キャンセル",
+        yes_close: "はい、終了",
+        closing: "終了中...",
+        sleep_timer: "スリープタイマー",
+        cancel_timer: "タイマーを解除",
+        download_mode: "ダウンロードモード",
+        suspend_when_done: "完了後にスリープ",
+        deactivating: "無効化中...",
+        battery_care_short: "バッテリー保護 80%"
     },
     zh: {
         sync_on: "Sync ON",
@@ -511,7 +577,18 @@ var STRINGS = {
         current_config: "当前配置",
         applying: "应用中...",
         global_cfg: "全局",
-        game_cfg: "游戏"
+        game_cfg: "游戏",
+        force_close_tip: "双击 A 强制关闭",
+        force_close_msg: "强制关闭？未保存的进度将会丢失。",
+        cancel: "取消",
+        yes_close: "是，关闭",
+        closing: "正在关闭...",
+        sleep_timer: "睡眠定时器",
+        cancel_timer: "取消定时器",
+        download_mode: "下载模式",
+        suspend_when_done: "完成后休眠",
+        deactivating: "正在停用...",
+        battery_care_short: "电池养护 80%"
     }
 };
 

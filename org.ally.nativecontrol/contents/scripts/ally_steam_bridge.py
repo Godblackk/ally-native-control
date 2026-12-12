@@ -15,6 +15,7 @@ import socket
 import threading
 import re
 import tempfile
+import signal
 
 
 SCRIPT_ALLY = "/etc/ally-native-control/ally_native_control.py"
@@ -501,6 +502,7 @@ def reproducir_sfx_steam(tipo):
 
 JS_INJECT = """
 (() => {
+try {
     document.getElementById("ally-center-qam-section")?.remove();
     if (window.__allyObs) window.__allyObs.disconnect();
 
@@ -514,6 +516,45 @@ JS_INJECT = """
     let aplicandoPerfilJuego = false;
     let timerAplicandoJuego = null;
     let tsInicioAplicando = 0;
+    let cerrandoJuegoActivo = false;
+    let cerrandoJuegoTimer = null;
+    let ultimoToqueIconoJuego = 0;
+    let sleepBlink5Hecho = false;
+    let sleepBlink1Hecho = false;
+    let sleepAplicando = false;
+    let sleepEsperado = null;
+    let sleepConfirmadoTs = 0;
+    let sleepMaxTimer = null;
+
+    function iniciarTransicionSleep(esperado) {
+        sleepAplicando = true;
+        sleepEsperado = esperado;
+        sleepConfirmadoTs = 0;
+        estado.sleep_activo = esperado;
+        if (!esperado) estado.sleep_restante_seg = 0;
+        if (sleepMaxTimer) clearTimeout(sleepMaxTimer);
+        sleepMaxTimer = setTimeout(() => {
+            sleepAplicando = false;
+            sleepEsperado = null;
+            actualizarUI();
+        }, 6000);
+        actualizarUI();
+    }
+
+    let desactivandoDescargaActivo = false;
+    let desactivandoDescargaTimer = null;
+
+    function iniciarBloqueoDesactivandoDescarga() {
+        desactivandoDescargaActivo = true;
+        estado.modo_descarga = false;
+        if (desactivandoDescargaTimer) clearTimeout(desactivandoDescargaTimer);
+        desactivandoDescargaTimer = setTimeout(() => {
+            desactivandoDescargaActivo = false;
+            actualizarUI();
+        }, 1500);
+        actualizarUI();
+    }
+
     function iniciarBloqueoAplicando() {
         aplicandoPerfilJuego = true;
         tsInicioAplicando = Date.now();
@@ -590,6 +631,13 @@ JS_INJECT = """
             estado.alerta_termica_activa = false;
             actualizarUI();
         }
+        const cmdsPermitidosEnDescarga = new Set([
+            "estado", "sfx", "js_err", "modo_descarga",
+            "bateria", "proteccion_termica", "sync_modos", "sonido_ui", "vibracion"
+        ]);
+        if (obj && obj.cmd && estado.modo_descarga && !cmdsPermitidosEnDescarga.has(obj.cmd)) {
+            iniciarBloqueoDesactivandoDescarga();
+        }
         if (obj.cmd !== "estado") {
             window.__allyUltimaEdicion = Date.now();
         }
@@ -648,6 +696,12 @@ JS_INJECT = """
                     border: 2px solid #0e141b;
                     cursor: pointer;
                 }
+                #ally-center-qam-section .ally-subtab:focus:not(.ally-gp-focus),
+                #ally-center-qam-section .ally-subtab:focus-visible:not(.ally-gp-focus) {
+                    outline: none !important;
+                    box-shadow: none !important;
+                }
+
                 #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]) {
                     background-color: rgba(255, 255, 255, 0.14) !important;
                     outline: 1.5px solid rgba(255, 255, 255, 0.75) !important;
@@ -664,9 +718,6 @@ JS_INJECT = """
                 #ally-center-qam-section #ally-perfil-wrapper,
                 #ally-center-qam-section #ally-row-manual,
                 #ally-center-qam-section #ally-row-tdp-boost,
-                #ally-center-qam-section #ally-row-boost,
-                #ally-center-qam-section #ally-row-bat80,
-                #ally-center-qam-section #ally-row-smt,
                 #ally-center-qam-section #ally-row-gpu-manual,
                 #ally-center-qam-section #ally-row-vincular,
                 #ally-center-qam-section #ally-row-rgb-activo,
@@ -803,9 +854,68 @@ JS_INJECT = """
                 .ally-prot-alerta {
                     animation: ally-alerta-pulso 0.85s infinite ease-in-out !important;
                 }
+                @keyframes ally-sleep-blink-1 {
+                    0%, 100% { opacity: 1; }
+                    50% { opacity: 0.15; background: rgba(230, 126, 34, 0.35); color: #fff; }
+                }
+                @keyframes ally-sleep-blink-2 {
+                    0%, 50%, 100% { opacity: 1; }
+                    25%, 75% { opacity: 0.15; background: rgba(230, 126, 34, 0.35); color: #fff; }
+                }
+                @keyframes ally-sleep-blink-urgent {
+                    0%, 100% { opacity: 1; }
+                    50% { opacity: 0.15; background: rgba(239, 68, 68, 0.35); color: #fff; }
+                }
+                .ally-sleep-blink-1 { animation: ally-sleep-blink-1 0.85s ease-in-out 1; }
+                .ally-sleep-blink-2 { animation: ally-sleep-blink-2 1.2s ease-in-out 1; }
+                .ally-sleep-blink-urgent { animation: ally-sleep-blink-urgent 0.95s linear infinite; }
+                #ally-sleep-popover {
+                    display: none;
+                    position: absolute;
+                    top: 32px;
+                    left: 30px;
+                    z-index: 3000;
+                    background: #172230;
+                    border: 1px solid #66c0f4;
+                    border-radius: 6px;
+                    padding: 4px;
+                    gap: 4px;
+                    box-shadow: 0 6px 18px rgba(0,0,0,0.75);
+                }
+                @keyframes ally-hourglass-spin {
+                    0% { transform: rotate(0deg); }
+                    50% { transform: rotate(180deg); }
+                    100% { transform: rotate(360deg); }
+                }
+                .ally-spin-hourglass {
+                    display: inline-block;
+                    animation: ally-hourglass-spin 1.1s ease-in-out infinite;
+                }
+                #ally-center-qam-section #ally-btn-sleep.ally-sleep-running.ally-gp-focus,
+                #ally-center-qam-section #ally-btn-sleep.ally-sleep-running:hover {
+                    background: rgba(239, 68, 68, 0.32) !important;
+                    border-color: #ef4444 !important;
+                    color: #ffffff !important;
+                    outline: 2px solid #ef4444 !important;
+                }
+                #ally-center-qam-section #ally-grid-power.ally-gp-focus {
+                outline: 2px solid #ffffff !important;
+                outline-offset: 2px;
+                border-radius: 8px;
+                }
+                #ally-center-qam-section #ally-grid-power .ally-gp-focus {
+                outline: 2px solid #66c0f4 !important;
+                background: #233447 !important;
+                }
+                #ally-center-qam-section #ally-game-icon-wrap.ally-gp-focus {
+                    outline: 2px solid #ef4444 !important;
+                    box-shadow: 0 0 8px rgba(239, 68, 68, 0.75) !important;
+                }
+
+
 
             </style>
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; position: relative;">
                 <div id="ally-grp-quick" data-subcard="1" style="display: inline-flex; align-items: center; gap: 3px; background: rgba(27, 40, 56, 0.9); border: 1px solid #3d5a73; border-radius: 6px; padding: 2px;">
                     <button id="ally-btn-sfx-mute" title="UI Sounds" style="display: ${SFX_DISPONIBLE ? "inline-flex" : "none"}; align-items: center; justify-content: center; width: 24px; height: 20px; border-radius: 4px; cursor: pointer; border: 1px solid transparent; background: transparent; color: #66c0f4; padding: 0;"></button>
                     <button id="ally-btn-prot" title="Protección Térmica (≥90°C)" style="display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 20px; border-radius: 4px; cursor: pointer; border: 1px solid #66c0f4; background: rgba(102, 192, 244, 0.18); color: #66c0f4; padding: 0; transition: all 0.15s;">
@@ -814,10 +924,18 @@ JS_INJECT = """
                             <path d="M12 16c1.7 0 3-1.2 3-2.8 0-1.7-1.4-2.8-2.3-4.2-.2 1-.9 1.6-1.4 1.8-.5-.5-.6-1.3-.4-2-.9.8-1.6 2-1.6 3.4 0 2 1.2 3.8 2.7 3.8z" fill="currentColor" stroke="none"/>
                         </svg>
                     </button>
+                    <button id="ally-btn-sleep" title="${t('sleep_timer')}" style="display: inline-flex; align-items: center; justify-content: center; height: 20px; width: 24px; min-width: 24px; padding: 0 4px; box-sizing: border-box; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: transparent; color: #8b929a; font-size: 11px; font-weight: 700; transition: all 0.15s;">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    </button>
+                    <div id="ally-sleep-popover">
+                        <button class="ally-sleep-opt" data-min="30" style="background: #233447; border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer;">30m</button>
+                        <button class="ally-sleep-opt" data-min="60" style="background: #233447; border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer;">60m</button>
+                        <button class="ally-sleep-opt" data-min="90" style="background: #233447; border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer;">90m</button>
+                    </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px;">
-                    <button id="ally-btn-sync-modos" style="font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 5px; cursor: pointer; border: 1px solid #66c0f4; background: rgba(102, 192, 244, 0.18); color: #66c0f4;">🔗 ${t("sync_on")}</button>
-                    <span id="ally-tel-ac" style="font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 5px; background: rgba(88, 214, 141, 0.18); border: 1px solid #58d68d; color: #58d68d; letter-spacing: 0.4px;">🔌 AC • 80%</span>
+                    <button id="ally-btn-sync-modos" style="display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 135px; height: 26px; padding: 3px 8px; box-sizing: border-box; border-radius: 6px; border: 1px solid #f5b041; background: rgba(245, 176, 65, 0.14); color: #f5b041; font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🔗 ${t("sync_on")}</button>
+                    <span id="ally-tel-ac" style="display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; height: 26px; padding: 3px 7px; box-sizing: border-box; border-radius: 6px; border: 1px solid #58d68d; background: rgba(88, 214, 141, 0.14); color: #58d68d; font-size: 10.5px; font-weight: 700; white-space: nowrap;">🔌 AC • 80%</span>
                 </div>
             </div>
             <div style="background: #1b2838; border-radius: 6px; padding: 6px 10px; display: flex; align-items: center; margin-bottom: 6px;">
@@ -854,27 +972,35 @@ JS_INJECT = """
                     <span style="color: #8b929a;"><span id="ally-tel-tiempo-lbl">${t("remaining")}:</span> <strong id="ally-tel-bat-tiempo" style="color: #66c0f4;">AC</strong></span>
                 </div>
             </div>
-            <div id="ally-game-bar" data-subcard="1" style="background: #1b2838; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; opacity: 0.45; pointer-events: none; transition: opacity 0.15s;">
-                <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
-                    <div id="ally-game-icon-wrap" style="width: 22px; height: 22px; border-radius: 4px; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #0e141b; border: 1px solid rgba(255,255,255,0.12);">
-                        <img id="ally-game-icon" src="" style="display: none; width: 100%; height: 100%; object-fit: cover; filter: grayscale(100%); opacity: 0.55; transition: filter 0.2s, opacity 0.2s;" />
-                        <span id="ally-game-icon-fallback" style="font-size: 13px; filter: grayscale(100%); opacity: 0.6;">🎮</span>
+
+            <div id="ally-game-bar" data-subcard="1" style="background: #1b2838; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 0 10px; height: 36px; box-sizing: border-box; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; opacity: 0.45; pointer-events: none; transition: opacity 0.15s;">
+                <div id="ally-game-normal-view" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%;">
+                    <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                        <div role="button" tabindex="0" id="ally-game-icon-wrap" title="${t('force_close_tip')}" style="position: relative; width: 24px; height: 24px; border-radius: 4px; overflow: visible; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #0e141b; border: 1px solid rgba(255,255,255,0.12); cursor: pointer;">
+                            <img id="ally-game-icon" src="" style="display: none; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; filter: grayscale(100%); opacity: 0.55; transition: filter 0.2s, opacity 0.2s;" />
+                            <span id="ally-game-icon-fallback" style="font-size: 13px; filter: grayscale(100%); opacity: 0.6;">🎮</span>
+                            <span id="ally-panic-badge" style="display: none; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: #ef4444; color: #fff; font-size: 8px; font-weight: 800; align-items: center; justify-content: center; line-height: 1;">✕</span>
+                        </div>
+                        <span style="font-size: 11.5px; color: #dcdedf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                            ${t('current_config')}: <strong id="ally-game-cfg-lbl" style="color: #8b929a;">${t('global_cfg') || 'Global'}</strong>
+                        </span>
                     </div>
-                    <span style="font-size: 11.5px; color: #dcdedf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        ${t("current_config") || "Configuración actual"}: <strong id="ally-game-cfg-lbl" style="color: #8b929a;">${t("global_cfg") || "Global"}</strong>
-                    </span>
+                    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                        <div role="button" tabindex="0" id="ally-btn-game-del" title="${t('delete_profile') || 'Eliminar perfil'}" style="display: none; background: rgba(231, 76, 60, 0.35); border: 1px solid #e74c3c; color: #ff7675; border-radius: 4px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer;">🗑️</div>
+                        <div id="ally-wrap-game-toggle" style="padding: 2px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center;">
+                            <span id="ally-btn-game-toggle" style="background: #2a475e; color: #8b929a; border-radius: 4px; padding: 3px 10px; font-size: 11px; font-weight: 700;">OFF</span>
+                        </div>
+                    </div>
                 </div>
-                <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                    <div role="button" tabindex="0" id="ally-btn-game-del" title="Eliminar perfil" style="display: none; background: rgba(231, 76, 60, 0.35); border: 1px solid #e74c3c; color: #ff7675; border-radius: 4px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer;">🗑️</div>
-                    <div id="ally-wrap-game-toggle" style="padding: 2px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center;">
-                        <span id="ally-btn-game-toggle" style="background: #2a475e; color: #8b929a; border-radius: 4px; padding: 3px 10px; font-size: 11px; font-weight: 700;">OFF</span>
-                    </div>
+                <div id="ally-panic-confirm-view" style="display: none; align-items: center; justify-content: space-between; gap: 5px; width: 100%;">
+                    <span style="font-size: 9.5px; color: #fca5a5; line-height: 1.1; flex: 1;">${t('force_close_msg')}</span>
+                    <button id="ally-btn-panic-cancel" style="background: #2a475e; border: 1px solid transparent; color: #fff; border-radius: 4px; padding: 3px 6px; font-size: 10px; font-weight: 700; cursor: pointer; flex-shrink: 0;">${t('cancel')}</button>
+                    <button id="ally-btn-panic-kill" style="background: #dc2626; border: 1px solid #f87171; color: #fff; border-radius: 4px; padding: 3px 6px; font-size: 10px; font-weight: 700; cursor: pointer; flex-shrink: 0;">${t('yes_close')}</button>
                 </div>
             </div>
-
             <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 11px;">
                 <span class="ally-bumper-hint">LB</span>
-                <button class="ally-subtab" data-tab="tdp" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 6px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; border: 1px solid #66c0f4; background: #2a475e; color: #fff; white-space: nowrap;">
+                <button class="ally-subtab" data-tab="tdp" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 6px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; border: 1px solid transparent; background: #2a475e; color: #fff; white-space: nowrap;">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/><path d="M7.5 16.5a6.5 6.5 0 1 1 9 0"/></svg>
                     <span>${t("tab_tdp")}</span>
                 </button>
@@ -922,19 +1048,32 @@ JS_INJECT = """
                         <span id="ally-tdp-boost-badge" style="background: #2a475e; color: #fff; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">OFF</span>
                     </div>
                 </div>
+                <div id="ally-grid-power" data-subcard="1" style="background: rgba(14, 20, 27, 0.55); outline: none; border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 7px; margin: 6px 0; display: flex; flex-direction: column; gap: 7px;">
+                    <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; row-gap: 8px; width: 100%;">
+                        <div id="ally-row-smt" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #66c0f4; color: #0e141b; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                            <span id="ally-lbl-smt" data-i18n="smt_threads" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('smt_threads')}</span>
+                            <span id="ally-smt-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
+                        </div>
 
-                <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; display: flex; flex-direction: column; gap: 6px;">
-                    <div id="ally-row-smt" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer; padding: 3px 0;">
-                        <span id="ally-lbl-smt">${t("smt_threads")}</span>
-                        <span id="ally-smt-badge" style="background: #66c0f4; color: #0e141b; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">ON</span>
+                        <div id="ally-row-boost" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #1b2838; color: #8b929a; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                            <span id="ally-lbl-boost" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">CPU Boost</span>
+                            <span id="ally-boost-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
+                        </div>
+
+                        <div id="ally-row-descarga" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #1b2838; color: #8b929a; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                            <span id="ally-lbl-descarga" data-i18n="download_mode" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('download_mode')}</span>
+                            <span id="ally-descarga-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
+                        </div>
+
+                        <div id="ally-row-bat80" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #66c0f4; color: #0e141b; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                            <span id="ally-lbl-bateria" data-i18n="battery_care_short" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('battery_care_short')}</span>
+                            <span id="ally-bat80-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
+                        </div>
                     </div>
-                    <div id="ally-row-boost" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer; padding: 3px 0;">
-                        <span id="ally-lbl-boost">CPU Boost</span>
-                        <span id="ally-boost-badge" style="background: #2a475e; color: #fff; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">OFF</span>
-                    </div>
-                    <div id="ally-row-bat80" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer; padding: 3px 0;">
-                        <span id="ally-lbl-bateria">${t("battery_care")}</span>
-                        <span id="ally-bat80-badge" style="background: #66c0f4; color: #0e141b; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">ON</span>
+
+                    <div id="ally-row-dl-susp" style="display: none; justify-content: space-between; align-items: center; width: 100%; box-sizing: border-box; margin: 0 !important; background: rgba(46, 204, 113, 0.14); border: 1px solid rgba(46, 204, 113, 0.4); border-radius: 7px; padding: 6px 10px; font-size: 11px; cursor: pointer;">
+                        <span style="color: #a7f3d0;">💤 <span data-i18n="suspend_when_done">${t('suspend_when_done')}</span></span>
+                        <span id="ally-dlsusp-badge" style="background: #2ecc71; color: #0e141b; border-radius: 4px; padding: 2px 8px; font-weight: 700; font-size: 10px;">ON</span>
                     </div>
                 </div>
                 <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
@@ -1146,7 +1285,7 @@ JS_INJECT = """
                 const activo = b.dataset.tab === tabActiva;
                 b.style.background = activo ? "#2a475e" : "#1b2838";
                 b.style.color = activo ? "#fff" : "#8b929a";
-                b.style.borderColor = activo ? "#66c0f4" : "transparent";
+                b.style.borderColor = "transparent";
             });
             box.querySelector("#ally-pane-tdp").style.display = tabActiva === "tdp" ? "block" : "none";
             box.querySelector("#ally-pane-fan").style.display = tabActiva === "fan" ? "block" : "none";
@@ -1690,10 +1829,116 @@ JS_INJECT = """
             };
         }
 
+        const btnSleepEl = box.querySelector("#ally-btn-sleep");
+        const sleepPopEl = box.querySelector("#ally-sleep-popover");
+
+        if (btnSleepEl && sleepPopEl) {
+            btnSleepEl.onclick = () => {
+                if (sleepAplicando) return;
+                if (estado.sleep_activo) {
+                    sleepPopEl.style.display = "none";
+                    iniciarTransicionSleep(false);
+                    enviarComando({ cmd: "sleep_timer", accion: "cancel" });
+                } else {
+                    sleepPopEl.style.display = (sleepPopEl.style.display === "flex") ? "none" : "flex";
+                }
+                if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
+            };
+            sleepPopEl.querySelectorAll(".ally-sleep-opt").forEach(opt => {
+                opt.onclick = () => {
+                    if (sleepAplicando) return;
+                    const mins = parseInt(opt.dataset.min || "30", 10);
+                    sleepPopEl.style.display = "none";
+                    iniciarTransicionSleep(true);
+                    enviarComando({ cmd: "sleep_timer", accion: "set", minutos: mins });
+                    if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
+                };
+            });
+        }
+
+        const iconWrapEl = box.querySelector("#ally-game-icon-wrap");
+        const normalViewEl = box.querySelector("#ally-game-normal-view");
+        const confirmViewEl = box.querySelector("#ally-panic-confirm-view");
+        const btnPanicCancel = box.querySelector("#ally-btn-panic-cancel");
+        const btnPanicKill = box.querySelector("#ally-btn-panic-kill");
+
+        if (iconWrapEl && normalViewEl && confirmViewEl) {
+            iconWrapEl.onclick = () => {
+                if (!estado.juego_activo_id || cerrandoJuegoActivo) return;
+                normalViewEl.style.display = "none";
+                confirmViewEl.style.display = "flex";
+                if (btnPanicCancel && window.__allyEnfocarElemento) {
+                    window.__allyEnfocarElemento(btnPanicCancel);
+                }
+                if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
+            };
+        }
+        if (btnPanicCancel && normalViewEl && confirmViewEl) {
+            btnPanicCancel.onclick = () => {
+            confirmViewEl.style.display = "none";
+            normalViewEl.style.display = "flex";
+            if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "off" });
+            };
+        }
+        if (btnPanicKill && normalViewEl && confirmViewEl) {
+            btnPanicKill.onclick = () => {
+            confirmViewEl.style.display = "none";
+            normalViewEl.style.display = "flex";
+            cerrandoJuegoActivo = true;
+            actualizarUI();
+            enviarComando({ cmd: "forzar_cierre_juego", app_id: estado.juego_activo_id });
+            if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
+            };
+        }
+
+        function cerrarConfirmacionPanico() {
+            if (confirmViewEl && confirmViewEl.style.display !== "none") {
+            confirmViewEl.style.display = "none";
+            if (normalViewEl) normalViewEl.style.display = "flex";
+            }
+        }
+
+        const dlRowEl = box.querySelector("#ally-row-descarga");
+        if (dlRowEl) {
+            dlRowEl.onclick = () => {
+                if (estado.juego_activo_id || desactivandoDescargaActivo) return;
+                if (estado.modo_descarga) {
+                    iniciarBloqueoDesactivandoDescarga();
+                    enviarComando({ cmd: "modo_descarga", val: "off" });
+                    if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "off" });
+                } else {
+                    estado.modo_descarga = true;
+                    estado.descarga_suspender = true;
+                    actualizarUI();
+                    enviarComando({ cmd: "modo_descarga", val: "on", suspender: true });
+                    if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
+                }
+            };
+        }
+        const dlSuspEl = box.querySelector("#ally-row-dl-susp");
+        if (dlSuspEl) {
+            dlSuspEl.onclick = () => {
+            const nuevoSusp = !(estado.descarga_suspender !== false);
+            estado.descarga_suspender = nuevoSusp;
+            actualizarUI();
+            enviarComando({ cmd: "modo_descarga", val: "susp", suspender: nuevoSusp });
+            if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: nuevoSusp ? "on" : "off" });
+            };
+        }
+
+
         box.addEventListener("pointerdown", (ev) => {
+            if (!ev.target.closest("#ally-game-bar")) {
+                const cView = document.getElementById("ally-panic-confirm-view");
+                const nView = document.getElementById("ally-game-normal-view");
+                if (cView && cView.style.display !== "none") {
+                    cView.style.display = "none";
+                    if (nView) nView.style.display = "flex";
+                }
+            }
             __allyNavActivo = true;
             box.classList.add("ally-gp-active");
-            const selAll = "#ally-btn-sync-modos, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-vincular, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
+            const selAll = "#ally-btn-sync-modos, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-vincular, #ally-row-descarga, #ally-row-dl-susp, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
             const el = ev.target.closest(selAll);
             const sub = ev.target.closest("[data-subcard='1']");
             if (el && el !== sub && __allyEsEditable(el)) {
@@ -1785,6 +2030,7 @@ JS_INJECT = """
         return box;
     }
 
+
     function actualizarUI() {
         const sec = document.getElementById("ally-center-qam-section");
         if (estado.sonido_ui !== undefined) {
@@ -1799,6 +2045,14 @@ JS_INJECT = """
         if (!sec) return;
         const hayJuego = Boolean(estado.juego_activo_id);
         const perfilJuegoOn = hayJuego && Boolean(estado.juego_perfil_activo);
+        if (!hayJuego) {
+            const cView = sec.querySelector("#ally-panic-confirm-view");
+            const nView = sec.querySelector("#ally-game-normal-view");
+            if (cView && cView.style.display !== "none") {
+                cView.style.display = "none";
+                if (nView) nView.style.display = "flex";
+            }
+        }
 
         // Ocultar pestaña y panel RGB en modelos sin iluminación RGB (ej. ROG Xbox Ally)
         const tieneRgb = estado.soporta_rgb !== false;
@@ -1884,6 +2138,82 @@ JS_INJECT = """
                 btnProt.title = "Protección Térmica (≥90°C): Desactivada";
             }
 
+        }
+
+
+        const btnSleep = sec.querySelector("#ally-btn-sleep");
+        if (btnSleep) {
+            const slpOn = Boolean(estado.sleep_activo) && Number(estado.sleep_restante_seg || 0) > 0;
+            if (sleepAplicando && sleepEsperado !== null && slpOn === sleepEsperado) {
+                if (!sleepConfirmadoTs) sleepConfirmadoTs = Date.now();
+                if (Date.now() - sleepConfirmadoTs >= 1000) {
+                    sleepAplicando = false;
+                    sleepEsperado = null;
+                    if (sleepMaxTimer) clearTimeout(sleepMaxTimer);
+                }
+            }
+            btnSleep.classList.toggle("ally-sleep-running", slpOn && !sleepAplicando);
+            if (sleepAplicando) {
+                btnSleep.style.pointerEvents = "none";
+                btnSleep.style.opacity = "0.75";
+                btnSleep.style.width = "24px";
+                btnSleep.style.minWidth = "24px";
+                btnSleep.innerHTML = '<span class="ally-spin-hourglass">⏳</span>';
+                btnSleep.style.background = "rgba(102, 192, 244, 0.22)";
+                btnSleep.style.borderColor = "#66c0f4";
+                btnSleep.style.color = "#ffffff";
+            } else if (slpOn) {
+                const remSec = Number(estado.sleep_restante_seg || 0);
+                const minsRest = Math.ceil(remSec / 60);
+                btnSleep.style.pointerEvents = "auto";
+                btnSleep.style.opacity = "1";
+                btnSleep.style.width = "24px";
+                btnSleep.style.minWidth = "24px";
+                btnSleep.style.maxWidth = "24px";
+                btnSleep.style.padding = "0";
+                btnSleep.style.fontSize = "9.5px";
+                btnSleep.style.letterSpacing = "-0.4px";
+                btnSleep.textContent = `${minsRest}m`;
+                btnSleep.title = t("cancel_timer");
+                btnSleep.style.background = "rgba(102, 192, 244, 0.22)";
+                btnSleep.style.borderColor = "#66c0f4";
+                btnSleep.style.color = "#ffffff";
+
+                if (remSec <= 5) {
+                    btnSleep.classList.remove("ally-sleep-blink-1", "ally-sleep-blink-2");
+                    btnSleep.classList.add("ally-sleep-blink-urgent");
+                } else {
+                    btnSleep.classList.remove("ally-sleep-blink-urgent");
+                    if (remSec <= 300 && remSec > 294 && !sleepBlink5Hecho) {
+                        sleepBlink5Hecho = true;
+                        btnSleep.classList.remove("ally-sleep-blink-1");
+                        void btnSleep.offsetWidth;
+                        btnSleep.classList.add("ally-sleep-blink-1");
+                    }
+                    if (remSec <= 60 && remSec > 54 && !sleepBlink1Hecho) {
+                        sleepBlink1Hecho = true;
+                        btnSleep.classList.remove("ally-sleep-blink-2");
+                        void btnSleep.offsetWidth;
+                        btnSleep.classList.add("ally-sleep-blink-2");
+                    }
+                }
+            } else {
+                sleepBlink5Hecho = false;
+                sleepBlink1Hecho = false;
+                btnSleep.classList.remove("ally-sleep-blink-1", "ally-sleep-blink-2", "ally-sleep-blink-urgent");
+                btnSleep.style.width = "24px";
+                btnSleep.style.minWidth = "24px";
+                btnSleep.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+                btnSleep.title = t("sleep_timer");
+                btnSleep.style.background = "transparent";
+                btnSleep.style.borderColor = "rgba(255, 255, 255, 0.15)";
+                btnSleep.style.color = "#8b929a";
+                btnSleep.style.padding = "0 4px";
+                btnSleep.style.fontSize = "11px";
+                btnSleep.style.pointerEvents = "auto";
+                btnSleep.style.opacity = "1";
+
+            }
         }
 
         sec.querySelector("#ally-tel-ac").textContent = estado.ac_conectado ? "AC" : "BAT";
@@ -1991,28 +2321,52 @@ JS_INJECT = """
         const lblPico = sec.querySelector("#ally-lbl-pico");
         if (lblPico) lblPico.style.color = tbActivo ? "#dcdedf" : "#8b929a";
 
-        const bBadge = sec.querySelector("#ally-boost-badge");
-        bBadge.textContent = estado.boost ? "ON" : "OFF";
-        bBadge.style.background = estado.boost ? "#66c0f4" : "#2a475e";
-        bBadge.style.color = estado.boost ? "#0e141b" : "#fff";
-        const lblBoost = sec.querySelector("#ally-lbl-boost");
-        if (lblBoost) lblBoost.style.color = estado.boost ? "#dcdedf" : "#8b929a";
-
-        const batBadge = sec.querySelector("#ally-bat80-badge");
-        batBadge.textContent = estado.bateria_80 ? "ON" : "OFF";
-        batBadge.style.background = estado.bateria_80 ? "#66c0f4" : "#2a475e";
-        batBadge.style.color = estado.bateria_80 ? "#0e141b" : "#fff";
-        const lblBat = sec.querySelector("#ally-lbl-bateria");
-        if (lblBat) lblBat.style.color = estado.bateria_80 ? "#dcdedf" : "#8b929a";
-
         const smtRow = sec.querySelector("#ally-row-smt");
         if (smtRow) smtRow.style.display = estado.smt_soporta === false ? "none" : "flex";
-        const smtBadge = sec.querySelector("#ally-smt-badge");
-        smtBadge.textContent = estado.smt ? "ON" : "OFF";
-        smtBadge.style.background = estado.smt ? "#66c0f4" : "#2a475e";
-        smtBadge.style.color = estado.smt ? "#0e141b" : "#fff";
-        const lblSmt = sec.querySelector("#ally-lbl-smt");
-        if (lblSmt) lblSmt.style.color = estado.smt ? "#dcdedf" : "#8b929a";
+
+        const aplicarEstiloTile = (rowId, badgeId, activo) => {
+            const r = sec.querySelector(rowId);
+            const b = sec.querySelector(badgeId);
+            if (!r || !b) return;
+            b.textContent = activo ? "ON" : "OFF";
+            b.style.background = "transparent";
+            b.style.color = "inherit";
+            b.style.opacity = activo ? "0.95" : "0.7";
+            r.style.background = activo ? "rgba(102, 192, 244, 0.2)" : "#1b2838";
+            r.style.color = activo ? "#66c0f4" : "#8b929a";
+            r.style.borderColor = activo ? "#66c0f4" : "rgba(255,255,255,0.08)";
+        };
+        aplicarEstiloTile("#ally-row-smt", "#ally-smt-badge", Boolean(estado.smt));
+        aplicarEstiloTile("#ally-row-boost", "#ally-boost-badge", Boolean(estado.boost));
+        aplicarEstiloTile("#ally-row-bat80", "#ally-bat80-badge", Boolean(estado.bateria_80));
+        aplicarEstiloTile("#ally-row-descarga", "#ally-descarga-badge", Boolean(estado.modo_descarga));
+
+        const dlRow = sec.querySelector("#ally-row-descarga");
+        const dlBadge = sec.querySelector("#ally-descarga-badge");
+        if (dlRow) {
+            if (desactivandoDescargaActivo) {
+                dlRow.style.opacity = "0.65";
+                dlRow.style.pointerEvents = "none";
+                dlRow.style.background = "#1b2838";
+                dlRow.style.color = "#f39c12";
+                dlRow.style.borderColor = "rgba(243, 156, 18, 0.45)";
+                if (dlBadge) dlBadge.innerHTML = `<span class="ally-spinner"></span>${t("deactivating")}`;
+            } else {
+                dlRow.style.opacity = hayJuego ? "0.4" : "1";
+                dlRow.style.pointerEvents = hayJuego ? "none" : "auto";
+            }
+        }
+        const dlSuspBadge = sec.querySelector("#ally-dlsusp-badge");
+        const dlOn = Boolean(estado.modo_descarga) && !desactivandoDescargaActivo;
+        const dlSuspRow = sec.querySelector("#ally-row-dl-susp");
+        if (dlSuspRow) dlSuspRow.style.display = dlOn ? "flex" : "none";
+        if (dlSuspBadge) {
+            const sOn = estado.descarga_suspender !== false;
+            dlSuspBadge.textContent = sOn ? "ON" : "OFF";
+            dlSuspBadge.style.background = sOn ? "#2ecc71" : "#2a475e";
+            dlSuspBadge.style.color = sOn ? "#0e141b" : "#fff";
+        }
+
 
         const gpuOn = Boolean(estado.gpu_manual);
         const gpuBadge = sec.querySelector("#ally-gpu-manual-badge");
@@ -2209,9 +2563,10 @@ JS_INJECT = """
             } else {
                 gameBar.classList.remove("ally-game-bar-applying");
             }
-            gameBar.style.opacity = hayJuego ? "1" : "0.45";
-            gameBar.style.pointerEvents = hayJuego ? "auto" : "none";
-            gameBar.style.borderColor = perfilJuegoOn ? "rgba(102, 192, 244, 0.55)" : "rgba(255,255,255,0.08)";
+            const barActiva = hayJuego || cerrandoJuegoActivo;
+            gameBar.style.opacity = barActiva ? "1" : "0.45";
+            gameBar.style.pointerEvents = barActiva ? "auto" : "none";
+            gameBar.style.borderColor = "rgba(255,255,255,0.08)";
 
             const imgEl = sec.querySelector("#ally-game-icon");
             const fbEl = sec.querySelector("#ally-game-icon-fallback");
@@ -2236,19 +2591,31 @@ JS_INJECT = """
                 cfgLbl.style.color = perfilJuegoOn ? "#66c0f4" : "#8b929a";
             }
 
+            const panicBadge = sec.querySelector("#ally-panic-badge");
+            if (panicBadge) panicBadge.style.display = hayJuego ? "flex" : "none";
+
+            if (cerrandoJuegoActivo && !hayJuego && !cerrandoJuegoTimer) {
+                cerrandoJuegoTimer = setTimeout(() => {
+                cerrandoJuegoActivo = false;
+                cerrandoJuegoTimer = null;
+                actualizarUI();
+                }, 1000);
+            }
+
             const btnTog = sec.querySelector("#ally-btn-game-toggle");
             if (btnTog) {
-                btnTog.dataset.on = perfilJuegoOn ? "1" : "0";
                 btnTog.style.pointerEvents = "auto";
                 btnTog.style.background = perfilJuegoOn ? "#66c0f4" : "#3d5a73";
                 btnTog.style.color = perfilJuegoOn ? "#0e141b" : "#dbeafe";
-                if (aplicandoPerfilJuego) {
+                if (cerrandoJuegoActivo) {
+                    btnTog.style.pointerEvents = "none";
+                    btnTog.innerHTML = `<span class="ally-spinner"></span>${t("closing")}`;
+                } else if (aplicandoPerfilJuego) {
                     btnTog.innerHTML = `<span class="ally-spinner"></span>${t("applying") || "Aplicando..."}`;
                 } else {
                     btnTog.textContent = perfilJuegoOn ? "ON" : "OFF";
                 }
             }
-
             const btnDel = sec.querySelector("#ally-btn-game-del");
             if (btnDel) {
                 btnDel.style.display = (hayJuego && estado.juego_tiene_perfil) ? "inline-block" : "none";
@@ -2307,16 +2674,19 @@ JS_INJECT = """
 
         const mP = document.getElementById("ally-perfil-menu");
         if (mP && __allyEsEditable(mP)) return Array.from(mP.querySelectorAll(".ally-perfil-opt")).filter(__allyEsEditable);
+        const mSleep = document.getElementById("ally-sleep-popover");
+        if (mSleep && __allyEsEditable(mSleep)) return Array.from(mSleep.querySelectorAll("button")).filter(__allyEsEditable);
 
 
         const mF = document.getElementById("ally-fan-modo-menu");
         if (mF && __allyEsEditable(mF)) return Array.from(mF.querySelectorAll(".ally-fan-modo-opt")).filter(__allyEsEditable);
         const mV = document.getElementById("ally-curva-vista-menu");
         if (mV && __allyEsEditable(mV)) return Array.from(mV.querySelectorAll(".ally-curva-vista-opt")).filter(__allyEsEditable);
-        const sel = "[data-subcard='1'], #ally-perfil-badge, #ally-row-fan-modo, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-vincular, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-smt, #ally-row-gpu-manual, .ally-rgb-swatch, button, input[type='range']";
+        const sel = "[data-subcard='1'], #ally-perfil-badge, #ally-row-fan-modo, #ally-row-manual, #ally-row-tdp-boost, #ally-row-vincular, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-gpu-manual, .ally-rgb-swatch, button, input[type='range']";
         if (subcard && __allyEsEditable(subcard)) {
-            return Array.from(subcard.querySelectorAll("button, [role='button'], #ally-wrap-game-toggle, input[type='range'], #ally-row-curva-vista")).filter(__allyEsEditable);
+            return Array.from(subcard.querySelectorAll('button, [role="button"], #ally-wrap-game-toggle, #ally-game-icon-wrap, #ally-row-smt, #ally-row-boost, #ally-row-descarga, #ally-row-bat80, #ally-row-dl-susp, input[type="range"], #ally-row-curva-vista')).filter(__allyEsEditable);
         }
+
 
         const items = [];
         const grpQuick = document.getElementById("ally-grp-quick");
@@ -2329,7 +2699,7 @@ JS_INJECT = """
         cont.querySelectorAll(sel).forEach(el => {
             if (!__allyEsEditable(el)) return;
             if (el.dataset && el.dataset.subcard === "1") {
-                if (el.id === "ally-curva-grafica-box" || Array.from(el.querySelectorAll("button, input[type='range'], #ally-row-curva-vista")).some(__allyEsEditable)) items.push(el);
+                if (el.id === "ally-curva-grafica-box" || el.id === "ally-grid-power" || Array.from(el.querySelectorAll("button, input[type='range'], #ally-row-curva-vista")).some(__allyEsEditable)) items.push(el);
                 return;
             }
             const pSub = el.closest("[data-subcard='1']");
@@ -2360,7 +2730,6 @@ JS_INJECT = """
             sec.querySelectorAll("[data-subcard='1']").forEach(sub => {
                 sub.style.outline = "";
                 sub.style.boxShadow = "";
-                sub.style.borderColor = "rgba(102, 192, 244, 0.15)"; // o "" si usas clase CSS
             });
         }
 
@@ -2370,10 +2739,17 @@ JS_INJECT = """
             if (gBox) gBox.style.outline = "";
             if (window.__allyDibujarGraficaCurva) window.__allyDibujarGraficaCurva();
         }
-        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu"].forEach(id => {
+        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover"].forEach(id => {
             const m = document.getElementById(id);
             if (m) m.style.display = "none";
         });
+        const cView = document.getElementById("ally-panic-confirm-view");
+        const nView = document.getElementById("ally-game-normal-view");
+        if (cView && cView.style.display !== "none") {
+            cView.style.display = "none";
+            if (nView) nView.style.display = "flex";
+        }
+
     }
 
     function __allyEnfocarElemento(el) {
@@ -2477,6 +2853,14 @@ JS_INJECT = """
         const act = items.at(idx);
 
         if (accion === "B") {
+            const cView = document.getElementById("ally-panic-confirm-view");
+            const nView = document.getElementById("ally-game-normal-view");
+            if (cView && cView.style.display !== "none") {
+                cView.style.display = "none";
+                if (nView) nView.style.display = "flex";
+            }
+            const mSleep = document.getElementById("ally-sleep-popover");
+            if (mSleep) mSleep.style.display = "none";
             __allyDetenerHold();
             const mP = document.getElementById("ally-perfil-menu");
             if (mP && __allyEsEditable(mP)) { mP.style.display = "none"; const t = document.getElementById("ally-perfil-badge"); if (__allyEsEditable(t)) __allyEnfocarElemento(t); return; }
@@ -2719,11 +3103,21 @@ JS_INJECT = """
                 if (nuevo.soporta_rgb !== undefined) estado.soporta_rgb = nuevo.soporta_rgb;
                 if (nuevo.soporta_vib !== undefined) estado.soporta_vib = nuevo.soporta_vib;
                 if (nuevo.modelo) estado.modelo = nuevo.modelo;
+                if (nuevo.sleep_activo !== undefined) estado.sleep_activo = nuevo.sleep_activo;
+                if (nuevo.sleep_restante_seg !== undefined) estado.sleep_restante_seg = nuevo.sleep_restante_seg;
+                if (nuevo.modo_descarga !== undefined) estado.modo_descarga = nuevo.modo_descarga;
+                if (nuevo.descarga_suspender !== undefined) estado.descarga_suspender = nuevo.descarga_suspender;
+
             } else {
                 Object.assign(estado, nuevo);
             }
             finalizarBloqueoAplicando();
+            if (sleepAplicando) {
+                sleepAplicando = false;
+                if (sleepAplicandoTimer) clearTimeout(sleepAplicandoTimer);
+            }
             actualizarUI();
+
         } catch (e) {}
     };
 
@@ -2786,6 +3180,13 @@ JS_INJECT = """
     intentarMontarEnConfigRapida();
     setTimeout(() => { if (!document.getElementById("ally-center-qam-section")) intentarMontarEnConfigRapida(); }, 150);
     setTimeout(() => { if (!document.getElementById("ally-center-qam-section")) intentarMontarEnConfigRapida(); }, 500);
+
+
+}catch (errAlly) {
+    if (typeof window.allyBridgeSend === "function") {
+        window.allyBridgeSend(JSON.stringify({ cmd: "js_err", msg: String(errAlly && errAlly.stack ? errAlly.stack : errAlly) }));
+    }
+}
 })();""".replace("__JS_STRINGS_I18N__", JS_STRINGS_I18N).replace("__LANG_UI__", LANG_UI).replace("__SFX_AVAILABLE__", SFX_AVAILABLE)
 
 SOCKETS_ACTIVOS = {}
@@ -2807,8 +3208,13 @@ async def manejar_target(ws_url):
                     cmd = payload.get("cmd")
 
                     if cmd == "estado":
-                        st = await asyncio.to_thread(leer_estado_str)
-                        if st:
+                        st_raw = await asyncio.to_thread(leer_estado_str)
+                        if st_raw:
+                            try:
+                                st_obj = json.loads(st_raw)
+                                st = json.dumps(st_obj)
+                            except Exception:
+                                st = st_raw
                             await ws.send(json.dumps({
                                 "id": 10,
                                 "method": "Runtime.evaluate",
@@ -2877,6 +3283,7 @@ async def manejar_target(ws_url):
                             "method": "Runtime.evaluate",
                             "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps({'juego_activo_id': JUEGO_ACTUAL_ID, 'juego_icono_b64': JUEGO_ICONO_B64})})"}
                         }))
+
                     elif cmd == "toggle_perfil_juego":
                         aid = str(payload.get("app_id", "")).strip()
                         val = "1" if payload.get("val") else "0"
@@ -2890,6 +3297,7 @@ async def manejar_target(ws_url):
                                 "method": "Runtime.evaluate",
                                 "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(st_str)})"}
                             }))
+
                     elif cmd == "borrar_perfil_juego":
                         aid = str(payload.get("app_id", "")).strip()
                         if aid:
@@ -2901,6 +3309,31 @@ async def manejar_target(ws_url):
                                 "method": "Runtime.evaluate",
                                 "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(st_str)})"}
                             }))
+
+                    elif cmd == "forzar_cierre_juego":
+                        aid = str(payload.get("app_id", "")).strip() or JUEGO_ACTUAL_ID
+                        await ejecutar_ally_async(["forzar_cierre_juego", aid], modo="game")
+
+                    elif cmd == "sleep_timer":
+                        accion = str(payload.get("accion", "set"))
+                        if accion == "cancel":
+                            await ejecutar_ally_async(["sleep_timer", "cancel"], modo="game")
+                        else:
+                            minutos = int(payload.get("minutos", 30))
+                            await ejecutar_ally_async(["sleep_timer", "set", str(minutos)], modo="game")
+
+                    elif cmd == "modo_descarga":
+                        val = str(payload.get("val", "off"))
+                        if val == "on":
+                            susp = "1" if payload.get("suspender", True) else "0"
+                            await ejecutar_ally_async(["modo_descarga", "on", susp], modo="game")
+                        elif val == "susp":
+                            susp = "1" if payload.get("suspender", True) else "0"
+                            await ejecutar_ally_async(["modo_descarga", "susp", susp], modo="game")
+                        else:
+                            await ejecutar_ally_async(["modo_descarga", "off"], modo="game")
+
+
     except Exception as e:
         print("ERR_WS:", e, flush=True)
     finally:

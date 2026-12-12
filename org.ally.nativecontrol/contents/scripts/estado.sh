@@ -283,8 +283,19 @@ fi
 
 
 # Salida JSON completa (hardware en vivo + configuración guardada)
+raw_daemon=$(cat /run/ally-native-control/live_state.json 2>/dev/null || echo "{}")
+slp_act=$(echo "$raw_daemon" | grep -oE '"sleep_activo": *(true|false)' | awk '{print $2}')
+[ -z "$slp_act" ] && slp_act="false"
+slp_seg=$(echo "$raw_daemon" | grep -oE '"sleep_restante_seg": *[0-9]+' | awk '{print $2}')
+[ -z "$slp_seg" ] && slp_seg="0"
+dl_act=$(echo "$raw_daemon" | grep -oE '"modo_descarga": *(true|false)' | awk '{print $2}')
+[ -z "$dl_act" ] && dl_act="false"
+dl_susp=$(echo "$raw_daemon" | grep -oE '"descarga_suspender": *(true|false)' | awk '{print $2}')
+[ -z "$dl_susp" ] && dl_susp="true"
+sleep_dl_json=", \"sleep_activo\": $slp_act, \"sleep_restante_seg\": $slp_seg, \"modo_descarga\": $dl_act, \"descarga_suspender\": $dl_susp"
+
 printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_uso": %d, "gpu_uso": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s}\n' \
-    "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_uso" "$gpu_uso" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \
-    "$extra_json" "$prot_default" "$alerta_json" "$perfil_json" "$tdp_json" "$boost_json" "$bat_json" "$smt_json"
+  "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_uso" "$gpu_uso" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \
+  "$extra_json" "$prot_default" "$alerta_json" "$perfil_json" "$tdp_json" "$boost_json" "$bat_json" "$smt_json$sleep_dl_json"
 
 
