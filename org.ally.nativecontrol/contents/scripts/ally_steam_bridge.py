@@ -424,16 +424,16 @@ def cargar_bloque_i18n():
 LANG_UI, JS_STRINGS_I18N = cargar_bloque_i18n()
 
 
-def _inicializar_sfx():
+
+def _cargar_sfx_b64():
     rutas_base = [
         os.path.expanduser("~/.local/share/Steam/steamui/sounds"),
         os.path.expanduser("~/.steam/steam/steamui/sounds"),
         os.path.expanduser("~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamui/sounds"),
     ]
     carpeta = next((r for r in rutas_base if os.path.isdir(r)), None)
-    reproductor = shutil.which("pw-play") or shutil.which("paplay")
-    if not carpeta or not reproductor:
-        return None, {}
+    if not carpeta:
+        return "{}"
     mapa = {
         "nav": "deck_ui_navigation.wav",
         "limite": "deck_ui_bumper_end_02.wav",
@@ -449,55 +449,16 @@ def _inicializar_sfx():
     for k, fn in mapa.items():
         ruta = os.path.join(carpeta, fn)
         if os.path.isfile(ruta):
-            res[k] = ruta
-    return reproductor, res
+            try:
+                with open(ruta, "rb") as f:
+                    res[k] = base64.b64encode(f.read()).decode("ascii")
+            except Exception:
+                pass
+    return json.dumps(res)
 
-SFX_PLAYER, SFX_FILES = _inicializar_sfx()
-_SFX_LAST_TS = 0.0
-_SFX_PROC = None
-_SFX_UI_CACHE_TS = 0.0
-_SFX_UI_HABILITADO = True
-SFX_AVAILABLE = "true" if (SFX_PLAYER and SFX_FILES) else "false"
+SFX_B64_JSON = _cargar_sfx_b64()
+SFX_AVAILABLE = "true" if SFX_B64_JSON != "{}" else "false"
 
-def _esperar_y_limpiar_proc(proc):
-    try:
-        proc.wait()
-    except Exception:
-        pass
-
-def reproducir_sfx_steam(tipo):
-    global _SFX_LAST_TS, _SFX_PROC, _SFX_UI_CACHE_TS, _SFX_UI_HABILITADO
-
-    ahora = time.monotonic()
-    if (ahora - _SFX_UI_CACHE_TS) >= 1.0:
-        _SFX_UI_CACHE_TS = ahora
-        try:
-            with open(CONFIG_SISTEMA, "r") as f:
-                _SFX_UI_HABILITADO = json.load(f).get("sonido_ui") is not False
-        except Exception:
-            pass
-
-    if not _SFX_UI_HABILITADO:
-        return
-
-    ruta = SFX_FILES.get(tipo)
-    if not SFX_PLAYER or not ruta:
-        return
-    if (ahora - _SFX_LAST_TS) < 0.04:
-        return
-    _SFX_LAST_TS = ahora
-
-    try:
-        if _SFX_PROC and _SFX_PROC.poll() is None:
-            _SFX_PROC.terminate()
-        _SFX_PROC = subprocess.Popen(
-            [SFX_PLAYER, ruta],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        threading.Thread(target=_esperar_y_limpiar_proc, args=(_SFX_PROC,), daemon=True).start()
-    except Exception:
-        pass
 
 
 JS_INJECT = """
@@ -554,6 +515,30 @@ try {
         }, 1500);
         actualizarUI();
     }
+
+    let dlAplicando = false;
+    let dlEsperado = null;
+    let dlAccionEsperada = null;
+    let dlConfirmadoTs = 0;
+    let dlMaxTimer = null;
+
+    function iniciarTransicionDl(esperado, accionEsperada) {
+        dlAplicando = true;
+        dlEsperado = esperado;
+        dlAccionEsperada = accionEsperada || null;
+        dlConfirmadoTs = 0;
+        if (esperado !== null) estado.modo_descarga = esperado;
+        if (accionEsperada) estado.descarga_accion_fin = accionEsperada;
+        if (dlMaxTimer) clearTimeout(dlMaxTimer);
+        dlMaxTimer = setTimeout(() => {
+            dlAplicando = false;
+            dlEsperado = null;
+            dlAccionEsperada = null;
+            actualizarUI();
+        }, 6000);
+        actualizarUI();
+    }
+
 
     function iniciarBloqueoAplicando() {
         aplicandoPerfilJuego = true;
@@ -647,6 +632,7 @@ try {
     }
 
     const SFX_DISPONIBLE = __SFX_AVAILABLE__;
+    const SFX_B64_DATA = __SFX_B64_JSON__;
     let sfxMute = localStorage.getItem("ally_sfx_mute") === "1";
     const SVG_ALTAVOZ_ON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
     const SVG_ALTAVOZ_OFF = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
@@ -660,10 +646,59 @@ try {
         b.style.background = sfxMute ? "rgba(27, 40, 56, 0.7)" : "rgba(102, 192, 244, 0.18)";
     }
 
+    let __allyAudioCtx = window.__ALLY_SFX_CTX || null;
+    const __allyAudioBuffers = window.__ALLY_SFX_BUFFERS || {};
+    window.__ALLY_SFX_BUFFERS = __allyAudioBuffers;
+    let __allyAudioSourceActual = null;
+    let __allyUltimoSfxTs = 0;
+
+    async function __allyInitAudio() {
+        if (typeof SFX_B64_DATA !== "object") return;
+        if (!__allyAudioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            __allyAudioCtx = new Ctx();
+            window.__ALLY_SFX_CTX = __allyAudioCtx;
+        }
+        if (Object.keys(__allyAudioBuffers).length > 0) return;
+
+        for (const [tipo, b64] of Object.entries(SFX_B64_DATA)) {
+            try {
+                const bin = atob(b64);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                __allyAudioBuffers[tipo] = await __allyAudioCtx.decodeAudioData(bytes.buffer);
+            } catch (e) {}
+        }
+    }
+
+
     function reproducirSfx(tipo) {
         if (!SFX_DISPONIBLE || sfxMute || !tipo) return;
-        enviarComando({ cmd: "sfx", tipo });
+        const ahora = Date.now();
+        const esSlider = (tipo === "slider_up" || tipo === "slider_down");
+        if (esSlider && (ahora - __allyUltimoSfxTs) < 95) return;
+        __allyUltimoSfxTs = ahora;
+
+        if (!__allyAudioCtx) __allyInitAudio();
+        if (__allyAudioCtx && __allyAudioCtx.state === "suspended") {
+            __allyAudioCtx.resume().catch(() => {});
+        }
+        const buf = __allyAudioBuffers[tipo];
+        if (!buf || !__allyAudioCtx) return;
+        try {
+            if (esSlider && __allyAudioSourceActual) {
+                try { __allyAudioSourceActual.stop(); } catch (e) {}
+            }
+            const src = __allyAudioCtx.createBufferSource();
+            src.buffer = buf;
+            src.connect(__allyAudioCtx.destination);
+            src.start(0);
+            if (esSlider) __allyAudioSourceActual = src;
+        } catch (e) {}
     }
+
+
 
     function tdpPorPerfil(perfil, ac) {
         if (perfil === 0) return 13;
@@ -702,7 +737,7 @@ try {
                     box-shadow: none !important;
                 }
 
-                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]) {
+                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]):not(#ally-row-smt):not(#ally-row-boost):not(#ally-row-descarga):not(#ally-row-bat80):not(#ally-row-dl-susp) {
                     background-color: rgba(255, 255, 255, 0.14) !important;
                     outline: 1.5px solid rgba(255, 255, 255, 0.75) !important;
                     box-shadow: none !important;
@@ -712,8 +747,7 @@ try {
                 #ally-center-qam-section #ally-wrap-game-toggle.ally-gp-focus {
                     outline: 2.5px solid #ffffff !important;
                     box-shadow: 0 0 10px rgba(255, 255, 255, 0.75) !important;
-                    }
-
+                }
                 #ally-center-qam-section #ally-row-fan-modo,
                 #ally-center-qam-section #ally-perfil-wrapper,
                 #ally-center-qam-section #ally-row-manual,
@@ -899,14 +933,25 @@ try {
                     outline: 2px solid #ef4444 !important;
                 }
                 #ally-center-qam-section #ally-grid-power.ally-gp-focus {
-                outline: 2px solid #ffffff !important;
-                outline-offset: 2px;
-                border-radius: 8px;
+                    outline: 2px solid #ffffff !important;
+                    outline-offset: 2px;
+                    border-radius: 8px;
                 }
                 #ally-center-qam-section #ally-grid-power .ally-gp-focus {
-                outline: 2px solid #66c0f4 !important;
-                background: #233447 !important;
+                    outline: 2px solid #ffffff !important;
+                    outline-offset: 1px;
+                    filter: brightness(1.1);
+                    box-shadow: 0 0 8px rgba(255, 255, 255, 0.65) !important;
                 }
+                #ally-center-qam-section #ally-grid-power .ally-dl-opt.ally-gp-focus {
+                    background-color: rgba(255, 255, 255, 0.16) !important;
+                    outline: 1.5px solid rgba(255, 255, 255, 0.85) !important;
+                    outline-offset: -1.5px;
+                    box-shadow: none !important;
+                    filter: none !important;
+                }
+
+
                 #ally-center-qam-section #ally-game-icon-wrap.ally-gp-focus {
                     outline: 2px solid #ef4444 !important;
                     box-shadow: 0 0 8px rgba(239, 68, 68, 0.75) !important;
@@ -1055,12 +1100,12 @@ try {
                             <span id="ally-smt-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
                         </div>
 
-                        <div id="ally-row-boost" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #1b2838; color: #8b929a; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                        <div id="ally-row-boost" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
                             <span id="ally-lbl-boost" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">CPU Boost</span>
                             <span id="ally-boost-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
                         </div>
 
-                        <div id="ally-row-descarga" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #1b2838; color: #8b929a; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                        <div id="ally-row-descarga" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
                             <span id="ally-lbl-descarga" data-i18n="download_mode" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('download_mode')}</span>
                             <span id="ally-descarga-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
                         </div>
@@ -1070,10 +1115,14 @@ try {
                             <span id="ally-bat80-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
                         </div>
                     </div>
-
-                    <div id="ally-row-dl-susp" style="display: none; justify-content: space-between; align-items: center; width: 100%; box-sizing: border-box; margin: 0 !important; background: rgba(46, 204, 113, 0.14); border: 1px solid rgba(46, 204, 113, 0.4); border-radius: 7px; padding: 6px 10px; font-size: 11px; cursor: pointer;">
-                        <span style="color: #a7f3d0;">💤 <span data-i18n="suspend_when_done">${t('suspend_when_done')}</span></span>
-                        <span id="ally-dlsusp-badge" style="background: #2ecc71; color: #0e141b; border-radius: 4px; padding: 2px 8px; font-weight: 700; font-size: 10px;">ON</span>
+                    <div id="ally-row-dl-susp" style="display: none; position: relative; justify-content: space-between; align-items: center; width: 100%; box-sizing: border-box; margin: 0 !important; background: rgba(46, 204, 113, 0.14); border: 1px solid rgba(46, 204, 113, 0.4); border-radius: 7px; padding: 6px 10px; font-size: 11px; cursor: pointer;">
+                        <span style="color: #a7f3d0;">💤 <span data-i18n="on_finish">${t("on_finish")}</span></span>
+                        <span id="ally-dlsusp-badge" style="background: #2ecc71; color: #0e141b; border-radius: 4px; padding: 3px 9px; font-weight: 700; font-size: 11px;">${t("suspend_action")} ▾</span>
+                        <div id="ally-dl-accion-menu" style="display: none; position: absolute; right: 0; top: 32px; width: 165px; background: #171d25; border: 1px solid #66c0f4; border-radius: 6px; z-index: 9999; overflow: hidden; box-shadow: 0 6px 16px rgba(0,0,0,0.75);">
+                            <div class="ally-dl-opt" data-acc="none" data-i18n="do_nothing" style="padding: 9px 12px; font-size: 12px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.08);">${t("do_nothing")}</div>
+                            <div class="ally-dl-opt" data-acc="suspend" data-i18n="suspend_action" style="padding: 9px 12px; font-size: 12px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.08);">${t("suspend_action")}</div>
+                            <div class="ally-dl-opt" data-acc="poweroff" data-i18n="poweroff_action" style="padding: 9px 12px; font-size: 12px; cursor: pointer;">${t("poweroff_action")}</div>
+                        </div>
                     </div>
                 </div>
                 <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
@@ -1800,6 +1849,7 @@ try {
         };
 
         box.querySelector("#ally-btn-sync-modos").onclick = () => {
+            if (estado.modo_descarga) return;
             estado.sync_modos = !(estado.sync_modos !== false);
             actualizarUI();
             enviarComando({ cmd: "sync_modos", val: estado.sync_modos ? "1" : "0" });
@@ -1813,7 +1863,7 @@ try {
                 localStorage.setItem("ally_sfx_mute", sfxMute ? "1" : "0");
                 actualizarIconoSfx();
                 enviarComando({ cmd: "sonido_ui", val: sfxMute ? "0" : "1" });
-                if (!sfxMute) enviarComando({ cmd: "sfx", tipo: "on" });
+                if (!sfxMute) reproducirSfx("on");
             };
         }
         setTimeout(actualizarIconoSfx, 0);
@@ -1825,7 +1875,7 @@ try {
                 if (!nuevoEstado) estado.alerta_termica_activa = false;
                 actualizarUI();
                 enviarComando({ cmd: "proteccion_termica", val: nuevoEstado ? "1" : "0" });
-                if (!sfxMute) enviarComando({ cmd: "sfx", tipo: nuevoEstado ? "on" : "off" });
+                if (!sfxMute) reproducirSfx(nuevoEstado ? "on" : "off");
             };
         }
 
@@ -1842,7 +1892,7 @@ try {
                 } else {
                     sleepPopEl.style.display = (sleepPopEl.style.display === "flex") ? "none" : "flex";
                 }
-                if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
+                reproducirSfx("on");
             };
             sleepPopEl.querySelectorAll(".ally-sleep-opt").forEach(opt => {
                 opt.onclick = () => {
@@ -1851,7 +1901,7 @@ try {
                     sleepPopEl.style.display = "none";
                     iniciarTransicionSleep(true);
                     enviarComando({ cmd: "sleep_timer", accion: "set", minutos: mins });
-                    if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
+                    reproducirSfx("on");
                 };
             });
         }
@@ -1870,14 +1920,14 @@ try {
                 if (btnPanicCancel && window.__allyEnfocarElemento) {
                     window.__allyEnfocarElemento(btnPanicCancel);
                 }
-                if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
+                reproducirSfx("on");
             };
         }
         if (btnPanicCancel && normalViewEl && confirmViewEl) {
             btnPanicCancel.onclick = () => {
             confirmViewEl.style.display = "none";
             normalViewEl.style.display = "flex";
-            if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "off" });
+            reproducirSfx("off");
             };
         }
         if (btnPanicKill && normalViewEl && confirmViewEl) {
@@ -1887,7 +1937,7 @@ try {
             cerrandoJuegoActivo = true;
             actualizarUI();
             enviarComando({ cmd: "forzar_cierre_juego", app_id: estado.juego_activo_id });
-            if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
+            reproducirSfx("on");
             };
         }
 
@@ -1905,27 +1955,40 @@ try {
                 if (estado.modo_descarga) {
                     iniciarBloqueoDesactivandoDescarga();
                     enviarComando({ cmd: "modo_descarga", val: "off" });
-                    if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "off" });
+                    reproducirSfx("off");
                 } else {
-                    estado.modo_descarga = true;
-                    estado.descarga_suspender = true;
-                    actualizarUI();
-                    enviarComando({ cmd: "modo_descarga", val: "on", suspender: true });
-                    if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: "on" });
-                }
-            };
-        }
-        const dlSuspEl = box.querySelector("#ally-row-dl-susp");
-        if (dlSuspEl) {
-            dlSuspEl.onclick = () => {
-            const nuevoSusp = !(estado.descarga_suspender !== false);
-            estado.descarga_suspender = nuevoSusp;
-            actualizarUI();
-            enviarComando({ cmd: "modo_descarga", val: "susp", suspender: nuevoSusp });
-            if (!__allyNavActual) enviarSonidoUI({ cmd: "ui", tipo: nuevoSusp ? "on" : "off" });
+                  iniciarTransicionDl(true, "suspend");
+                  enviarComando({ cmd: "modo_descarga", val: "on", accion: "suspend" });
+                  reproducirSfx("on");
+              }
             };
         }
 
+        const dlSuspEl = box.querySelector("#ally-row-dl-susp");
+        const dlMenuEl = box.querySelector("#ally-dl-accion-menu");
+        if (dlSuspEl && dlMenuEl) {
+            dlSuspEl.onclick = (e) => {
+                e.stopPropagation();
+                if (e.target.closest("#ally-dl-accion-menu")) return;
+                const abrir = dlMenuEl.style.display !== "block";
+                dlMenuEl.style.display = abrir ? "block" : "none";
+                if (abrir) {
+                    const actual = dlMenuEl.querySelector(`.ally-dl-opt[data-acc="${estado.descarga_accion_fin || "suspend"}"]`) || dlMenuEl.querySelector(".ally-dl-opt");
+                    if (actual && typeof __allyEnfocarElemento === "function") __allyEnfocarElemento(actual);
+                }
+                reproducirSfx(abrir ? "ok" : "back");
+            };
+            box.querySelectorAll(".ally-dl-opt").forEach(btn => {
+                btn.onclick = (e) => {
+                  e.stopPropagation();
+                  const acc = btn.dataset.acc || "suspend";
+                  dlMenuEl.style.display = "none";
+                  iniciarTransicionDl(true, acc);
+                  enviarComando({ cmd: "modo_descarga", val: "accion", accion: acc });
+                  reproducirSfx("ok");
+              };
+            });
+        }
 
         box.addEventListener("pointerdown", (ev) => {
             if (!ev.target.closest("#ally-game-bar")) {
@@ -1936,9 +1999,9 @@ try {
                     if (nView) nView.style.display = "flex";
                 }
             }
-            __allyNavActivo = true;
+            window.__allyNavActivo = true;
             box.classList.add("ally-gp-active");
-            const selAll = "#ally-btn-sync-modos, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-vincular, #ally-row-descarga, #ally-row-dl-susp, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
+            const selAll = "#ally-btn-sync-modos, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-vincular, #ally-row-descarga, #ally-row-dl-susp, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-dl-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
             const el = ev.target.closest(selAll);
             const sub = ev.target.closest("[data-subcard='1']");
             if (el && el !== sub && __allyEsEditable(el)) {
@@ -2113,8 +2176,9 @@ try {
             btnSync.style.borderColor = sOn ? "#66c0f4" : "#f5b041";
             btnSync.style.background = sOn ? "rgba(102, 192, 244, 0.18)" : "rgba(245, 176, 65, 0.16)";
             btnSync.style.color = sOn ? "#66c0f4" : "#f5b041";
-            btnSync.style.opacity = perfilJuegoOn ? "0.4" : "1";
-            btnSync.style.pointerEvents = perfilJuegoOn ? "none" : "auto";
+            const blqSync = perfilJuegoOn || !!estado.modo_descarga;
+            btnSync.style.opacity = blqSync ? "0.4" : "1";
+            btnSync.style.pointerEvents = blqSync ? "none" : "auto";
         }
 
         const btnProt = sec.querySelector("#ally-btn-prot");
@@ -2329,13 +2393,12 @@ try {
             const b = sec.querySelector(badgeId);
             if (!r || !b) return;
             b.textContent = activo ? "ON" : "OFF";
-            b.style.background = "transparent";
-            b.style.color = "inherit";
-            b.style.opacity = activo ? "0.95" : "0.7";
-            r.style.background = activo ? "rgba(102, 192, 244, 0.2)" : "#1b2838";
-            r.style.color = activo ? "#66c0f4" : "#8b929a";
-            r.style.borderColor = activo ? "#66c0f4" : "rgba(255,255,255,0.08)";
+            b.style.opacity = activo ? "0.9" : "0.85";
+            r.style.background = activo ? "#66c0f4" : "#2a475e";
+            r.style.color = activo ? "#0e141b" : "#ffffff";
+            r.style.borderColor = activo ? "#66c0f4" : "rgba(255,255,255,0.12)";
         };
+
         aplicarEstiloTile("#ally-row-smt", "#ally-smt-badge", Boolean(estado.smt));
         aplicarEstiloTile("#ally-row-boost", "#ally-boost-badge", Boolean(estado.boost));
         aplicarEstiloTile("#ally-row-bat80", "#ally-bat80-badge", Boolean(estado.bateria_80));
@@ -2360,13 +2423,22 @@ try {
         const dlOn = Boolean(estado.modo_descarga) && !desactivandoDescargaActivo;
         const dlSuspRow = sec.querySelector("#ally-row-dl-susp");
         if (dlSuspRow) dlSuspRow.style.display = dlOn ? "flex" : "none";
+        const dlMenuRow = sec.querySelector("#ally-dl-accion-menu");
+        if (dlMenuRow && !dlOn) dlMenuRow.style.display = "none";
+
         if (dlSuspBadge) {
-            const sOn = estado.descarga_suspender !== false;
-            dlSuspBadge.textContent = sOn ? "ON" : "OFF";
-            dlSuspBadge.style.background = sOn ? "#2ecc71" : "#2a475e";
-            dlSuspBadge.style.color = sOn ? "#0e141b" : "#fff";
+            const acc = estado.descarga_accion_fin || "suspend";
+            const mapaTxt = { none: `${t("do_nothing")} ▾`, suspend: `${t("suspend_action")} ▾`, poweroff: `${t("poweroff_action")} ▾` };
+            dlSuspBadge.textContent = mapaTxt[acc] || `${t("suspend_action")} ▾`;
+            dlSuspBadge.style.background = acc === "none" ? "#2a475e" : (acc === "poweroff" ? "#e74c3c" : "#2ecc71");
+            dlSuspBadge.style.color = acc === "none" ? "#fff" : (acc === "poweroff" ? "#fff" : "#0e141b");
         }
 
+        sec.querySelectorAll(".ally-dl-opt").forEach(opt => {
+            const sel = (opt.dataset.acc || "suspend") === (estado.descarga_accion_fin || "suspend");
+            opt.style.color = sel ? "#66c0f4" : "#dcdedf";
+            opt.style.fontWeight = sel ? "700" : "500";
+        });
 
         const gpuOn = Boolean(estado.gpu_manual);
         const gpuBadge = sec.querySelector("#ally-gpu-manual-badge");
@@ -2637,7 +2709,22 @@ try {
     //--- MOTOR DE NAVEGACION CON MANDO (ESTILO STEAM NATIVO) ---
     //////////////////////////////////////////////////////////////
 
-    let __allyNavActivo = false;
+    window.__allyNavActivo = false;
+    window.__allyResetFocoGlobal = function() {
+        if (typeof __allyDetenerHold === "function") __allyDetenerHold();
+        __allySubcardActiva = null;
+        window.__allyNavActivo = false;
+        window.__allyEstabaEnUltimoSteam = false;
+        window.__allyEditandoGrafica = false;
+        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover", "ally-dl-accion-menu"].forEach(id => {
+            const m = document.getElementById(id);
+            if (m) m.style.display = "none";
+        });
+        const sec = document.getElementById("ally-center-qam-section");
+        if (sec) sec.classList.remove("ally-gp-active");
+        if (typeof __allyLimpiarFoco === "function") __allyLimpiarFoco();
+    };
+
     let __allySubcardActiva = null;
     let __allyHoldTimer = null;
     let __allyHoldInterval = null;
@@ -2650,12 +2737,12 @@ try {
     function __allyEsEditable(el) {
         if (!el || !el.isConnected) return false;
         if (el.disabled) return false;
-        if (el.offsetParent === null) return false;
         const st = window.getComputedStyle(el);
-        if (st.visibility === "hidden" || st.pointerEvents === "none" || parseFloat(st.opacity) < 0.45) return false;
+        if (st.display === "none" || st.visibility === "hidden" || st.pointerEvents === "none" || parseFloat(st.opacity) < 0.45) return false;
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
     }
+
 
     function __allyObtenerPaneActivo() {
         const sec = document.getElementById("ally-center-qam-section");
@@ -2682,6 +2769,8 @@ try {
         if (mF && __allyEsEditable(mF)) return Array.from(mF.querySelectorAll(".ally-fan-modo-opt")).filter(__allyEsEditable);
         const mV = document.getElementById("ally-curva-vista-menu");
         if (mV && __allyEsEditable(mV)) return Array.from(mV.querySelectorAll(".ally-curva-vista-opt")).filter(__allyEsEditable);
+        const mDl = document.getElementById("ally-dl-accion-menu");
+        if (mDl && __allyEsEditable(mDl)) return Array.from(mDl.querySelectorAll(".ally-dl-opt")).filter(__allyEsEditable);
         const sel = "[data-subcard='1'], #ally-perfil-badge, #ally-row-fan-modo, #ally-row-manual, #ally-row-tdp-boost, #ally-row-vincular, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-gpu-manual, .ally-rgb-swatch, button, input[type='range']";
         if (subcard && __allyEsEditable(subcard)) {
             return Array.from(subcard.querySelectorAll('button, [role="button"], #ally-wrap-game-toggle, #ally-game-icon-wrap, #ally-row-smt, #ally-row-boost, #ally-row-descarga, #ally-row-bat80, #ally-row-dl-susp, input[type="range"], #ally-row-curva-vista')).filter(__allyEsEditable);
@@ -2739,7 +2828,7 @@ try {
             if (gBox) gBox.style.outline = "";
             if (window.__allyDibujarGraficaCurva) window.__allyDibujarGraficaCurva();
         }
-        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover"].forEach(id => {
+        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover", "ally-dl-accion-menu"].forEach(id => {
             const m = document.getElementById(id);
             if (m) m.style.display = "none";
         });
@@ -2794,10 +2883,10 @@ try {
 
         const sec = document.getElementById("ally-center-qam-section");
         if (!sec || !__allyEsEditable(sec)) {
-            __allyNavActivo = false; if (sec) sec.classList.remove("ally-gp-active"); __allySubcardActiva = null; window.__allyEstabaEnUltimoSteam = false; __allyLimpiarFoco(); return;
+            window.__allyNavActivo = false; if (sec) sec.classList.remove("ally-gp-active"); __allySubcardActiva = null; window.__allyEstabaEnUltimoSteam = false; __allyLimpiarFoco(); return;
         }
 
-        if (!__allyNavActivo) {
+        if (!window.__allyNavActivo) {
             if (accion !== "DOWN") return;
             const rect = sec.getBoundingClientRect();
             if (rect.width <= 50 || rect.top >= window.innerHeight || rect.bottom <= 40) return;
@@ -2811,7 +2900,7 @@ try {
             const enUltimoAhora = activo && (activo === ultimoSteam || ultimoSteam.contains(activo) || (activo.contains && activo.contains(ultimoSteam)));
             if (enUltimoAhora && window.__allyEstabaEnUltimoSteam) {
                 window.__allyEstabaEnUltimoSteam = false;
-                __allyNavActivo = true;
+                window.__allyNavActivo = true;
                 sec.classList.add("ally-gp-active");
                 __allyEnfocarPrimeroDePestana();
                 reproducirSfx("nav");
@@ -2868,6 +2957,8 @@ try {
             if (mF && __allyEsEditable(mF)) { mF.style.display = "none"; const t = document.getElementById("ally-row-fan-modo"); if (__allyEsEditable(t)) __allyEnfocarElemento(t); return; }
             const mV = document.getElementById("ally-curva-vista-menu");
             if (mV && __allyEsEditable(mV)) { mV.style.display = "none"; const t = document.getElementById("ally-row-curva-vista"); if (__allyEsEditable(t)) __allyEnfocarElemento(t); return; }
+            const mDl = document.getElementById("ally-dl-accion-menu");
+            if (mDl && __allyEsEditable(mDl)) { mDl.style.display = "none"; const t = document.getElementById("ally-row-dl-susp"); if (__allyEsEditable(t)) __allyEnfocarElemento(t); reproducirSfx("back"); return; }
             if (window.__allyEditandoGrafica) {
                 window.__allyEditandoGrafica = false;
                 const gBox = document.getElementById("ally-curva-grafica-box");
@@ -2884,7 +2975,7 @@ try {
                 return;
             }
 
-            __allyNavActivo = false;
+            window.__allyNavActivo = false;
             sec.classList.remove("ally-gp-active");
             window.__allyEstabaEnUltimoSteam = false;
             __allyLimpiarFoco();
@@ -2946,6 +3037,17 @@ try {
                     if (act && act.classList && act.classList.contains("ally-curva-vista-opt")) { const t = document.getElementById("ally-row-curva-vista"); if (__allyEsEditable(t)) { __allyEnfocarElemento(t); return; } }
                     if (act && act.classList && act.classList.contains("ally-fan-modo-opt")) { const t = document.getElementById("ally-row-fan-modo"); if (__allyEsEditable(t)) { __allyEnfocarElemento(t); return; } }
 
+
+                    const mDl = document.getElementById("ally-dl-accion-menu");
+                    if (mDl && __allyEsEditable(mDl)) {
+                        const actual = mDl.querySelector(`.ally-dl-opt[data-acc="${estado.descarga_accion_fin || "suspend"}"]`) || mDl.querySelector(".ally-dl-opt");
+                        if (actual) { __allyEnfocarElemento(actual); return; }
+                    }
+                    if (act && act.classList && act.classList.contains("ally-dl-opt")) {
+                        const t = document.getElementById("ally-row-dl-susp");
+                        if (__allyEsEditable(t)) { __allyEnfocarElemento(t); return; }
+                    }
+
                     const nv = __allyObtenerItemsNivel(subA);
                     if (nv.includes(act)) __allyEnfocarElemento(act);
                     else if (nv.length) __allyEnfocarElemento(nv.at(Math.min(idx, nv.length - 1)));
@@ -2984,6 +3086,12 @@ try {
         }
 
         if (accion === "UP") {
+            const mDl = document.getElementById("ally-dl-accion-menu");
+            if (mDl && __allyEsEditable(mDl) && items.length) {
+                __allyEnfocarElemento(items.at((idx - 1 + items.length) % items.length));
+                reproducirSfx("nav");
+                return;
+            }
             if (window.__allyEditandoGrafica && window.__allyMoverNodoGrafica) { window.__allyMoverNodoGrafica(0, 5); return; }
             const rA = act.getBoundingClientRect();
             let movio = false;
@@ -2992,6 +3100,12 @@ try {
             return;
         }
         if (accion === "DOWN") {
+            const mDl = document.getElementById("ally-dl-accion-menu");
+            if (mDl && __allyEsEditable(mDl) && items.length) {
+                __allyEnfocarElemento(items.at((idx + 1) % items.length));
+                reproducirSfx("nav");
+                return;
+            }
             if (window.__allyEditandoGrafica && window.__allyMoverNodoGrafica) { window.__allyMoverNodoGrafica(0, -5); return; }
             const rA = act.getBoundingClientRect();
             let movio = false;
@@ -3007,7 +3121,7 @@ try {
         ["vgp_onbuttondown", "vgp_onbuttonup", "vgp_direction", "keydown", "keyup", "keypress"].forEach(evName => {
             window.addEventListener(evName, (e) => {
                 const sec = document.getElementById("ally-center-qam-section");
-                if (!__allyNavActivo || !sec || !__allyEsEditable(sec)) return;
+                if (!window.__allyNavActivo || !sec || !__allyEsEditable(sec)) return;
 
                 // 27 = Boton Steam / Guia | 28 = Boton QAM (···) (Ally y mandos externos)
                 if (e.detail && (e.detail.button === 27 || e.detail.button === 28)) {
@@ -3018,7 +3132,7 @@ try {
                         const mF = document.getElementById("ally-fan-modo-menu");
                         if (mF) mF.style.display = "none";
                         __allySubcardActiva = null;
-                        __allyNavActivo = false;
+                        window.__allyNavActivo = false;
                         window.__allyEstabaEnUltimoSteam = false;
                         __allyLimpiarFoco();
                         sec.classList.remove("ally-gp-active");
@@ -3032,7 +3146,7 @@ try {
         });
         document.addEventListener("focusin", (e) => {
             const sec = document.getElementById("ally-center-qam-section");
-            if (__allyNavActivo && sec && __allyEsEditable(sec) && !sec.contains(e.target)) {
+            if (window.__allyNavActivo && sec && __allyEsEditable(sec) && !sec.contains(e.target)) {
                 e.stopImmediatePropagation();
                 if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
             }
@@ -3042,19 +3156,22 @@ try {
     if (!window.__allyVisibilityHooked) {
         window.__allyVisibilityHooked = true;
         document.addEventListener("visibilitychange", () => {
-            if (document.hidden && __allyNavActivo) {
+            if (document.hidden && window.__allyNavActivo) {
                 __allyDetenerHold();
                 const mP = document.getElementById("ally-perfil-menu");
                 if (mP) mP.style.display = "none";
                 const mF = document.getElementById("ally-fan-modo-menu");
                 if (mF) mF.style.display = "none";
                 __allySubcardActiva = null;
-                __allyNavActivo = false;
+                window.__allyNavActivo = false;
                 window.__allyEstabaEnUltimoSteam = false;
                 __allyLimpiarFoco();
                 const sec = document.getElementById("ally-center-qam-section");
                 if (sec) sec.classList.remove("ally-gp-active");
             }
+        });
+        window.addEventListener("blur", () => {
+            if (window.__allyResetFocoGlobal) window.__allyResetFocoGlobal();
         });
     }
 
@@ -3075,10 +3192,10 @@ try {
                     if (elAct && elAct.tagName === "INPUT" && elAct.type === "range") {
                         __allyHoldTimer = setTimeout(() => {
                             __allyHoldInterval = setInterval(() => {
-                                if (!__allyNavActivo || __allyElFoco !== elAct) { __allyDetenerHold(); return; }
+                                if (!window.__allyNavActivo || __allyElFoco !== elAct) { __allyDetenerHold(); return; }
                                 window.__allyManejarMando(ac);
-                            }, 65);
-                        }, 320);
+                            },115);
+                        }, 360);
                     }
                 }
             }
@@ -3105,11 +3222,33 @@ try {
                 if (nuevo.modelo) estado.modelo = nuevo.modelo;
                 if (nuevo.sleep_activo !== undefined) estado.sleep_activo = nuevo.sleep_activo;
                 if (nuevo.sleep_restante_seg !== undefined) estado.sleep_restante_seg = nuevo.sleep_restante_seg;
-                if (nuevo.modo_descarga !== undefined) estado.modo_descarga = nuevo.modo_descarga;
-                if (nuevo.descarga_suspender !== undefined) estado.descarga_suspender = nuevo.descarga_suspender;
+                if (!dlAplicando) {
+                    if (nuevo.modo_descarga !== undefined) estado.modo_descarga = nuevo.modo_descarga;
+                    if (nuevo.descarga_accion_fin !== undefined) estado.descarga_accion_fin = nuevo.descarga_accion_fin;
+                }
+
 
             } else {
+                const prevDlModo = estado.modo_descarga;
+                const prevDlAcc = estado.descarga_accion_fin;
                 Object.assign(estado, nuevo);
+                if (dlAplicando) {
+                    estado.modo_descarga = prevDlModo;
+                    estado.descarga_accion_fin = prevDlAcc;
+                    const okModo = (dlEsperado === null || nuevo.modo_descarga === dlEsperado);
+                    const okAcc = (!dlAccionEsperada || nuevo.descarga_accion_fin === dlAccionEsperada);
+                    if (okModo && okAcc) {
+                        if (!dlConfirmadoTs) dlConfirmadoTs = Date.now();
+                        if ((Date.now() - dlConfirmadoTs) >= 1000) {
+                            dlAplicando = false;
+                            dlEsperado = null;
+                            dlAccionEsperada = null;
+                            if (dlMaxTimer) clearTimeout(dlMaxTimer);
+                            if (nuevo.modo_descarga !== undefined) estado.modo_descarga = nuevo.modo_descarga;
+                            if (nuevo.descarga_accion_fin !== undefined) estado.descarga_accion_fin = nuevo.descarga_accion_fin;
+                        }
+                    }
+                }
             }
             finalizarBloqueoAplicando();
             if (sleepAplicando) {
@@ -3187,7 +3326,7 @@ try {
         window.allyBridgeSend(JSON.stringify({ cmd: "js_err", msg: String(errAlly && errAlly.stack ? errAlly.stack : errAlly) }));
     }
 }
-})();""".replace("__JS_STRINGS_I18N__", JS_STRINGS_I18N).replace("__LANG_UI__", LANG_UI).replace("__SFX_AVAILABLE__", SFX_AVAILABLE)
+})();""".replace("__JS_STRINGS_I18N__", JS_STRINGS_I18N).replace("__LANG_UI__", LANG_UI).replace("__SFX_AVAILABLE__", SFX_AVAILABLE).replace("__SFX_B64_JSON__", SFX_B64_JSON)
 
 SOCKETS_ACTIVOS = {}
 async def manejar_target(ws_url):
@@ -3266,8 +3405,6 @@ async def manejar_target(ws_url):
                         await ejecutar_ally_async(["sonido_ui", str(payload.get("val", "1"))], modo="game")
                     elif cmd == "proteccion_termica":
                         await ejecutar_ally_async(["proteccion_termica", str(payload.get("val", "1"))], modo="game")
-                    elif cmd == "sfx":
-                        reproducir_sfx_steam(str(payload.get("tipo", "")))
                     elif cmd == "set_juego_activo":
                         aid = str(payload.get("app_id", "")).strip()
                         if aid:
@@ -3321,17 +3458,17 @@ async def manejar_target(ws_url):
                         else:
                             minutos = int(payload.get("minutos", 30))
                             await ejecutar_ally_async(["sleep_timer", "set", str(minutos)], modo="game")
-
                     elif cmd == "modo_descarga":
                         val = str(payload.get("val", "off"))
                         if val == "on":
-                            susp = "1" if payload.get("suspender", True) else "0"
-                            await ejecutar_ally_async(["modo_descarga", "on", susp], modo="game")
-                        elif val == "susp":
-                            susp = "1" if payload.get("suspender", True) else "0"
-                            await ejecutar_ally_async(["modo_descarga", "susp", susp], modo="game")
+                            acc = str(payload.get("accion", "suspend"))
+                            await ejecutar_ally_async(["modo_descarga", "on", acc], modo="game")
+                        elif val == "accion":
+                            acc = str(payload.get("accion", "suspend"))
+                            await ejecutar_ally_async(["modo_descarga", "accion", acc], modo="game")
                         else:
                             await ejecutar_ally_async(["modo_descarga", "off"], modo="game")
+
 
 
     except Exception as e:

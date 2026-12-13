@@ -83,6 +83,10 @@ var STRINGS = {
         download_mode: "Modo Descarga",
         suspend_when_done: "Suspender al terminar",
         deactivating: "Desactivando...",
+        on_finish: "Al finalizar",
+        do_nothing: "No hacer nada",
+        suspend_action: "Suspender",
+        poweroff_action: "Apagar",
         battery_care_short: "Cuidado Bat. 80%"
     },
     en: {
@@ -167,6 +171,10 @@ var STRINGS = {
         download_mode: "Download Mode",
         suspend_when_done: "Suspend when finished",
         deactivating: "Deactivating...",
+        on_finish: "When finished",
+        do_nothing: "Do nothing",
+        suspend_action: "Suspend",
+        poweroff_action: "Shut down",
         battery_care_short: "Battery Care 80%",
     },
     pt: {
@@ -251,6 +259,10 @@ var STRINGS = {
         download_mode: "Modo Download",
         suspend_when_done: "Suspender ao terminar",
         deactivating: "Desativando...",
+        on_finish: "Ao terminar",
+        do_nothing: "Não fazer nada",
+        suspend_action: "Suspender",
+        poweroff_action: "Desligar",
         battery_care_short: "Cuidado Bat. 80%"
     },
     fr: {
@@ -335,6 +347,10 @@ var STRINGS = {
         download_mode: "Mode Téléchargement",
         suspend_when_done: "Suspendre une fois terminé",
         deactivating: "Désactivation...",
+        on_finish: "Une fois terminé",
+        do_nothing: "Ne rien faire",
+        suspend_action: "Suspendre",
+        poweroff_action: "Éteindre",
         battery_care_short: "Soin Bat. 80%"
 
     },
@@ -420,6 +436,10 @@ var STRINGS = {
         download_mode: "Download-Modus",
         suspend_when_done: "Nach Abschluss standby",
         deactivating: "Deaktivieren...",
+        on_finish: "Nach Abschluss",
+        do_nothing: "Nichts tun",
+        suspend_action: "Standby",
+        poweroff_action: "Herunterfahren",
         battery_care_short: "Akkuschutz 80%"
     },
     ja: {
@@ -504,6 +524,10 @@ var STRINGS = {
         download_mode: "ダウンロードモード",
         suspend_when_done: "完了後にスリープ",
         deactivating: "無効化中...",
+        on_finish: "完了時の動作",
+        do_nothing: "何もしない",
+        suspend_action: "スリープ",
+        poweroff_action: "シャットダウン",
         battery_care_short: "バッテリー保護 80%"
     },
     zh: {
@@ -588,6 +612,10 @@ var STRINGS = {
         download_mode: "下载模式",
         suspend_when_done: "完成后休眠",
         deactivating: "正在停用...",
+        on_finish: "完成后操作",
+        do_nothing: "无操作",
+        suspend_action: "休眠",
+        poweroff_action: "关机",
         battery_care_short: "电池养护 80%"
     }
 };

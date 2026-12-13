@@ -34,18 +34,15 @@ ALERTA_TERMICA_ACTIVA = False
 SEGUNDOS_SOBRE_90 = 0
 ESPERAR_ENFRIAMIENTO_MANUAL = False
 SNAPSHOT_PRE_ALERTA = {}
+SLEEP_FIN_MONOTONIC = None
+
 MODO_DESCARGA_ACTIVO = False
-DESCARGA_SUSPENDER_FIN = True
-DESCARGA_INICIO_TS = 0.0
+DESCARGA_ACCION_FIN = "suspend"
 PANTALLA_APAGADA_ACTUAL = False
 ULTIMO_VISTAZO_TS = 0.0
 BACKLIGHT_PREVIO = {}
-SLEEP_FIN_MONOTONIC = None
 INHIBIT_DESCARGA_PROC = None
 DESCARGA_CONTEO_VACIO = 0
-ULTIMA_REV_DESCARGA_TS = 0.0
-
-
 
 GENERACION_HW = 0
 def aplicar_hardware_async():
@@ -69,7 +66,8 @@ COMANDOS_VALIDOS = {
     "rgb", "rgb_live", "rgb_tick", "sync_modos", "aplicar_modo",
     "boot", "vibracion", "ayuda","set_juego_activo", "toggle_perfil_juego",
     "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui","proteccion_termica",
-    "modo_descarga", "sleep_timer", "forzar_cierre_juego"
+    "sleep_timer", "forzar_cierre_juego", "modo_descarga"
+
 }
 
 CLAVES_PERFIL = (
@@ -346,7 +344,7 @@ def leer_estado():
             datos["sleep_activo"] = bool(SLEEP_FIN_MONOTONIC is not None and rem_sleep > 0)
             datos["sleep_restante_seg"] = rem_sleep
             datos["modo_descarga"] = bool(MODO_DESCARGA_ACTIVO)
-            datos["descarga_suspender"] = bool(DESCARGA_SUSPENDER_FIN)
+            datos["descarga_accion_fin"] = str(DESCARGA_ACCION_FIN)
             datos["juego_activo_id"] = JUEGO_ACTIVO_ID or ""
             pj = cfg.get("perfiles_juego", {}).get(JUEGO_ACTIVO_ID) if JUEGO_ACTIVO_ID else None
             datos["juego_tiene_perfil"] = isinstance(pj, dict)
@@ -1068,187 +1066,6 @@ def cancelar_alerta_termica(restaurar=True, esperar_enfriamiento=False):
         except Exception:
             pass
 
-
-def controlar_backlight_pantalla(apagar):
-    global BACKLIGHT_PREVIO, PANTALLA_APAGADA_ACTUAL
-    PANTALLA_APAGADA_ACTUAL = bool(apagar)
-    for bl in glob.glob("/sys/class/backlight/*"):
-        b_file = os.path.join(bl, "brightness")
-        max_file = os.path.join(bl, "max_brightness")
-        bl_pow = os.path.join(bl, "bl_power")
-        if apagar:
-            if bl not in BACKLIGHT_PREVIO and os.path.exists(b_file):
-                try:
-                    val = int(open(b_file).read().strip())
-                    if val > 0:
-                        BACKLIGHT_PREVIO[bl] = val
-                except Exception:
-                    pass
-            try:
-                if os.path.exists(b_file):
-                    open(b_file, "w").write("0")
-                if os.path.exists(bl_pow):
-                    open(bl_pow, "w").write("4")
-            except Exception:
-                pass
-        else:
-            try:
-                if os.path.exists(bl_pow):
-                    open(bl_pow, "w").write("0")
-                val_restaurar = BACKLIGHT_PREVIO.pop(bl, None)
-                if not val_restaurar or val_restaurar <= 0:
-                    max_b = int(open(max_file).read().strip()) if os.path.exists(max_file) else 255
-                    val_restaurar = max(25, int(max_b * 0.5))
-                if os.path.exists(b_file):
-                    open(b_file, "w").write(str(val_restaurar))
-            except Exception:
-                pass
-
-def atenuar_backlight_aviso_25():
-    for bl in glob.glob("/sys/class/backlight/*"):
-        b_file = os.path.join(bl, "brightness")
-        max_file = os.path.join(bl, "max_brightness")
-        bl_pow = os.path.join(bl, "bl_power")
-        try:
-            if os.path.exists(b_file) and bl not in BACKLIGHT_PREVIO:
-                cur = int(open(b_file).read().strip())
-                if cur > 0:
-                    BACKLIGHT_PREVIO[bl] = cur
-            if os.path.exists(bl_pow):
-                open(bl_pow, "w").write("0")
-            max_b = int(open(max_file).read().strip()) if os.path.exists(max_file) else 255
-            val_25 = max(10, int(round(max_b * 0.25)))
-            if os.path.exists(b_file):
-                open(b_file, "w").write(str(val_25))
-        except Exception:
-            pass
-
-def detectar_toque_o_boton(timeout_seg=0.25):
-    dispositivos = []
-    for ev in glob.glob("/dev/input/event*"):
-        try:
-            fd = os.open(ev, os.O_RDONLY | os.O_NONBLOCK)
-            dispositivos.append(fd)
-        except Exception:
-            pass
-    if not dispositivos:
-        time.sleep(timeout_seg)
-        return False
-    hubo_entrada = False
-    try:
-        r, _, _ = select.select(dispositivos, [], [], timeout_seg)
-        for fd in r:
-            try:
-                data = os.read(fd, 24)
-                if len(data) >= 24:
-                    ev_type = int.from_bytes(data[16:18], "little")
-                    ev_val = int.from_bytes(data[20:24], "little", signed=True)
-                    if ev_type == 1 and ev_val == 1:
-                        hubo_entrada = True
-                        break
-            except Exception:
-                pass
-    finally:
-        for fd in dispositivos:
-            try:
-                os.close(fd)
-            except Exception:
-                pass
-    return hubo_entrada
-
-def aplicar_hardware_descarga():
-    base = "/sys/class/firmware-attributes/asus-armoury/attributes"
-    limites = {"ppt_pl1_spl": "10", "ppt_pl2_sppt": "15", "ppt_pl3_fppt": "15"}
-    for attr, val_def in limites.items():
-        ruta = os.path.join(base, attr, "current_value")
-        min_ruta = os.path.join(base, attr, "min_value")
-        if os.path.exists(ruta):
-            try:
-                val = val_def
-                if os.path.exists(min_ruta):
-                    min_hw = int(open(min_ruta).read().strip())
-                    val = str(max(int(val_def), min_hw))
-                open(ruta, "w").write(val)
-            except Exception:
-                pass
-    escribir_led_rgb(0, 0, 0, 0, modo_hw=0, vel=2)
-    curva_silenciosa = [0, 0, 15, 25, 35, 50, 70, 90]
-    for hw in glob.glob("/sys/class/hwmon/hwmon*"):
-        try:
-            if open(os.path.join(hw, "name")).read().strip() == "asus_custom_fan_curve":
-                for fan in (1, 2):
-                    open(os.path.join(hw, f"pwm{fan}_enable"), "w").write("1")
-                    for idx, pct in enumerate(curva_silenciosa, start=1):
-                        pwm_val = int(round((pct / 100.0) * 255))
-                        open(os.path.join(hw, f"pwm{fan}_auto_point{idx}_pwm"), "w").write(str(pwm_val))
-        except Exception:
-            pass
-
-
-def hay_descargas_steam_activas():
-    rutas = glob.glob("/home/*/.local/share/Steam/steamapps/downloading")
-    rutas.extend(glob.glob("/run/media/*/*/steamapps/downloading"))
-    rutas.extend(glob.glob("/run/media/*/steamapps/downloading"))
-    for d in rutas:
-        if os.path.isdir(d):
-            try:
-                for item in os.listdir(d):
-                    if not item.startswith("."):
-                        return True
-            except Exception:
-                pass
-    return False
-
-def gestionar_inhibit_root(activar):
-    global INHIBIT_DESCARGA_PROC
-    if activar:
-        if INHIBIT_DESCARGA_PROC is None or INHIBIT_DESCARGA_PROC.poll() is not None:
-            try:
-                INHIBIT_DESCARGA_PROC = subprocess.Popen(
-                    ["systemd-inhibit", "--what=idle:sleep", "--who=AllyNativeControl", "--why=Descarga de Steam en curso", "sleep", "infinity"],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                )
-            except Exception:
-                INHIBIT_DESCARGA_PROC = None
-    else:
-        if INHIBIT_DESCARGA_PROC is not None:
-            try:
-                INHIBIT_DESCARGA_PROC.terminate()
-                INHIBIT_DESCARGA_PROC.wait(timeout=1.5)
-            except Exception:
-                try:
-                    INHIBIT_DESCARGA_PROC.kill()
-                except Exception:
-                    pass
-            INHIBIT_DESCARGA_PROC = None
-
-def activar_modo_descarga(suspender_fin=True):
-    global MODO_DESCARGA_ACTIVO, DESCARGA_SUSPENDER_FIN, DESCARGA_INICIO_TS, ULTIMO_VISTAZO_TS, DESCARGA_CONTEO_VACIO, SLEEP_FIN_MONOTONIC
-    if JUEGO_ACTIVO_ID:
-        return
-    SLEEP_FIN_MONOTONIC = None
-    MODO_DESCARGA_ACTIVO = True
-    DESCARGA_SUSPENDER_FIN = bool(suspender_fin)
-    DESCARGA_INICIO_TS = time.monotonic()
-    ULTIMO_VISTAZO_TS = 0.0
-    DESCARGA_CONTEO_VACIO = 0
-    gestionar_inhibit_root(True)
-    aplicar_hardware_descarga()
-    atenuar_backlight_aviso_25()
-
-def desactivar_modo_descarga():
-    global MODO_DESCARGA_ACTIVO, PANTALLA_APAGADA_ACTUAL, DESCARGA_CONTEO_VACIO
-    estaba_activo = MODO_DESCARGA_ACTIVO
-    MODO_DESCARGA_ACTIVO = False
-    PANTALLA_APAGADA_ACTUAL = False
-    DESCARGA_CONTEO_VACIO = 0
-    gestionar_inhibit_root(False)
-    controlar_backlight_pantalla(False)
-    if estaba_activo:
-        restaurar_boot()
-
-
-
 def forzar_cierre_juego_root(appid):
     global JUEGO_ACTIVO_ID
     aid = str(appid or JUEGO_ACTIVO_ID or "").strip()
@@ -1306,74 +1123,322 @@ def forzar_cierre_juego_root(appid):
     restaurar_boot()
 
 
+def leer_bateria_vivo():
+    cache_sh = "/dev/shm/ally_estado_cache.json"
+    try:
+        if os.path.exists(cache_sh) and (time.time() - os.path.getmtime(cache_sh)) < 5.0:
+            with open(cache_sh, "r") as f:
+                data = json.load(f)
+            return int(data.get("bat_pct", 100)), bool(data.get("cargando", False))
+    except Exception:
+        pass
+
+    pct = 100
+    conectada = cargador_conectado()
+    try:
+        for bat in glob.glob("/sys/class/power_supply/BAT*"):
+            ruta_cap = os.path.join(bat, "capacity")
+            if os.path.exists(ruta_cap):
+                with open(ruta_cap, "r") as f:
+                    pct = int(f.read().strip())
+                break
+    except Exception:
+        pass
+    return pct, conectada
+
+
+def controlar_backlight_pantalla(apagar):
+    global PANTALLA_APAGADA_ACTUAL, BACKLIGHT_PREVIO
+    for bl in glob.glob("/sys/class/backlight/*"):
+        r_br = os.path.join(bl, "brightness")
+        r_max = os.path.join(bl, "max_brightness")
+        r_pwr = os.path.join(bl, "bl_power")
+        try:
+            if apagar:
+                if os.path.exists(r_br):
+                    with open(r_br, "r") as f:
+                        val_act = int(f.read().strip())
+                    if val_act > 0:
+                        BACKLIGHT_PREVIO[bl] = val_act
+                    with open(r_br, "w") as f:
+                        f.write("0")
+                if os.path.exists(r_pwr):
+                    with open(r_pwr, "w") as f:
+                        f.write("4")
+            else:
+                if os.path.exists(r_pwr):
+                    with open(r_pwr, "w") as f:
+                        f.write("0")
+                if os.path.exists(r_br):
+                    val_rest = BACKLIGHT_PREVIO.get(bl, 0)
+                    if val_rest <= 0 and os.path.exists(r_max):
+                        with open(r_max, "r") as f:
+                            val_rest = max(20, int(int(f.read().strip()) * 0.5))
+                    with open(r_br, "w") as f:
+                        f.write(str(max(10, val_rest)))
+        except Exception:
+            pass
+    PANTALLA_APAGADA_ACTUAL = bool(apagar)
+
+
+def atenuar_backlight_aviso_25():
+    global PANTALLA_APAGADA_ACTUAL, BACKLIGHT_PREVIO
+    for bl in glob.glob("/sys/class/backlight/*"):
+        r_br = os.path.join(bl, "brightness")
+        r_max = os.path.join(bl, "max_brightness")
+        r_pwr = os.path.join(bl, "bl_power")
+        try:
+            if os.path.exists(r_br):
+                with open(r_br, "r") as f:
+                    val_act = int(f.read().strip())
+                if val_act > 0 and bl not in BACKLIGHT_PREVIO:
+                    BACKLIGHT_PREVIO[bl] = val_act
+            if os.path.exists(r_pwr):
+                with open(r_pwr, "w") as f:
+                    f.write("0")
+            if os.path.exists(r_br) and os.path.exists(r_max):
+                with open(r_max, "r") as f:
+                    max_b = int(f.read().strip())
+                br_25 = max(10, int(round(max_b * 0.25)))
+                with open(r_br, "w") as f:
+                    f.write(str(br_25))
+        except Exception:
+            pass
+    PANTALLA_APAGADA_ACTUAL = False
+
+
+def gestionar_inhibit_descarga(activar):
+    global INHIBIT_DESCARGA_PROC
+    if activar:
+        if INHIBIT_DESCARGA_PROC is None or INHIBIT_DESCARGA_PROC.poll() is not None:
+            try:
+                INHIBIT_DESCARGA_PROC = subprocess.Popen(
+                    [
+                        "systemd-inhibit",
+                        "--what=sleep:idle",
+                        "--who=AllyNativeControl",
+                        "--why=ModoDescargaActivo",
+                        "--mode=block",
+                        "sleep",
+                        "infinity",
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except Exception:
+                INHIBIT_DESCARGA_PROC = None
+    else:
+        if INHIBIT_DESCARGA_PROC is not None:
+            try:
+                INHIBIT_DESCARGA_PROC.terminate()
+                INHIBIT_DESCARGA_PROC.wait(timeout=1.5)
+            except Exception:
+                try:
+                    INHIBIT_DESCARGA_PROC.kill()
+                except Exception:
+                    pass
+            INHIBIT_DESCARGA_PROC = None
+
+
+def aplicar_hardware_descarga():
+    # 1. Perfil Silencioso (curva silenciosa) + TDP fijo 10/15/15W
+    try:
+        ajustar_perfil(0)
+        base_asus = "/sys/class/firmware-attributes/asus-armoury/attributes"
+        valores_tdp = {
+            "ppt_pl1_spl": "10",
+            "ppt_pl2_sppt": "15",
+            "ppt_pl3_fppt": "15",
+        }
+        for attr, val in valores_tdp.items():
+            ruta = os.path.join(base_asus, attr, "current_value")
+            if os.path.exists(ruta):
+                with open(ruta, "w") as f:
+                    f.write(val)
+    except Exception:
+        pass
+
+    # 2. Apagar RGB y Sticks
+    try:
+        if soporta_rgb():
+            escribir_led_rgb(0, 0, 0, 0, modo_hw=0x00, vel=2)
+            with open(CACHE_TICK_FILE, "w") as cf:
+                cf.write("0,0,0,0,0")
+    except Exception:
+        pass
+
+
+def activar_modo_descarga():
+    global MODO_DESCARGA_ACTIVO, SLEEP_FIN_MONOTONIC, ULTIMO_VISTAZO_TS, DESCARGA_CONTEO_VACIO
+    SLEEP_FIN_MONOTONIC = None
+    MODO_DESCARGA_ACTIVO = True
+    DESCARGA_CONTEO_VACIO = 0
+    ULTIMO_VISTAZO_TS = time.monotonic()
+    gestionar_inhibit_descarga(True)
+    aplicar_hardware_descarga()
+    atenuar_backlight_aviso_25()
+    volcar_estado_vivo_ram()
+
+
+def desactivar_modo_descarga(restaurar=True):
+    global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, BACKLIGHT_PREVIO
+    MODO_DESCARGA_ACTIVO = False
+    DESCARGA_CONTEO_VACIO = 0
+    gestionar_inhibit_descarga(False)
+    controlar_backlight_pantalla(False)
+    BACKLIGHT_PREVIO.clear()
+    if restaurar:
+        restaurar_boot()
+    volcar_estado_vivo_ram()
+
+
+
+def vigilar_input_descarga():
+    global ULTIMO_VISTAZO_TS
+    fds_abiertos = {}
+
+    def cerrar_fds():
+        for fd in list(fds_abiertos.keys()):
+            try:
+                os.close(fd)
+            except Exception:
+                pass
+        fds_abiertos.clear()
+
+    def abrir_dispositivos():
+        # Escanea /dev/input/event* ligeros (táctil y mandos) solo mientras descarga está activo
+        for dev in glob.glob("/dev/input/event*"):
+            if dev in fds_abiertos.values():
+                continue
+            try:
+                fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
+                fds_abiertos[fd] = dev
+            except Exception:
+                pass
+
+    ultimo_escaneo = 0.0
+    while DEMONIO_ACTIVO:
+        if not MODO_DESCARGA_ACTIVO:
+            if fds_abiertos:
+                cerrar_fds()
+            time.sleep(0.5)
+            continue
+
+        ahora = time.monotonic()
+        if not fds_abiertos or (ahora - ultimo_escaneo) > 5.0:
+            abrir_dispositivos()
+            ultimo_escaneo = ahora
+
+        if not fds_abiertos:
+            time.sleep(0.3)
+            continue
+
+        try:
+            listos, _, _ = select.select(list(fds_abiertos.keys()), [], [], 0.4)
+            hubo_actividad = False
+            for fd in listos:
+                try:
+                    data = os.read(fd, 512)
+                    if data:
+                        hubo_actividad = True
+                except BlockingIOError:
+                    pass
+                except Exception:
+                    try:
+                        os.close(fd)
+                    except Exception:
+                        pass
+                    fds_abiertos.pop(fd, None)
+
+            if hubo_actividad and MODO_DESCARGA_ACTIVO:
+                ULTIMO_VISTAZO_TS = time.monotonic()
+                if PANTALLA_APAGADA_ACTUAL:
+                    atenuar_backlight_aviso_25()
+        except Exception:
+            time.sleep(0.3)
+
+    cerrar_fds()
+
+
 
 def vigilar_hardware():
-    global ALERTA_TERMICA_ACTIVA, MODO_DESCARGA_ACTIVO, SLEEP_FIN_MONOTONIC, ULTIMA_REV_DESCARGA_TS, DESCARGA_CONTEO_VACIO, SEGUNDOS_SOBRE_90, ESPERAR_ENFRIAMIENTO_MANUAL
+    global ALERTA_TERMICA_ACTIVA, SLEEP_FIN_MONOTONIC, SEGUNDOS_SOBRE_90, ESPERAR_ENFRIAMIENTO_MANUAL
+    global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, ULTIMO_VISTAZO_TS
+
     while DEMONIO_ACTIVO:
         t_wall_antes = time.time()
         time.sleep(1.0)
         if time.time() - t_wall_antes > 6.0:
             SLEEP_FIN_MONOTONIC = None
+            if MODO_DESCARGA_ACTIVO:
+                if CMD_LOCK.acquire(timeout=1.5):
+                    try:
+                        desactivar_modo_descarga(restaurar=True)
+                    finally:
+                        CMD_LOCK.release()
+                continue
+
         if time.monotonic() - ULTIMA_ACCION_MANUAL < GRACIA_MANUAL_SEG:
             continue
         if not CMD_LOCK.acquire(blocking=False):
             continue
-        if SLEEP_FIN_MONOTONIC is not None and time.monotonic() >= SLEEP_FIN_MONOTONIC:
-            SLEEP_FIN_MONOTONIC = None
-            CMD_LOCK.release()
-            subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            continue
-        if MODO_DESCARGA_ACTIVO:
-            ahora = time.monotonic()
-            if JUEGO_ACTIVO_ID:
-                desactivar_modo_descarga()
-                CMD_LOCK.release()
+
+        try:
+            # 1. Sleep timer normal
+            if SLEEP_FIN_MONOTONIC is not None and time.monotonic() >= SLEEP_FIN_MONOTONIC:
+                SLEEP_FIN_MONOTONIC = None
+                subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 continue
-            if ahora - DESCARGA_INICIO_TS >= 10.0:
-                if PANTALLA_APAGADA_ACTUAL is False and ULTIMO_VISTAZO_TS == 0.0:
+
+            # 2. Ciclo de Modo Descarga activo
+            if MODO_DESCARGA_ACTIVO:
+                # 2a. Apagar pantalla tras 15s sin actividad
+                if not PANTALLA_APAGADA_ACTUAL and (time.monotonic() - ULTIMO_VISTAZO_TS) >= 15.0:
                     controlar_backlight_pantalla(True)
-                if detectar_toque_o_boton(0.25):
-                    ULTIMO_VISTAZO_TS = time.monotonic()
-                    if PANTALLA_APAGADA_ACTUAL:
-                        controlar_backlight_pantalla(False)
-                elif not PANTALLA_APAGADA_ACTUAL and ULTIMO_VISTAZO_TS > 0 and (time.monotonic() - ULTIMO_VISTAZO_TS >= 15.0):
-                    controlar_backlight_pantalla(True)
-            else:
-                time.sleep(0.25)
 
+                # 2b. Protección de batería <= 15% sin cargador
+                bat_pct, cargando = leer_bateria_vivo()
+                if not cargando and bat_pct <= 15:
+                    desactivar_modo_descarga(restaurar=True)
+                    subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    continue
 
-            aplicar_hardware_descarga()
-
-            if (ahora - DESCARGA_INICIO_TS > 60.0) and (ahora - ULTIMA_REV_DESCARGA_TS >= 5.0):
-                ULTIMA_REV_DESCARGA_TS = ahora
+                # 2c. Verificar si terminó la descarga (60s de confirmación)
                 if hay_descargas_steam_activas():
                     DESCARGA_CONTEO_VACIO = 0
                 else:
                     DESCARGA_CONTEO_VACIO += 1
-                    if DESCARGA_CONTEO_VACIO >= 2:
-                        susp_fin = bool(DESCARGA_SUSPENDER_FIN)
-                        desactivar_modo_descarga()
-                        CMD_LOCK.release()
-                        if susp_fin:
+                    if DESCARGA_CONTEO_VACIO >= 60:
+                        accion = DESCARGA_ACCION_FIN
+                        if accion == "poweroff":
+                            MODO_DESCARGA_ACTIVO = False
+                            gestionar_inhibit_descarga(False)
+                            volcar_estado_vivo_ram()
+                            subprocess.Popen(["systemctl", "poweroff"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        elif accion == "suspend":
+                            desactivar_modo_descarga(restaurar=True)
                             subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        else:
+                            desactivar_modo_descarga(restaurar=True)
                         continue
 
-            try:
-                ac_on = cargador_conectado()
-                bat_pct = leer_bateria_pct()
-                if not ac_on and 0 < bat_pct <= 15:
-                    desactivar_modo_descarga()
-                    CMD_LOCK.release()
-                    subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    continue
-            except Exception:
-                pass
+                # 2d. Vigilante dinámico: si el sistema cambió SPL o ventilador tras enchufar/desenchufar, reaplicar ahorro
+                ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
+                hw = buscar_hwmon("asus_custom_fan_curve")
+                reaplicar_dl = False
+                if os.path.exists(ruta_spl):
+                    with open(ruta_spl, "r") as f:
+                        if int(f.read().strip()) != 10:
+                            reaplicar_dl = True
+                if hw and os.path.exists(os.path.join(hw, "pwm1_enable")):
+                    with open(os.path.join(hw, "pwm1_enable"), "r") as f:
+                        if f.read().strip() != "1":
+                            reaplicar_dl = True
+                if reaplicar_dl:
+                    aplicar_hardware_descarga()
+                continue
 
-            CMD_LOCK.release()
-            continue
-
-
-        try:
+            # 3. Ciclo normal (cuando Modo Descarga NO está activo)
             est = cargar_estado_sistema()
             st = resolver_config_efectiva(est)
             ac_actual = cargador_conectado()
@@ -1413,6 +1478,7 @@ def vigilar_hardware():
                         escribir_led_rgb(rc, gc, bc, br, modo_hw=m_hw, vel=v_hw)
                         with open(CACHE_TICK_FILE, "w") as cf:
                             cf.write(firma)
+
             ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
             ruta_acpi = "/sys/firmware/acpi/platform_profile"
             mapa_acpi = {0: "low-power", 1: "balanced", 2: "performance"}
@@ -1422,10 +1488,11 @@ def vigilar_hardware():
                 w_cfg = int(st.get("tdp", 15))
                 ruta_max = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/max_value"
                 try:
-                    max_hw = int(open(ruta_max).read().strip())
+                    with open(ruta_max, "r") as f:
+                        max_hw = int(f.read().strip())
                 except Exception:
                     max_hw = 30 if ac_actual else 25
-                w_esp = min(max_hw, max(7, w_cfg))
+                w_esp = max(7, min(max_hw, w_cfg))
                 with open(ruta_spl, "r") as f:
                     if int(f.read().strip()) != w_esp:
                         necesita_restaurar = True
@@ -1438,7 +1505,8 @@ def vigilar_hardware():
             hw = buscar_hwmon("asus_custom_fan_curve")
             if not ALERTA_TERMICA_ACTIVA and hw and os.path.exists(os.path.join(hw, "pwm1_enable")):
                 mf = st.get("modo_fan", "auto")
-                en1 = open(os.path.join(hw, "pwm1_enable")).read().strip()
+                with open(os.path.join(hw, "pwm1_enable"), "r") as f:
+                    en1 = f.read().strip()
                 if (mf == "auto" and en1 != "2") or (mf in ("manual", "curva") and en1 != "1"):
                     necesita_restaurar = True
 
@@ -1450,7 +1518,6 @@ def vigilar_hardware():
                             est[k] = p[k]
                     escribir_json_atomico(CONFIG_SISTEMA, est)
                 restaurar_boot()
-
         except Exception:
             pass
         finally:
@@ -1468,8 +1535,9 @@ def volcar_estado_vivo_ram():
             "sleep_activo": SLEEP_FIN_MONOTONIC is not None and rem > 0,
             "sleep_restante_seg": rem,
             "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
-            "descarga_suspender": bool(DESCARGA_SUSPENDER_FIN),
+            "descarga_accion_fin": str(DESCARGA_ACCION_FIN),
         }
+
         tmp = "/run/ally-native-control/live_state.json.tmp"
         dst = "/run/ally-native-control/live_state.json"
         with open(tmp, "w") as f:
@@ -1597,6 +1665,8 @@ def iniciar_demonio():
                 restaurar_boot()
         threading.Thread(target=_reaplicar_rgb_arranque, daemon=True).start()
     threading.Thread(target=vigilar_hardware, daemon=True).start()
+    threading.Thread(target=vigilar_input_descarga, daemon=True).start()
+
 
     try:
 
@@ -1614,9 +1684,8 @@ def iniciar_demonio():
             except Exception:
                 pass
         if MODO_DESCARGA_ACTIVO:
-            MODO_DESCARGA_ACTIVO = False
-            gestionar_inhibit_root(False)
-            controlar_backlight_pantalla(False)
+            desactivar_modo_descarga(restaurar=False)
+
 
         # Restaurar hardware a automático al apagar (evita bloqueos ACPI/EC)
         try:
@@ -1667,7 +1736,7 @@ def cliente_socket(argv):
 
 
 def ejecutar_cli():
-    global MODO_DESCARGA_ACTIVO, DESCARGA_SUSPENDER_FIN, SLEEP_FIN_MONOTONIC, MODO_ACTUAL, JUEGO_ACTIVO_ID
+    global SLEEP_FIN_MONOTONIC, MODO_ACTUAL, JUEGO_ACTIVO_ID, MODO_DESCARGA_ACTIVO, DESCARGA_ACCION_FIN
     args = list(sys.argv)
     args.pop(0)
     if "--modo" in args:
@@ -1706,29 +1775,14 @@ def ejecutar_cli():
         elif comando in ("tdp", "perfil", "boost", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "rgb", "rgb_live", "vibracion", "smt", "bateria"):
             cancelar_alerta_termica(restaurar=False, esperar_enfriamiento=True)
 
+    if MODO_DESCARGA_ACTIVO:
+        if comando == "sync_modos":
+            sys.exit(0)
+        elif comando in ("tdp", "perfil", "boost", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "rgb", "rgb_live", "smt", "bateria"):
+            desactivar_modo_descarga(restaurar=True)
+
     if comando == "estado":
         leer_estado()
-        sys.exit(0)
-
-    comandos_permitidos_descarga = {
-        "estado", "modo_descarga", "bateria", "proteccion_termica",
-        "sync_modos", "sonido_ui", "vibracion", "rgb_tick",
-        "ayuda", "limpiar_huerfanos", "borrar_perfil_juego"
-    }
-    if MODO_DESCARGA_ACTIVO and comando not in comandos_permitidos_descarga:
-        if not (comando == "set_juego_activo" and args and args[0] == "none"):
-            desactivar_modo_descarga()
-
-
-    elif comando == "modo_descarga" and args:
-        sub = args[0]
-        if sub == "on":
-            susp = (args[1] == "1") if len(args) > 1 else True
-            activar_modo_descarga(susp)
-        elif sub == "susp" and len(args) > 1:
-            DESCARGA_SUSPENDER_FIN = (args[1] == "1")
-        else:
-            desactivar_modo_descarga()
         sys.exit(0)
 
     elif comando == "sleep_timer" and args:
@@ -1738,7 +1792,7 @@ def ejecutar_cli():
         elif sub == "set" and len(args) > 1:
             mins = max(1, int(args[1]))
             if MODO_DESCARGA_ACTIVO:
-                desactivar_modo_descarga()
+                desactivar_modo_descarga(restaurar=True)
             SLEEP_FIN_MONOTONIC = time.monotonic() + (mins * 60)
         sys.exit(0)
 
@@ -1746,6 +1800,21 @@ def ejecutar_cli():
         aid = args[0] if args else ""
         forzar_cierre_juego_root(aid)
         sys.exit(0)
+
+    elif comando == "modo_descarga" and args:
+        sub = args[0]
+        if sub == "on":
+            if len(args) > 1 and args[1] in ("none", "suspend", "poweroff"):
+                DESCARGA_ACCION_FIN = args[1]
+            activar_modo_descarga()
+        elif sub == "off":
+            desactivar_modo_descarga(restaurar=True)
+        elif sub == "accion" and len(args) > 1:
+            if args[1] in ("none", "suspend", "poweroff"):
+                DESCARGA_ACCION_FIN = args[1]
+                volcar_estado_vivo_ram()
+        sys.exit(0)
+
 
     elif comando == "sync_modos" and args:
         activo = args.pop(0) == "1"
@@ -1769,13 +1838,14 @@ def ejecutar_cli():
         est["sonido_ui"] = (args.pop(0) == "1")
         escribir_json_atomico(CONFIG_SISTEMA, est)
         sys.exit(0)
+
     elif comando == "aplicar_modo" and args:
         objetivo = "game" if args.pop(0) == "game" else "desktop"
         MODO_ACTUAL = objetivo
         if objetivo == "desktop":
             SLEEP_FIN_MONOTONIC = None
             if MODO_DESCARGA_ACTIVO:
-                desactivar_modo_descarga()
+                desactivar_modo_descarga(restaurar=False)
         est = cargar_estado_sistema()
         if not est.get("sync_modos", True):
             p = est["perfiles_modo"].get(objetivo, {})
