@@ -1115,14 +1115,12 @@ try {
                             <span id="ally-bat80-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
                         </div>
                     </div>
-                    <div id="ally-row-dl-susp" style="display: none; position: relative; justify-content: space-between; align-items: center; width: 100%; box-sizing: border-box; margin: 0 !important; background: rgba(46, 204, 113, 0.14); border: 1px solid rgba(46, 204, 113, 0.4); border-radius: 7px; padding: 6px 10px; font-size: 11px; cursor: pointer;">
-                        <span style="color: #a7f3d0;">💤 <span data-i18n="on_finish">${t("on_finish")}</span></span>
-                        <span id="ally-dlsusp-badge" style="background: #2ecc71; color: #0e141b; border-radius: 4px; padding: 3px 9px; font-weight: 700; font-size: 11px;">${t("suspend_action")} ▾</span>
-                        <div id="ally-dl-accion-menu" style="display: none; position: absolute; right: 0; top: 32px; width: 165px; background: #171d25; border: 1px solid #66c0f4; border-radius: 6px; z-index: 9999; overflow: hidden; box-shadow: 0 6px 16px rgba(0,0,0,0.75);">
-                            <div class="ally-dl-opt" data-acc="none" data-i18n="do_nothing" style="padding: 9px 12px; font-size: 12px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.08);">${t("do_nothing")}</div>
-                            <div class="ally-dl-opt" data-acc="suspend" data-i18n="suspend_action" style="padding: 9px 12px; font-size: 12px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.08);">${t("suspend_action")}</div>
-                            <div class="ally-dl-opt" data-acc="poweroff" data-i18n="poweroff_action" style="padding: 9px 12px; font-size: 12px; cursor: pointer;">${t("poweroff_action")}</div>
-                        </div>
+                    <div id="ally-row-dl-susp" style="display: none; justify-content: space-between; align-items: center; width: 100%; box-sizing: border-box; margin: 0 !important; background: rgba(46, 204, 113, 0.12); border: 1px solid rgba(46, 204, 113, 0.4); border-radius: 7px; padding: 6px 10px; font-size: 11px; cursor: pointer;">
+                        <span style="color: #a7f3d0;" data-i18n="on_finish">${t("on_finish")}</span>
+                        <span id="ally-dl-susp-badge" style="background: #2ecc71; color: #0b0e14; border-radius: 4px; padding: 3px 9px; font-weight: 700; font-size: 11px;">${t("suspend_action")}</span>
+                    </div>
+                    <div id="ally-dl-info" style="display: none; width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 7px; padding: 6px 10px; font-size: 10.5px; line-height: 1.35; color: #cbd5e1;">
+                        ⚡ <strong>Ahorro activo:</strong> TDP 10W · Ventilador silencioso · RGB apagado · Pantalla se apaga tras 15s sin toque.
                     </div>
                 </div>
                 <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
@@ -1965,29 +1963,16 @@ try {
         }
 
         const dlSuspEl = box.querySelector("#ally-row-dl-susp");
-        const dlMenuEl = box.querySelector("#ally-dl-accion-menu");
-        if (dlSuspEl && dlMenuEl) {
+        if (dlSuspEl) {
             dlSuspEl.onclick = (e) => {
                 e.stopPropagation();
-                if (e.target.closest("#ally-dl-accion-menu")) return;
-                const abrir = dlMenuEl.style.display !== "block";
-                dlMenuEl.style.display = abrir ? "block" : "none";
-                if (abrir) {
-                    const actual = dlMenuEl.querySelector(`.ally-dl-opt[data-acc="${estado.descarga_accion_fin || "suspend"}"]`) || dlMenuEl.querySelector(".ally-dl-opt");
-                    if (actual && typeof __allyEnfocarElemento === "function") __allyEnfocarElemento(actual);
-                }
-                reproducirSfx(abrir ? "ok" : "back");
+                const orden = ["none", "suspend", "poweroff"];
+                const act = estado.descarga_accion_fin || "suspend";
+                const sig = orden[(orden.indexOf(act) + 1) % orden.length];
+                iniciarTransicionDl(true, sig);
+                enviarComando({ cmd: "modo_descarga", val: "accion", accion: sig });
+                reproducirSfx("ok");
             };
-            box.querySelectorAll(".ally-dl-opt").forEach(btn => {
-                btn.onclick = (e) => {
-                  e.stopPropagation();
-                  const acc = btn.dataset.acc || "suspend";
-                  dlMenuEl.style.display = "none";
-                  iniciarTransicionDl(true, acc);
-                  enviarComando({ cmd: "modo_descarga", val: "accion", accion: acc });
-                  reproducirSfx("ok");
-              };
-            });
         }
 
         box.addEventListener("pointerdown", (ev) => {
@@ -2419,12 +2404,28 @@ try {
                 dlRow.style.pointerEvents = hayJuego ? "none" : "auto";
             }
         }
+        const dlInfo = sec.querySelector("#ally-dl-info");
+        if (dlInfo) {
+            dlInfo.style.display = estado.modo_descarga ? "block" : "none";
+        }
+
+        let cortina = document.getElementById("ally-cortina-negra");
+        if (estado.modo_descarga && estado.pantalla_apagada) {
+            if (!cortina) {
+                cortina = document.createElement("div");
+                cortina.id = "ally-cortina-negra";
+                cortina.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;background:#000000;z-index:2147483647;cursor:none;";
+                document.body.appendChild(cortina);
+            }
+            cortina.style.display = "block";
+        } else if (cortina) {
+            cortina.style.display = "none";
+        }
+
         const dlSuspBadge = sec.querySelector("#ally-dlsusp-badge");
         const dlOn = Boolean(estado.modo_descarga) && !desactivandoDescargaActivo;
         const dlSuspRow = sec.querySelector("#ally-row-dl-susp");
         if (dlSuspRow) dlSuspRow.style.display = dlOn ? "flex" : "none";
-        const dlMenuRow = sec.querySelector("#ally-dl-accion-menu");
-        if (dlMenuRow && !dlOn) dlMenuRow.style.display = "none";
 
         if (dlSuspBadge) {
             const acc = estado.descarga_accion_fin || "suspend";
@@ -2433,12 +2434,6 @@ try {
             dlSuspBadge.style.background = acc === "none" ? "#2a475e" : (acc === "poweroff" ? "#e74c3c" : "#2ecc71");
             dlSuspBadge.style.color = acc === "none" ? "#fff" : (acc === "poweroff" ? "#fff" : "#0e141b");
         }
-
-        sec.querySelectorAll(".ally-dl-opt").forEach(opt => {
-            const sel = (opt.dataset.acc || "suspend") === (estado.descarga_accion_fin || "suspend");
-            opt.style.color = sel ? "#66c0f4" : "#dcdedf";
-            opt.style.fontWeight = sel ? "700" : "500";
-        });
 
         const gpuOn = Boolean(estado.gpu_manual);
         const gpuBadge = sec.querySelector("#ally-gpu-manual-badge");

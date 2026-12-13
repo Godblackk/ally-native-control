@@ -1241,9 +1241,17 @@ def gestionar_inhibit_descarga(activar):
 
 
 def aplicar_hardware_descarga():
-    # 1. Perfil Silencioso (curva silenciosa) + TDP fijo 10/15/15W
+    # 1. Perfil ACPI Silencioso (sin escribir en CONFIG_SISTEMA) + TDP fijo 10/15/15W
     try:
-        ajustar_perfil(0)
+        ruta_acpi = "/sys/firmware/acpi/platform_profile"
+        if os.path.exists(ruta_acpi):
+            with open(ruta_acpi, "w") as f:
+                f.write("low-power")
+
+        hw = buscar_hwmon("asus_custom_fan_curve")
+        if hw:
+            cambiar_modo(carpeta_curva=hw, modo="auto")
+
         base_asus = "/sys/class/firmware-attributes/asus-armoury/attributes"
         valores_tdp = {
             "ppt_pl1_spl": "10",
@@ -1267,6 +1275,25 @@ def aplicar_hardware_descarga():
     except Exception:
         pass
 
+def desactivar_modo_descarga(restaurar=True):
+    global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, BACKLIGHT_PREVIO
+    MODO_DESCARGA_ACTIVO = False
+    DESCARGA_CONTEO_VACIO = 0
+    gestionar_inhibit_descarga(False)
+    controlar_backlight_pantalla(False)
+    BACKLIGHT_PREVIO.clear()
+    if restaurar:
+        est = cargar_estado_sistema()
+        if not est.get("sync_modos", True):
+            p = est["perfiles_modo"].get(MODO_ACTUAL, {})
+            for k in CLAVES_PERFIL:
+                if k in p:
+                    est[k] = p[k]
+            escribir_json_atomico(CONFIG_SISTEMA, est)
+        restaurar_boot()
+    volcar_estado_vivo_ram()
+
+
 
 def activar_modo_descarga():
     global MODO_DESCARGA_ACTIVO, SLEEP_FIN_MONOTONIC, ULTIMO_VISTAZO_TS, DESCARGA_CONTEO_VACIO
@@ -1280,22 +1307,25 @@ def activar_modo_descarga():
     volcar_estado_vivo_ram()
 
 
-def desactivar_modo_descarga(restaurar=True):
-    global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, BACKLIGHT_PREVIO
-    MODO_DESCARGA_ACTIVO = False
-    DESCARGA_CONTEO_VACIO = 0
-    gestionar_inhibit_descarga(False)
-    controlar_backlight_pantalla(False)
-    BACKLIGHT_PREVIO.clear()
-    if restaurar:
-        restaurar_boot()
-    volcar_estado_vivo_ram()
-
-
-
 def vigilar_input_descarga():
     global ULTIMO_VISTAZO_TS
     fds_abiertos = {}
+    palabras_validas = ("touch", "goodix", "elan", "fts", "wacom", "xbox", "asus", "steam", "gamepad", "controller", "rog", "dualsense", "dualshock")
+    palabras_ignorar = ("imu", "bmi", "gyro", "accel", "sensor", "thermal", "hda", "hdmi", "power button", "sleep button")
+
+    def es_dispositivo_valido(dev_path):
+        ev_name = os.path.basename(dev_path)
+        sys_name = f"/sys/class/input/{ev_name}/device/name"
+        try:
+            if os.path.exists(sys_name):
+                with open(sys_name, "r", encoding="utf-8", errors="ignore") as f:
+                    nombre = f.read().strip().lower()
+                if any(bad in nombre for bad in palabras_ignorar):
+                    return False
+                return any(ok in nombre for ok in palabras_validas)
+        except Exception:
+            pass
+        return False
 
     def cerrar_fds():
         for fd in list(fds_abiertos.keys()):
@@ -1306,9 +1336,10 @@ def vigilar_input_descarga():
         fds_abiertos.clear()
 
     def abrir_dispositivos():
-        # Escanea /dev/input/event* ligeros (táctil y mandos) solo mientras descarga está activo
         for dev in glob.glob("/dev/input/event*"):
             if dev in fds_abiertos.values():
+                continue
+            if not es_dispositivo_valido(dev):
                 continue
             try:
                 fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
@@ -1359,6 +1390,57 @@ def vigilar_input_descarga():
 
     cerrar_fds()
 
+
+def hay_descargas_steam_activas():
+    rutas_steamapps = [
+        "/home/deck/.local/share/Steam/steamapps",
+        os.path.expanduser("~/.local/share/Steam/steamapps"),
+    ]
+    for base in ("/run/media", "/media"):
+        if os.path.isdir(base):
+            for entry in glob.glob(os.path.join(base, "*", "steamapps")):
+                rutas_steamapps.append(entry)
+            for entry in glob.glob(os.path.join(base, "*", "*", "steamapps")):
+                rutas_steamapps.append(entry)
+
+    vistos = set()
+    for sa in rutas_steamapps:
+        real_sa = os.path.realpath(sa)
+        if real_sa in vistos or not os.path.isdir(real_sa):
+            continue
+        vistos.add(real_sa)
+        for acf in glob.glob(os.path.join(real_sa, "appmanifest_*.acf")):
+            try:
+                with open(acf, "r", encoding="utf-8", errors="ignore") as f:
+                    contenido = f.read()
+                m = re.search(r'"StateFlags"\s+"(\d+)"', contenido)
+                if m and (int(m.group(1)) & 1024):
+                    return True
+            except Exception:
+                pass
+    return False
+
+
+def preparar_hardware_suspension():
+     # Restaurar hardware a automático al apagar o suspender (evita bloqueos ACPI/EC)
+    try:
+        hw_fan = buscar_hwmon("asus_custom_fan_curve")
+        if hw_fan:
+            for n in (1, 2):
+                p = os.path.join(hw_fan, f"pwm{n}_enable")
+                if os.path.exists(p):
+                    with open(p, "w") as f:
+                        f.write("2")
+        for card in glob.glob("/sys/class/drm/card*/device/pp_od_clk_voltage"):
+            with open(card, "w") as f:
+                f.write("r")
+            with open(card, "w") as f:
+                f.write("c")
+        for dpm in glob.glob("/sys/class/drm/card*/device/power_dpm_force_performance_level"):
+            with open(dpm, "w") as f:
+                f.write("auto")
+    except Exception:
+        pass
 
 
 def vigilar_hardware():
@@ -1417,7 +1499,10 @@ def vigilar_hardware():
                             subprocess.Popen(["systemctl", "poweroff"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                         elif accion == "suspend":
                             desactivar_modo_descarga(restaurar=True)
+                            time.sleep(0.6)
+                            preparar_hardware_suspension()
                             subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
                         else:
                             desactivar_modo_descarga(restaurar=True)
                         continue
@@ -1536,7 +1621,9 @@ def volcar_estado_vivo_ram():
             "sleep_restante_seg": rem,
             "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
             "descarga_accion_fin": str(DESCARGA_ACCION_FIN),
+            "pantalla_apagada": bool(PANTALLA_APAGADA_ACTUAL),
         }
+
 
         tmp = "/run/ally-native-control/live_state.json.tmp"
         dst = "/run/ally-native-control/live_state.json"
@@ -1685,33 +1772,15 @@ def iniciar_demonio():
                 pass
         if MODO_DESCARGA_ACTIVO:
             desactivar_modo_descarga(restaurar=False)
-
-
-        # Restaurar hardware a automático al apagar (evita bloqueos ACPI/EC)
         try:
             if CMD_LOCK.acquire(timeout=1.5):
                 try:
-                    # 1. Ventiladores a auto (pwm1_enable = 2, pwm2_enable = 2)
-                    hw_fan = buscar_hwmon("asus_custom_fan_curve")
-                    if hw_fan:
-                        for n in (1, 2):
-                            p = os.path.join(hw_fan, f"pwm{n}_enable")
-                            if os.path.exists(p):
-                                with open(p, "w") as f:
-                                    f.write("2")
-                    # 2. Reloj de GPU a auto ("r" y "c" en pp_od_clk_voltage)
-                    for card in glob.glob("/sys/class/drm/card*/device/pp_od_clk_voltage"):
-                        with open(card, "w") as f:
-                            f.write("r")
-                        with open(card, "w") as f:
-                            f.write("c")
-                    for dpm in glob.glob("/sys/class/drm/card*/device/power_dpm_force_performance_level"):
-                        with open(dpm, "w") as f:
-                            f.write("auto")
+                    preparar_hardware_suspension()
                 finally:
                     CMD_LOCK.release()
         except Exception:
             pass
+
 
 
 def cliente_socket(argv):
