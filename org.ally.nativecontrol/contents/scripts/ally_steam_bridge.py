@@ -5,6 +5,7 @@ import os
 import subprocess
 import time
 import urllib.request
+import http.client
 import websockets
 import shutil
 import base64
@@ -177,12 +178,28 @@ def sincronizar_mangohud_n2():
 
 
 
+_cef_http_conn = None
+
 def obtener_targets():
-    try:
-        with urllib.request.urlopen("http://localhost:8080/json", timeout=1.5) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        return []
+    global _cef_http_conn
+    for _ in range(2):
+        try:
+            if _cef_http_conn is None:
+                _cef_http_conn = http.client.HTTPConnection("127.0.0.1", 8080, timeout=1.0)
+            _cef_http_conn.request("GET", "/json")
+            resp = _cef_http_conn.getresponse()
+            data = resp.read()
+            if resp.status == 200:
+                return json.loads(data)
+        except Exception:
+            try:
+                if _cef_http_conn is not None:
+                    _cef_http_conn.close()
+            except Exception:
+                pass
+            _cef_http_conn = None
+    return []
+
 
 
 def ejecutar_ally(args, modo="game"):
@@ -410,7 +427,7 @@ def detectar_appid_en_proc():
 
 
 def cargar_bloque_i18n():
-    """Lee ui/i18n.js una única vez al arrancar y devuelve el bloque JS STRINGS y el idioma del sistema."""
+    """Lee ui/i18n.js una única vez al arrancar y devuelve el bloque JS STRINGS y el idioma activo."""
     ruta_i18n = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ui", "i18n.js"))
     try:
         with open(ruta_i18n, "r", encoding="utf-8") as f:
@@ -421,12 +438,65 @@ def cargar_bloque_i18n():
     except Exception:
         bloque_strings = "var STRINGS = { en: {} };"
 
-    locale_sys = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "en"
-    lang = locale_sys.lower()[:2]
+    # 1. Intentar leer el idioma configurado en Steam
+    mapa_steam = {
+        "spanish": "es", "latam": "es", "english": "en",
+        "portuguese": "pt", "brazilian": "pt", "french": "fr",
+        "german": "de", "japanese": "ja", "schinese": "zh", "tchinese": "zh"
+    }
+    lang = ""
+    try:
+        reg_path = os.path.expanduser("~/.steam/registry.vdf")
+        if os.path.exists(reg_path):
+            with open(reg_path, "r", encoding="utf-8", errors="ignore") as f:
+                m = re.search(r'"Language"\s+"([^"]+)"', f.read(), re.IGNORECASE)
+                if m:
+                    lang = mapa_steam.get(m.group(1).lower(), "")
+    except Exception:
+        pass
+
+    # 2. Fallback al locale del sistema (o 'en' si no es válido)
+    if not lang:
+        locale_sys = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "en"
+        cand = locale_sys.lower()[:2]
+        lang = cand if cand.isalpha() and cand != "c." else "en"
+
     return lang, bloque_strings
 
-
 LANG_UI, JS_STRINGS_I18N = cargar_bloque_i18n()
+
+
+ICONO_ALLY_PNG = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "icons", "logo-ally.png"))
+ICONO_ALLY_DATA_URI = ""
+try:
+    with open(ICONO_ALLY_PNG, "rb") as f:
+        ICONO_ALLY_DATA_URI = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
+except Exception:
+    pass
+
+
+def _obtener_textos_alertas():
+    for cod in (LANG_UI, "en"):
+        m_lang = re.search(rf'["\']?{cod}["\']?\s*:\s*\{{', JS_STRINGS_I18N)
+        if m_lang:
+            sub = JS_STRINGS_I18N[m_lang.end():]
+            def _clave(k, default):
+                m = re.search(rf'["\']?{k}["\']?\s*:\s*["\']([^"\']+)["\']', sub)
+                return m.group(1) if m else default
+            return {
+                "thermal_title": _clave("toast_thermal_title", "Thermal Protection Active"),
+                "thermal_body": _clave("toast_thermal_body", "Temperature ≥90 °C: fans set to Turbo and Boost disabled."),
+                "sleep_title": _clave("toast_sleep_title", "Sleep Timer"),
+                "sleep_body": _clave("toast_sleep_body", "Console will suspend in 1 minute."),
+            }
+    return {
+        "thermal_title": "Thermal Protection Active",
+        "thermal_body": "Temperature ≥90 °C: fans set to Turbo and Boost disabled.",
+        "sleep_title": "Sleep Timer",
+        "sleep_body": "Console will suspend in 1 minute.",
+    }
+
+TEXTOS_ALERTAS = _obtener_textos_alertas()
 
 
 
@@ -3548,6 +3618,175 @@ async def sincronizar_cortina_steam(targets):
     if hubo_toque:
         await asyncio.to_thread(enviar_socket_rapido, ["modo_descarga", "vistazo"])
 
+
+_live_state_mtime = 0
+_live_state_cache = {}
+
+def _leer_live_state():
+    global _live_state_mtime, _live_state_cache
+    ruta = "/run/ally-native-control/live_state.json"
+    try:
+        mtime = os.stat(ruta).st_mtime_ns
+        if mtime != _live_state_mtime:
+            with open(ruta, "r", encoding="utf-8") as f:
+                _live_state_cache = json.load(f)
+            _live_state_mtime = mtime
+    except Exception:
+        _live_state_mtime = 0
+        _live_state_cache = {}
+    return _live_state_cache
+
+async def _cdp_eval(ws, expr: str, timeout: float = 1.5):
+    await ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": expr}}))
+    await asyncio.wait_for(ws.recv(), timeout=timeout)
+
+
+
+
+
+_alerta_termica_previa = False
+_alerta_sueno_enviada = False
+
+async def disparar_banner_steam(targets, titulo: str, cuerpo: str, bg_color: str):
+    ws_toast = next((t["webSocketDebuggerUrl"] for t in targets if t.get("title", "").startswith("notificationtoasts_")), None)
+    ws_shared = next((t["webSocketDebuggerUrl"] for t in targets if t.get("title") == "SharedJSContext"), None)
+    if not ws_toast or not ws_shared:
+        return False
+
+    titulo_js = json.dumps(titulo.upper())
+    cuerpo_js = json.dumps(cuerpo)
+    color_js = json.dumps(bg_color)
+    icon_js = json.dumps(ICONO_ALLY_DATA_URI)
+
+    js_hook = rf"""(() => {{
+        const aplicarEstilo = () => {{
+            const nodes = Array.from(document.querySelectorAll("div")).filter(el => {{
+                const bg = getComputedStyle(el).backgroundColor;
+                const m = bg && bg.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+                return m && Number(m[1]) > 200 && Number(m[2]) > 150 && Number(m[3]) < 100;
+            }});
+            if (nodes.length === 0) return false;
+
+            const box = nodes[nodes.length - 1];
+            box.style.setProperty("background", {color_js}, "important");
+            box.style.setProperty("border-radius", "12px", "important");
+            box.style.setProperty("border", "1px solid rgba(255, 255, 255, 0.18)", "important");
+            box.style.setProperty("box-shadow", "0 10px 28px rgba(0, 0, 0, 0.55)", "important");
+            box.style.setProperty("padding", "12px 16px", "important");
+            box.style.setProperty("color", "#ffffff", "important");
+
+            const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+            const texts = [];
+            let n;
+            while ((n = walker.nextNode())) {{
+                if (n.nodeValue.trim()) texts.push(n);
+            }}
+            if (texts[0]) {{
+                texts[0].nodeValue = {titulo_js};
+                texts[0].parentElement.style.setProperty("font-size", "13px", "important");
+                texts[0].parentElement.style.setProperty("font-weight", "700", "important");
+                texts[0].parentElement.style.setProperty("line-height", "1.2", "important");
+            }}
+            if (texts[1]) {{
+                texts[1].nodeValue = {cuerpo_js};
+                texts[1].parentElement.style.setProperty("font-size", "11.5px", "important");
+                texts[1].parentElement.style.setProperty("opacity", "0.92", "important");
+                texts[1].parentElement.style.setProperty("line-height", "1.2", "important");
+            }}
+
+
+            box.querySelectorAll("*").forEach(c => {{
+                c.style.setProperty("color", "#ffffff", "important");
+            }});
+
+            const oldSvg = box.querySelector("svg");
+            if (oldSvg && {icon_js}) {{
+                const iconWrap = document.createElement("div");
+                iconWrap.style.cssText = "background: rgba(0,0,0,0.28); padding: 6px; border-radius: 10px; display: flex; align-items: center; justify-content: center; margin-right: 12px; flex-shrink: 0;";
+                const img = document.createElement("img");
+                img.src = {icon_js};
+                img.style.cssText = "width: 28px; height: 28px; border-radius: 6px; object-fit: contain;";
+                iconWrap.appendChild(img);
+                oldSvg.replaceWith(iconWrap);
+            }}
+            return true;
+        }};
+
+        if (aplicarEstilo()) return "applied_now";
+
+        const obs = new MutationObserver(() => {{
+            if (aplicarEstilo()) obs.disconnect();
+        }});
+        obs.observe(document.body, {{ childList: true, subtree: true, attributes: true }});
+        setTimeout(() => obs.disconnect(), 4000);
+        return "hook_ok";
+    }})()"""
+
+
+    js_trigger = """(() => {
+        const ns = window.NotificationStore;
+        if (!ns) return "no_ns";
+        ns.m_bShowedHighBatteryTempNotification = false;
+        ns.OnBatteryTemperatureChange(92);
+        ns.m_bShowedHighBatteryTempNotification = false;
+        setTimeout(() => ns.RemoveFromTrayWhere(n => n.eType >= 41 && n.eType <= 44), 300);
+        return "triggered";
+    })()"""
+
+    try:
+        async with websockets.connect(ws_toast, open_timeout=1.5) as w1, websockets.connect(ws_shared, open_timeout=1.5) as w2:
+            await _cdp_eval(w1, js_hook)
+            await _cdp_eval(w2, js_trigger)
+            await asyncio.sleep(0.25)
+        return True
+    except Exception:
+        return False
+
+
+
+
+async def sincronizar_alertas(targets):
+    global _alerta_termica_previa, _alerta_sueno_enviada
+
+    en_modo_juego = any(t.get("title", "").startswith("QuickAccess_") for t in (targets or []))
+    if not en_modo_juego:
+        _alerta_termica_previa = False
+        _alerta_sueno_enviada = False
+        return
+
+    termica_activa = os.path.exists("/run/ally-native-control/alerta_termica")
+    sleep_activo = False
+    sleep_restante = 0
+
+    live = _leer_live_state()
+    sleep_activo = bool(live.get("sleep_activo", False))
+    sleep_restante = int(live.get("sleep_restante_seg", 0))
+
+
+    # 1. Alerta de Protección Térmica (roja)
+    if termica_activa and not _alerta_termica_previa:
+        await disparar_banner_steam(
+            targets,
+            TEXTOS_ALERTAS["thermal_title"],
+            TEXTOS_ALERTAS["thermal_body"],
+            "linear-gradient(135deg, #b91c1c 0%, #7f1d1d 100%)",
+        )
+    _alerta_termica_previa = termica_activa
+
+    # 2. Alerta de Temporizador de Sueño <= 60s (azul)
+    if sleep_activo and 0 < sleep_restante <= 60:
+        if not _alerta_sueno_enviada:
+            await disparar_banner_steam(
+                targets,
+                TEXTOS_ALERTAS["sleep_title"],
+                TEXTOS_ALERTAS["sleep_body"],
+                "linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%)",
+            )
+            _alerta_sueno_enviada = True
+    elif not sleep_activo or sleep_restante > 60:
+        _alerta_sueno_enviada = False
+
+
 async def bucle_principal():
     tareas_activas = {}
     entorno_anterior = None
@@ -3580,6 +3819,7 @@ async def bucle_principal():
             prev_mono = now_mono
             targets = await asyncio.to_thread(obtener_targets)
             await sincronizar_cortina_steam(targets)
+            await sincronizar_alertas(targets)
             urls_actuales = set()
             for t in targets:
                 title = t.get("title", "")

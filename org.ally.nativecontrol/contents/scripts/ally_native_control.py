@@ -117,8 +117,17 @@ def soporta_rgb():
     return HW_INFO["soporta_rgb"]
 
 def soporta_vibracion():
+    global _VIBRACION_CACHE
+    if _VIBRACION_CACHE is not None:
+        return _VIBRACION_CACHE
+    for inp in glob.glob("/sys/class/input/event*"):
+        uevent = leer_texto(os.path.join(inp, "device", "uevent")).upper()
+        if "00000B05" in uevent:
+            _VIBRACION_CACHE = True
+            return True
+    _VIBRACION_CACHE = False
+    return False
 
-    return any(os.path.exists(p) for p in glob.glob("/sys/bus/hid/devices/*0B05*/vibration_intensity"))
 
 
 _FF_LOCK = threading.Lock()
@@ -214,16 +223,42 @@ def ajustar_vibracion(pct, activa=True, probar=""):
         threading.Thread(target=emitir_pulso_vibracion, args=(pct,), daemon=True).start()
 
 
+_HWMON_CACHE = {}
+_NODO_GPU_CACHE = None
+_RUTA_CARGADOR_CACHE = None
 
 def buscar_hwmon(nombre_objetivo):
-    for archivo_name in glob.glob("/sys/class/hwmon/hwmon*/name"):
-        try:
-            with open(archivo_name, "r") as f:
-                if f.read().strip() == nombre_objetivo:
-                    return os.path.dirname(archivo_name)
-        except Exception:
-            pass
+    ruta_cache = _HWMON_CACHE.get(nombre_objetivo)
+    if ruta_cache and os.path.isdir(ruta_cache):
+        return ruta_cache
+    for ruta in glob.glob("/sys/class/hwmon/hwmon*"):
+        if leer_texto(os.path.join(ruta, "name")) == nombre_objetivo:
+            _HWMON_CACHE[nombre_objetivo] = ruta
+            return ruta
     return None
+
+def buscar_nodo_gpu():
+    global _NODO_GPU_CACHE
+    if _NODO_GPU_CACHE and os.path.isdir(_NODO_GPU_CACHE):
+        return _NODO_GPU_CACHE
+    for d in sorted(glob.glob("/sys/class/drm/card*/device")):
+        if os.path.exists(os.path.join(d, "pp_od_clk_voltage")) or os.path.exists(os.path.join(d, "power_dpm_force_performance_level")):
+            _NODO_GPU_CACHE = d
+            return d
+    return None
+
+def cargador_conectado():
+    global _RUTA_CARGADOR_CACHE
+    if _RUTA_CARGADOR_CACHE and os.path.exists(_RUTA_CARGADOR_CACHE):
+        return leer_entero(_RUTA_CARGADOR_CACHE, 0) == 1
+    for ps in glob.glob("/sys/class/power_supply/*"):
+        if leer_texto(os.path.join(ps, "type")) == "Mains":
+            ruta_online = os.path.join(ps, "online")
+            if os.path.exists(ruta_online):
+                _RUTA_CARGADOR_CACHE = ruta_online
+                return leer_entero(ruta_online, 0) == 1
+    return False
+
 
 
 def leer_temp_apu():
@@ -239,21 +274,6 @@ def leer_temp_apu():
                 pass
     return 0
 
-
-def escribir_json_atomico(ruta, datos):
-    ruta_tmp = f"{ruta}.tmp"
-    try:
-        with open(ruta_tmp, "w") as f:
-            json.dump(datos, f, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(ruta_tmp, ruta)
-    except Exception:
-        try:
-            if os.path.exists(ruta_tmp):
-                os.remove(ruta_tmp)
-        except Exception:
-            pass
 
 
 def leer_estado():
@@ -493,17 +513,6 @@ def ajustar_bateria(limite_80):
     guardar_estado_sistema("bateria_80", limite_80 == "1")
 
 
-def buscar_nodo_gpu():
-    for card in sorted(glob.glob("/sys/class/drm/card*/device")):
-        try:
-            with open(os.path.join(card, "vendor"), "r") as f:
-                if f.read().strip() == "0x1002":
-                    return card
-        except Exception:
-            pass
-    return None
-
-
 def leer_rango_gpu():
     nodo = buscar_nodo_gpu()
     if not nodo:
@@ -574,17 +583,6 @@ def ajustar_gpu(manual, mhz=None):
         guardar_estado_sistema("gpu_max", mhz_limpio)
 
 
-def cargador_conectado():
-    for fuente in glob.glob("/sys/class/power_supply/*"):
-        try:
-            with open(os.path.join(fuente, "type"), "r") as f:
-                if f.read().strip() == "Mains":
-                    with open(os.path.join(fuente, "online"), "r") as fo:
-                        return fo.read().strip() == "1"
-        except Exception:
-            pass
-    return False
-
 
 def ajustar_perfil(indice):
     idx = int(indice) if 0 <= int(indice) <= 2 else 1
@@ -623,24 +621,61 @@ def obtener_perfil_juego_activo(estado):
         return pj
     return None
 
+_CFG_CACHE = None
+_CFG_MTIME_NS = -1
+_ULTIMO_LIVE_STATE = None
+
 def cargar_estado_sistema():
-    estado = {}
-    if os.path.exists(CONFIG_SISTEMA):
+    global _CFG_CACHE, _CFG_MTIME_NS
+    try:
+        mtime = os.stat(CONFIG_SISTEMA).st_mtime_ns
+        if _CFG_CACHE is not None and mtime == _CFG_MTIME_NS:
+            return dict(_CFG_CACHE)
+        with open(CONFIG_SISTEMA, "r", encoding="utf-8") as f:
+            datos = json.load(f)
+            if isinstance(datos, dict):
+                _CFG_CACHE = dict(datos)
+                _CFG_MTIME_NS = mtime
+                return dict(datos)
+    except Exception:
+        pass
+    return {}
+
+def escribir_json_atomico(ruta, datos, modo=0o644):
+    global _CFG_CACHE, _CFG_MTIME_NS
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    tmp = f"{ruta}.tmp.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(datos, f, indent=2)
+    os.chmod(tmp, modo)
+    os.replace(tmp, ruta)
+    if ruta == CONFIG_SISTEMA and isinstance(datos, dict):
+        _CFG_CACHE = dict(datos)
         try:
-            with open(CONFIG_SISTEMA, "r") as f:
-                estado = json.load(f)
+            _CFG_MTIME_NS = os.stat(CONFIG_SISTEMA).st_mtime_ns
         except Exception:
-            estado = {}
-    estado.setdefault("sync_modos", True)
-    if not isinstance(estado.get("perfiles_modo"), dict):
-        base = {k: estado[k] for k in CLAVES_PERFIL if k in estado}
-        estado["perfiles_modo"] = {"desktop": dict(base), "game": dict(base)}
-    for m in ("desktop", "game"):
-        if not isinstance(estado["perfiles_modo"].get(m), dict):
-            estado["perfiles_modo"][m] = {k: estado[k] for k in CLAVES_PERFIL if k in estado}
-    if not isinstance(estado.get("perfiles_juego"), dict):
-        estado["perfiles_juego"] = {}
-    return estado
+            pass
+
+def volcar_estado_vivo_ram():
+    global _ULTIMO_LIVE_STATE
+    try:
+        restante = 0
+        if SLEEP_TIMER_ACTIVO and SLEEP_TIMER_FIN > 0:
+            restante = max(0, int(SLEEP_TIMER_FIN - time.monotonic()))
+        datos = {
+            "sleep_activo": bool(SLEEP_TIMER_ACTIVO),
+            "sleep_restante_seg": restante,
+            "sleep_accion": SLEEP_TIMER_ACCION,
+            "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
+            "descarga_accion": MODO_DESCARGA_ACCION,
+        }
+        if datos == _ULTIMO_LIVE_STATE:
+            return
+        escribir_json_atomico(LIVE_STATE_RUN, datos, 0o644)
+        _ULTIMO_LIVE_STATE = datos
+    except Exception:
+        pass
+
 
 
 def guardar_estado_sistema(clave, valor):
@@ -699,8 +734,31 @@ def calibrar_color_mcu(r, g, b):
     return r, g_cal, b_cal
 
 
+
+_HIDRAW_RGB_CACHE = None
+
+def _obtener_hidraw_rgb():
+    global _HIDRAW_RGB_CACHE
+    if _HIDRAW_RGB_CACHE and os.path.exists(_HIDRAW_RGB_CACHE):
+        return _HIDRAW_RGB_CACHE
+    for h in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        try:
+            with open(os.path.join(h, "device", "uevent"), "r") as f:
+                uev = f.read()
+            if "0003:00000B05:00001B4C" in uev or "0003:00000B05:00001ABE" in uev:
+                dev = "/dev/" + os.path.basename(h)
+                if os.path.exists(dev):
+                    _HIDRAW_RGB_CACHE = dev
+                    return dev
+        except Exception:
+            pass
+    return None
+
 def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2, actualizar_energia=True):
     if not soporta_rgb():
+        return
+    dev = _obtener_hidraw_rgb()
+    if not dev:
         return
     pct = max(0, min(100, int(brillo_pct)))
     factor = pct / 100.0
@@ -709,42 +767,38 @@ def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2, actualizar_energi
     g_out = int(round(g_c * factor))
     b_out = int(round(b_c * factor))
     modo_efectivo = 0x00 if pct == 0 else modo_hw
-    vel_byte = VELOCIDADES_AURA.get(int(vel), 0xEB)
+    vel_byte = VELOCIDADES_AURA.get(int(vel), 0xE0)
 
     pkt_color = bytearray(64)
     pkt_color[:12] = bytes([0x5A, 0xB3, 0x00, modo_efectivo, r_out, g_out, b_out, vel_byte, 0x00, 0x00, 0x00, 0x00])
 
-    # 0x00 = Todo apagado | 0x0B = Encendido + Uso + Apagado (Suspensión siempre apagada)
-    power_mask = 0x00 if pct == 0 else 0x0B
+    # 0x00 = Todo apagado | 0x08 = Encendido + Uso + Apagado (Suspensión siempre apagada)
+    power_mask = 0x08 if pct > 0 else 0x00
     pkt_power = bytearray(64)
-    pkt_power[:5] = bytes([0x5D, 0xD1, 0x09, 0x01, power_mask])
+    pkt_power[:5] = bytes([0x5D, 0xD1, 0x03, 0x01, power_mask])
 
     pkt_apply = bytearray(64)
     pkt_apply[:2] = bytes([0x5A, 0xB5])
 
     HIDIOCSFEATURE_64 = 0xC0404806
 
-    for h in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+    try:
+        fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
         try:
-            with open(os.path.join(h, "device/uevent"), "r") as f:
-                uev = f.read()
-            if "0003:00000B05:00001B4C" in uev or "0003:00000B05:00001ABE" in uev:
-                dev = "/dev/" + os.path.basename(h)
-                fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
+            os.write(fd, pkt_color)
+            if actualizar_energia:
+                time.sleep(0.015)
                 try:
-                    os.write(fd, pkt_color)
-                    if actualizar_energia:
-                        time.sleep(0.015)
-                        try:
-                            fcntl.ioctl(fd, HIDIOCSFEATURE_64, pkt_power)
-                            time.sleep(0.015)
-                        except OSError:
-                            pass
-                        os.write(fd, pkt_apply)
-                finally:
-                    os.close(fd)
-        except Exception:
-            pass
+                    fcntl.ioctl(fd, HIDIOCSFEATURE_64, pkt_power)
+                    time.sleep(0.015)
+                except OSError:
+                    pass
+            os.write(fd, pkt_apply)
+        finally:
+            os.close(fd)
+    except Exception:
+        pass
+
 
 
 def ajustar_rgb(modo, r, g, b, brillo_pct, activo=True, vel=2):
@@ -1400,7 +1454,10 @@ def vigilar_input_descarga():
     cerrar_fds()
 
 
-def hay_descargas_steam_activas():
+_ULTIMO_CHECK_DESCARGAS_TS = 0.0
+_ULTIMO_RESULTADO_DESCARGAS = False
+
+def _escanear_descargas_steam():
     rutas_steamapps = []
     for home_dir in glob.glob("/home/*"):
         rutas_steamapps.append(os.path.join(home_dir, ".local/share/Steam/steamapps"))
@@ -1442,6 +1499,14 @@ def hay_descargas_steam_activas():
                 pass
     return False
 
+def hay_descargas_steam_activas():
+    global _ULTIMO_CHECK_DESCARGAS_TS, _ULTIMO_RESULTADO_DESCARGAS
+    ahora = time.monotonic()
+    if (ahora - _ULTIMO_CHECK_DESCARGAS_TS) < 3.0:
+        return _ULTIMO_RESULTADO_DESCARGAS
+    _ULTIMO_CHECK_DESCARGAS_TS = ahora
+    _ULTIMO_RESULTADO_DESCARGAS = _escanear_descargas_steam()
+    return _ULTIMO_RESULTADO_DESCARGAS
 
 
 def preparar_hardware_suspension():
@@ -1643,30 +1708,6 @@ def vigilar_hardware():
             CMD_LOCK.release()
             volcar_estado_vivo_ram()
 
-
-def volcar_estado_vivo_ram():
-    try:
-        os.makedirs("/run/ally-native-control", exist_ok=True)
-        rem = 0
-        if SLEEP_FIN_MONOTONIC is not None:
-            rem = max(0, int(SLEEP_FIN_MONOTONIC - time.monotonic()))
-        datos = {
-            "sleep_activo": SLEEP_FIN_MONOTONIC is not None and rem > 0,
-            "sleep_restante_seg": rem,
-            "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
-            "descarga_accion_fin": str(DESCARGA_ACCION_FIN),
-            "pantalla_apagada": bool(PANTALLA_APAGADA_ACTUAL),
-        }
-
-
-        tmp = "/run/ally-native-control/live_state.json.tmp"
-        dst = "/run/ally-native-control/live_state.json"
-        with open(tmp, "w") as f:
-            json.dump(datos, f)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, dst)
-    except Exception:
-        pass
 
 
 def obtener_gid_socket():

@@ -113,22 +113,12 @@ PlasmoidItem {
 
     property string scriptPath: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/plasma/plasmoids/org.ally.nativecontrol/contents/scripts/estado.sh"
 
-    // Guarda todos los ajustes actuales en Plasma
+    // Guarda solo el estado visual de la interfaz en Plasma
     function guardarConfig() {
-        Plasmoid.configuration.modoActual = root.modoActual
         Plasmoid.configuration.vistaCurva = root.vistaCurva
-        Plasmoid.configuration.vincularFans = root.vincularFans
-        Plasmoid.configuration.velAmbos = root.velAmbos
-        Plasmoid.configuration.velCpu = root.velCpu
-        Plasmoid.configuration.velGpu = root.velGpu
-        Plasmoid.configuration.curvaGuardada = root.curvaPuntos.join(",")
         Plasmoid.configuration.tabActual = root.tabActual
-        Plasmoid.configuration.perfilEnergia = root.perfilEnergia
-        Plasmoid.configuration.tdpManual = root.tdpManual
-        Plasmoid.configuration.tdpWatts = root.tdpWatts
-        Plasmoid.configuration.cpuBoost = root.cpuBoost
-        Plasmoid.configuration.cuidadoBateria = root.cuidadoBateria
     }
+
 
     function aplicarTodoEnergia() {
         pausarSync()
@@ -167,6 +157,7 @@ PlasmoidItem {
         engine: "executable"
         connectedSources: Array()
         onNewData: (sourceName, data) => {
+            if (sourceName.indexOf("estado") !== -1) root.estadoEnCurso = false
             if (sourceName.indexOf("estado") !== -1 && data.stdout) {
                 try {
                     let info = JSON.parse(data.stdout)
@@ -252,15 +243,20 @@ PlasmoidItem {
         }
     }
 
+    property bool estadoEnCurso: false
+
     function ejecutarComando(args) {
         if (args === "estado") {
-            let rutaSh = scriptPath.toString().replace("file://", "")
-            ejecutor.connectSource("/bin/bash \"" + rutaSh + "\"")
+            if (root.estadoEnCurso) return
+                root.estadoEnCurso = true
+                let rutaSh = scriptPath.toString().replace("file://", "")
+                ejecutor.connectSource("/bin/bash \"" + rutaSh + "\"")
         } else {
             pausarSync()
             ejecutor.connectSource("/usr/bin/python3 /etc/ally-native-control/ally_native_control.py --modo desktop " + args)
         }
     }
+
 
     function aplicarPreset(porcentaje) {
         root.vincularFans = true
@@ -292,14 +288,15 @@ PlasmoidItem {
     }
 
     Timer {
-        interval: root.expanded ? 1000 : 5000
+        interval: root.expanded ? 1000 : (root.cpuTemp >= 80 ? 2500 : 8000)
         running: root.visible && !root.bloqueadoSync
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            ejecutarComando("estado")
+            if (!root.estadoEnCurso) ejecutarComando("estado")
         }
     }
+
 
     compactRepresentation: Kirigami.Icon {
         source: root.tdpManual ? Qt.resolvedUrl("../icons/manual.svg") :
@@ -1064,10 +1061,10 @@ PlasmoidItem {
                                 Connections {
                                     target: root
                                     function onCurvaPuntosChanged() {
-                                        graficoCanvas.requestPaint()
+                                        if (root.expanded && graficoCanvas.visible) graficoCanvas.requestPaint()
                                     }
                                     function onCpuTempChanged() {
-                                        if (graficoCanvas.visible) graficoCanvas.requestPaint()
+                                        if (root.expanded && graficoCanvas.visible) graficoCanvas.requestPaint()
                                     }
                                 }
 
