@@ -15,6 +15,8 @@ import threading
 import time
 import struct
 import select
+import re
+
 
 
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
@@ -856,6 +858,8 @@ def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
 
 
 def restaurar_boot():
+    if MODO_DESCARGA_ACTIVO:
+        return
     if not os.path.exists(CONFIG_SISTEMA):
         return
     estado = resolver_config_efectiva()
@@ -1240,17 +1244,20 @@ def gestionar_inhibit_descarga(activar):
             INHIBIT_DESCARGA_PROC = None
 
 
-def aplicar_hardware_descarga():
+def aplicar_hardware_descarga(incluir_rgb=True):
     # 1. Perfil ACPI Silencioso (sin escribir en CONFIG_SISTEMA) + TDP fijo 10/15/15W
     try:
         ruta_acpi = "/sys/firmware/acpi/platform_profile"
         if os.path.exists(ruta_acpi):
-            with open(ruta_acpi, "w") as f:
-                f.write("low-power")
+            with open(ruta_acpi, "r") as f:
+                actual_acpi = f.read().strip()
+            if actual_acpi != "low-power":
+                with open(ruta_acpi, "w") as f:
+                    f.write("low-power")
 
         hw = buscar_hwmon("asus_custom_fan_curve")
         if hw:
-            cambiar_modo(carpeta_curva=hw, modo="auto")
+            aplicar_puntos(hw, ("pwm1", "pwm2"), [15, 15, 15, 15, 15, 35, 60, 85])
 
         base_asus = "/sys/class/firmware-attributes/asus-armoury/attributes"
         valores_tdp = {
@@ -1266,14 +1273,16 @@ def aplicar_hardware_descarga():
     except Exception:
         pass
 
-    # 2. Apagar RGB y Sticks
-    try:
-        if soporta_rgb():
-            escribir_led_rgb(0, 0, 0, 0, modo_hw=0x00, vel=2)
-            with open(CACHE_TICK_FILE, "w") as cf:
-                cf.write("0,0,0,0,0")
-    except Exception:
-        pass
+    # 2. Apagar RGB y Sticks (solo al activar, nunca en reaplicaciones dinámicas)
+    if incluir_rgb:
+        try:
+            if soporta_rgb():
+                escribir_led_rgb(0, 0, 0, 0, modo_hw=0x00, vel=2)
+                with open(CACHE_TICK_FILE, "w") as cf:
+                    cf.write("0,0,0,0,0")
+        except Exception:
+            pass
+
 
 def desactivar_modo_descarga(restaurar=True):
     global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, BACKLIGHT_PREVIO
@@ -1392,10 +1401,11 @@ def vigilar_input_descarga():
 
 
 def hay_descargas_steam_activas():
-    rutas_steamapps = [
-        "/home/deck/.local/share/Steam/steamapps",
-        os.path.expanduser("~/.local/share/Steam/steamapps"),
-    ]
+    rutas_steamapps = []
+    for home_dir in glob.glob("/home/*"):
+        rutas_steamapps.append(os.path.join(home_dir, ".local/share/Steam/steamapps"))
+        rutas_steamapps.append(os.path.join(home_dir, ".steam/steam/steamapps"))
+        rutas_steamapps.append(os.path.join(home_dir, ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps"))
     for base in ("/run/media", "/media"):
         if os.path.isdir(base):
             for entry in glob.glob(os.path.join(base, "*", "steamapps")):
@@ -1404,11 +1414,23 @@ def hay_descargas_steam_activas():
                 rutas_steamapps.append(entry)
 
     vistos = set()
+    ahora = time.time()
     for sa in rutas_steamapps:
         real_sa = os.path.realpath(sa)
         if real_sa in vistos or not os.path.isdir(real_sa):
             continue
         vistos.add(real_sa)
+        # 1. Revisar carpeta downloading/ (si hay archivos/carpetas modificados recientemente)
+        dl_dir = os.path.join(real_sa, "downloading")
+        if os.path.isdir(dl_dir):
+            try:
+                for item in os.listdir(dl_dir):
+                    ruta_item = os.path.join(dl_dir, item)
+                    if (ahora - os.path.getmtime(ruta_item)) < 25:
+                        return True
+            except Exception:
+                pass
+        # 2. Revisar StateFlags en appmanifest_*.acf (bit 1024 = UpdateRunning)
         for acf in glob.glob(os.path.join(real_sa, "appmanifest_*.acf")):
             try:
                 with open(acf, "r", encoding="utf-8", errors="ignore") as f:
@@ -1419,6 +1441,7 @@ def hay_descargas_steam_activas():
             except Exception:
                 pass
     return False
+
 
 
 def preparar_hardware_suspension():
@@ -1481,7 +1504,11 @@ def vigilar_hardware():
                 # 2b. Protección de batería <= 15% sin cargador
                 bat_pct, cargando = leer_bateria_vivo()
                 if not cargando and bat_pct <= 15:
-                    desactivar_modo_descarga(restaurar=True)
+                    MODO_DESCARGA_ACTIVO = False
+                    controlar_backlight_pantalla(False)
+                    gestionar_inhibit_descarga(False)
+                    volcar_estado_vivo_ram()
+                    time.sleep(0.4)
                     subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     continue
 
@@ -1497,31 +1524,38 @@ def vigilar_hardware():
                             gestionar_inhibit_descarga(False)
                             volcar_estado_vivo_ram()
                             subprocess.Popen(["systemctl", "poweroff"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            continue
                         elif accion == "suspend":
-                            desactivar_modo_descarga(restaurar=True)
-                            time.sleep(0.6)
-                            preparar_hardware_suspension()
+                            MODO_DESCARGA_ACTIVO = False
+                            controlar_backlight_pantalla(False)
+                            gestionar_inhibit_descarga(False)
+                            volcar_estado_vivo_ram()
+                            time.sleep(0.4)
                             subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            continue
 
                         else:
                             desactivar_modo_descarga(restaurar=True)
                         continue
 
-                # 2d. Vigilante dinámico: si el sistema cambió SPL o ventilador tras enchufar/desenchufar, reaplicar ahorro
-                ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
-                hw = buscar_hwmon("asus_custom_fan_curve")
-                reaplicar_dl = False
-                if os.path.exists(ruta_spl):
-                    with open(ruta_spl, "r") as f:
-                        if int(f.read().strip()) != 10:
-                            reaplicar_dl = True
-                if hw and os.path.exists(os.path.join(hw, "pwm1_enable")):
-                    with open(os.path.join(hw, "pwm1_enable"), "r") as f:
-                        if f.read().strip() != "1":
-                            reaplicar_dl = True
-                if reaplicar_dl:
-                    aplicar_hardware_descarga()
-                continue
+                            # 2d. Vigilante dinámico: si el sistema cambió SPL o ventilador tras enchufar/desenchufar, reaplicar ahorro
+                try:
+                    reaplicar_dl = False
+                    ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
+                    if os.path.exists(ruta_spl):
+                        with open(ruta_spl, "r") as f:
+                            if int(f.read().strip()) != 10:
+                                reaplicar_dl = True
+                    hw = buscar_hwmon("asus_custom_fan_curve")
+                    if hw and os.path.exists(os.path.join(hw, "pwm1_enable")):
+                        with open(os.path.join(hw, "pwm1_enable"), "r") as f:
+                            if f.read().strip() != "1":
+                                reaplicar_dl = True
+                    if reaplicar_dl:
+                        aplicar_hardware_descarga(incluir_rgb=False)
+                except Exception:
+                    pass
+
 
             # 3. Ciclo normal (cuando Modo Descarga NO está activo)
             est = cargar_estado_sistema()
@@ -1706,7 +1740,7 @@ def esperar_hardware_listo(timeout=10.0):
 
 
 def iniciar_demonio():
-    global DEMONIO_ACTIVO, MODO_DESCARGA_ACTIVO
+    global DEMONIO_ACTIVO, MODO_DESCARGA_ACTIVO, MODO_ACTUAL
     if os.geteuid() != 0:
         sys.exit("ERROR: --daemon requiere root")
     os.makedirs(RUN_DIR, mode=0o755, exist_ok=True)
@@ -1736,15 +1770,23 @@ def iniciar_demonio():
             if any(n.startswith("hidraw") for n in os.listdir("/dev")):
                 break
             time.sleep(0.5)
-    with CMD_LOCK:
-        old_a = sys.argv
-        sys.argv = [old_a[0], "boot"]
+
         try:
-            ejecutar_cli()
-        except SystemExit:
+            if subprocess.run(["pgrep", "-x", "gamescope"], stdout=subprocess.DEVNULL).returncode == 0:
+                MODO_ACTUAL = "game"
+        except Exception:
             pass
-        finally:
-            sys.argv = old_a
+
+        with CMD_LOCK:
+            old_a = sys.argv
+            sys.argv = [old_a[0], "boot"]
+            try:
+                ejecutar_cli()
+            except SystemExit:
+                pass
+            finally:
+                sys.argv = old_a
+
     if soporta_rgb():
         def _reaplicar_rgb_arranque():
             time.sleep(4.0)
@@ -1756,7 +1798,7 @@ def iniciar_demonio():
 
 
     try:
-
+        volcar_estado_vivo_ram()
         while DEMONIO_ACTIVO:
             try:
                 conn, _ = srv.accept()
@@ -1805,7 +1847,7 @@ def cliente_socket(argv):
 
 
 def ejecutar_cli():
-    global SLEEP_FIN_MONOTONIC, MODO_ACTUAL, JUEGO_ACTIVO_ID, MODO_DESCARGA_ACTIVO, DESCARGA_ACCION_FIN
+    global SLEEP_FIN_MONOTONIC, MODO_ACTUAL, JUEGO_ACTIVO_ID, MODO_DESCARGA_ACTIVO, DESCARGA_ACCION_FIN, ULTIMO_VISTAZO_TS
     args = list(sys.argv)
     args.pop(0)
     if "--modo" in args:
@@ -1882,9 +1924,12 @@ def ejecutar_cli():
             if args[1] in ("none", "suspend", "poweroff"):
                 DESCARGA_ACCION_FIN = args[1]
                 volcar_estado_vivo_ram()
+        elif sub == "vistazo" and MODO_DESCARGA_ACTIVO:
+            ULTIMO_VISTAZO_TS = time.monotonic()
+            if PANTALLA_APAGADA_ACTUAL:
+                atenuar_backlight_aviso_25()
+            volcar_estado_vivo_ram()
         sys.exit(0)
-
-
     elif comando == "sync_modos" and args:
         activo = args.pop(0) == "1"
         est = cargar_estado_sistema()

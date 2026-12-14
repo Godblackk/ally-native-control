@@ -1,4 +1,5 @@
-#!/bin/sh
+#!/bin/bash
+
 
 # 1. Detectar modelo de consola y soporte RGB
 modelo="Ally X Native Control"
@@ -281,18 +282,26 @@ if [ -d /sys/class/power_supply/BAT0 ]; then
     fi
 fi
 
-
 # Salida JSON completa (hardware en vivo + configuración guardada)
-raw_daemon=$(cat /run/ally-native-control/live_state.json 2>/dev/null || echo "{}")
-slp_act=$(echo "$raw_daemon" | grep -oE '"sleep_activo": *(true|false)' | awk '{print $2}')
-[ -z "$slp_act" ] && slp_act="false"
-slp_seg=$(echo "$raw_daemon" | grep -oE '"sleep_restante_seg": *[0-9]+' | awk '{print $2}')
-[ -z "$slp_seg" ] && slp_seg="0"
-dl_act=$(echo "$raw_daemon" | grep -oE '"modo_descarga": *(true|false)' | awk '{print $2}')
-[ -z "$dl_act" ] && dl_act="false"
-dl_susp=$(echo "$raw_daemon" | grep -oE '"descarga_suspender": *(true|false)' | awk '{print $2}')
-[ -z "$dl_susp" ] && dl_susp="true"
-sleep_dl_json=", \"sleep_activo\": $slp_act, \"sleep_restante_seg\": $slp_seg, \"modo_descarga\": $dl_act, \"descarga_suspender\": $dl_susp"
+raw_daemon=$(</run/ally-native-control/live_state.json) 2>/dev/null || raw_daemon="{}"
+
+slp_act="false"
+[[ "$raw_daemon" == *'"sleep_activo": true'* ]] && slp_act="true"
+
+slp_seg="0"
+if [[ "$raw_daemon" =~ \"sleep_restante_seg\":[[:space:]]*([0-9]+) ]]; then
+    slp_seg="${BASH_REMATCH[1]}"
+fi
+
+dl_act="false"
+[[ "$raw_daemon" == *'"modo_descarga": true'* ]] && dl_act="true"
+
+dl_acc="suspend"
+if [[ "$raw_daemon" =~ \"descarga_accion_fin\":[[:space:]]*\"([^\"]+)\" ]]; then
+    dl_acc="${BASH_REMATCH[1]}"
+fi
+
+sleep_dl_json=", \"sleep_activo\": $slp_act, \"sleep_restante_seg\": $slp_seg, \"modo_descarga\": $dl_act, \"descarga_accion_fin\": \"$dl_acc\""
 
 printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_uso": %d, "gpu_uso": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s}\n' \
   "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_uso" "$gpu_uso" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \

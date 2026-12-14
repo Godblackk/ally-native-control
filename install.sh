@@ -219,28 +219,21 @@ case "$1" in
         done
         ;;
     post)
-        i=0
-        while [ "$i" -lt 40 ]; do
-            gpu_ok=1
-            for card in /sys/class/drm/card*/device; do
-                if [ -f "$card/power_dpm_force_performance_level" ] && [ ! -w "$card/pp_od_clk_voltage" ]; then
-                    gpu_ok=0
-                fi
-            done
-            hwmon_ok=0
-            for hw in /sys/class/hwmon/hwmon*; do
-                if [ -f "$hw/name" ] && grep -qi "asus" "$hw/name" 2>/dev/null; then
-                    hwmon_ok=1
-                    break
-                fi
-            done
-            if [ -w "/sys/firmware/acpi/platform_profile" ] && [ "$gpu_ok" -eq 1 ] && [ "$hwmon_ok" -eq 1 ]; then
+        for i in $(seq 1 25); do
+            HID_RGB=0
+            for uev in /sys/class/hidraw/hidraw*/device/uevent; do
+            if [ -f "$uev" ] && grep -qi "00000B05:00001ABE" "$uev" 2>/dev/null; then
+                HID_RGB=1
                 break
             fi
-            sleep 0.25
-            i=$((i + 1))
+            done
+            if [ -e /sys/firmware/acpi/platform_profile ] && ls /sys/class/drm/card*/device/pp_od_clk_voltage >/dev/null 2>&1 && ls /sys/class/hwmon/hwmon*/name >/dev/null 2>&1 && [ "$HID_RGB" -eq 1 ]; then
+            break
+            fi
+            sleep 0.2
         done
-        systemctl start ally-native-control.service 2>/dev/null || /usr/bin/python3 /etc/ally-native-control/ally_native_control.py boot
+        sleep 1
+        systemctl start ally-native-control.service
         ;;
 esac
 EOF

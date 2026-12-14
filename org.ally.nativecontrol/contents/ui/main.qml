@@ -38,24 +38,6 @@ PlasmoidItem {
     property int vibPct: 100
 
 
-    property color rgbColor: "#00ff00"
-
-    readonly property color colorIndicadorRgb: {
-        if (!root.rgbActivo || root.rgbBrillo <= 0)
-            return "#444444"
-        if (root.rgbModo === "temperatura") {
-            let t = root.tempApu
-            if (t <= 48) return "#00d2ff" // Azul / cian frío
-            if (t <= 65) return "#00ff00" // Verde normal
-            if (t <= 75) return "#ffdc00" // Amarillo
-            if (t <= 85) return "#ff4100" // Naranjo
-            return "#ff0000"              // Rojo (>= 86 °C)
-        }
-        return root.rgbColor
-    }
-
-
-
 
 
     function aplicarVibracion(probar) {
@@ -273,7 +255,7 @@ PlasmoidItem {
     function ejecutarComando(args) {
         if (args === "estado") {
             let rutaSh = scriptPath.toString().replace("file://", "")
-            ejecutor.connectSource("/bin/sh \"" + rutaSh + "\"")
+            ejecutor.connectSource("/bin/bash \"" + rutaSh + "\"")
         } else {
             pausarSync()
             ejecutor.connectSource("/usr/bin/python3 /etc/ally-native-control/ally_native_control.py --modo desktop " + args)
@@ -310,7 +292,7 @@ PlasmoidItem {
     }
 
     Timer {
-        interval: root.expanded ? 1000 : 2500
+        interval: root.expanded ? 1000 : 5000
         running: root.visible && !root.bloqueadoSync
         repeat: true
         triggeredOnStart: true

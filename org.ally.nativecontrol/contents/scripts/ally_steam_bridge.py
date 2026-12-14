@@ -13,9 +13,6 @@ import re
 import struct
 import socket
 import threading
-import re
-import tempfile
-import signal
 
 
 SCRIPT_ALLY = "/etc/ally-native-control/ally_native_control.py"
@@ -131,9 +128,17 @@ def _detectar_rutas_mangohud_sesion():
         pass
     return rutas
 
+_ULTIMO_MANGO_CHECK = 0.0
+
 def sincronizar_mangohud_n2():
+    global _ULTIMO_MANGO_CHECK
+    ahora = time.monotonic()
+    if ahora - _ULTIMO_MANGO_CHECK < 5.0:
+        return
+    _ULTIMO_MANGO_CHECK = ahora
     if os.path.isdir(os.path.expanduser("~/homebrew/plugins/MangoPeel")):
         return
+
 
     for cfg_path in _detectar_rutas_mangohud_sesion():
         try:
@@ -206,7 +211,7 @@ JUEGO_ACTUAL_ID = ""
 JUEGO_ICONO_B64 = ""
 
 def leer_estado_str():
-    res_sh = subprocess.run(["/bin/sh", SCRIPT_ESTADO], capture_output=True, text=True)
+    res_sh = subprocess.run(["/bin/bash", SCRIPT_ESTADO], capture_output=True, text=True)
     datos = json.loads(res_sh.stdout.strip() or "{}")
     try:
         with open(CONFIG_SISTEMA, "r") as f:
@@ -605,6 +610,9 @@ try {
         juego_activo_id: "",
         juego_tiene_perfil: false,
         juego_perfil_activo: false,
+        modo_descarga: false,
+        descarga_accion_fin: "suspend",
+        pantalla_apagada: false,
         juego_icono_b64: ""
     };
 
@@ -1120,7 +1128,7 @@ try {
                         <span id="ally-dl-susp-badge" style="background: #2ecc71; color: #0b0e14; border-radius: 4px; padding: 3px 9px; font-weight: 700; font-size: 11px;">${t("suspend_action")}</span>
                     </div>
                     <div id="ally-dl-info" style="display: none; width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 7px; padding: 6px 10px; font-size: 10.5px; line-height: 1.35; color: #cbd5e1;">
-                        ⚡ <strong>Ahorro activo:</strong> TDP 10W · Ventilador silencioso · RGB apagado · Pantalla se apaga tras 15s sin toque.
+                        <span>⚡ ${t('dl_info_active')}</span>
                     </div>
                 </div>
                 <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
@@ -1961,18 +1969,23 @@ try {
               }
             };
         }
-
         const dlSuspEl = box.querySelector("#ally-row-dl-susp");
         if (dlSuspEl) {
-            dlSuspEl.onclick = (e) => {
-                e.stopPropagation();
+            const rotarAccionDl = (e) => {
+                if (e) e.stopPropagation();
                 const orden = ["none", "suspend", "poweroff"];
                 const act = estado.descarga_accion_fin || "suspend";
                 const sig = orden[(orden.indexOf(act) + 1) % orden.length];
-                iniciarTransicionDl(true, sig);
+                estado.descarga_accion_fin = sig;
+                window.__allyDlAccionLock = Date.now() + 3000;
+                window.__allyDlAccionValor = sig;
+                actualizarUI();
                 enviarComando({ cmd: "modo_descarga", val: "accion", accion: sig });
                 reproducirSfx("ok");
             };
+            dlSuspEl.onclick = rotarAccionDl;
+            const badgeEl = dlSuspEl.querySelector("#ally-dl-susp-badge");
+            if (badgeEl) badgeEl.onclick = rotarAccionDl;
         }
 
         box.addEventListener("pointerdown", (ev) => {
@@ -2409,30 +2422,20 @@ try {
             dlInfo.style.display = estado.modo_descarga ? "block" : "none";
         }
 
-        let cortina = document.getElementById("ally-cortina-negra");
-        if (estado.modo_descarga && estado.pantalla_apagada) {
-            if (!cortina) {
-                cortina = document.createElement("div");
-                cortina.id = "ally-cortina-negra";
-                cortina.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;background:#000000;z-index:2147483647;cursor:none;";
-                document.body.appendChild(cortina);
-            }
-            cortina.style.display = "block";
-        } else if (cortina) {
-            cortina.style.display = "none";
-        }
-
-        const dlSuspBadge = sec.querySelector("#ally-dlsusp-badge");
+        const dlSuspBadge = sec.querySelector("#ally-dl-susp-badge, #ally-dlsusp-badge");
         const dlOn = Boolean(estado.modo_descarga) && !desactivandoDescargaActivo;
         const dlSuspRow = sec.querySelector("#ally-row-dl-susp");
         if (dlSuspRow) dlSuspRow.style.display = dlOn ? "flex" : "none";
 
         if (dlSuspBadge) {
+            if (Date.now() < (window.__allyDlAccionLock || 0) && window.__allyDlAccionValor) {
+                estado.descarga_accion_fin = window.__allyDlAccionValor;
+            }
             const acc = estado.descarga_accion_fin || "suspend";
-            const mapaTxt = { none: `${t("do_nothing")} ▾`, suspend: `${t("suspend_action")} ▾`, poweroff: `${t("poweroff_action")} ▾` };
-            dlSuspBadge.textContent = mapaTxt[acc] || `${t("suspend_action")} ▾`;
+            const mapaTxt = { none: `${t("do_nothing")}`, suspend: `${t("suspend_action")}`, poweroff: `${t("poweroff_action")}` };
+            dlSuspBadge.textContent = mapaTxt[acc] || `${t("suspend_action")}`;
             dlSuspBadge.style.background = acc === "none" ? "#2a475e" : (acc === "poweroff" ? "#e74c3c" : "#2ecc71");
-            dlSuspBadge.style.color = acc === "none" ? "#fff" : (acc === "poweroff" ? "#fff" : "#0e141b");
+            dlSuspBadge.style.color = acc === "none" ? "#fff" : (acc === "poweroff" ? "#fff" : "#0b0e14");
         }
 
         const gpuOn = Boolean(estado.gpu_manual);
@@ -2764,8 +2767,6 @@ try {
         if (mF && __allyEsEditable(mF)) return Array.from(mF.querySelectorAll(".ally-fan-modo-opt")).filter(__allyEsEditable);
         const mV = document.getElementById("ally-curva-vista-menu");
         if (mV && __allyEsEditable(mV)) return Array.from(mV.querySelectorAll(".ally-curva-vista-opt")).filter(__allyEsEditable);
-        const mDl = document.getElementById("ally-dl-accion-menu");
-        if (mDl && __allyEsEditable(mDl)) return Array.from(mDl.querySelectorAll(".ally-dl-opt")).filter(__allyEsEditable);
         const sel = "[data-subcard='1'], #ally-perfil-badge, #ally-row-fan-modo, #ally-row-manual, #ally-row-tdp-boost, #ally-row-vincular, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-gpu-manual, .ally-rgb-swatch, button, input[type='range']";
         if (subcard && __allyEsEditable(subcard)) {
             return Array.from(subcard.querySelectorAll('button, [role="button"], #ally-wrap-game-toggle, #ally-game-icon-wrap, #ally-row-smt, #ally-row-boost, #ally-row-descarga, #ally-row-bat80, #ally-row-dl-susp, input[type="range"], #ally-row-curva-vista')).filter(__allyEsEditable);
@@ -3008,6 +3009,20 @@ try {
                 reproducirSfx("ok");
                 return;
             }
+
+            if (act && act.id === "ally-row-dl-susp") {
+                const orden = ["none", "suspend", "poweroff"];
+                const actAcc = estado.descarga_accion_fin || "suspend";
+                const sig = orden[(orden.indexOf(actAcc) + 1) % orden.length];
+                estado.descarga_accion_fin = sig;
+                window.__allyDlAccionLock = Date.now() + 3000;
+                window.__allyDlAccionValor = sig;
+                actualizarUI();
+                enviarComando({ cmd: "modo_descarga", val: "accion", accion: sig });
+                reproducirSfx("ok");
+                return;
+            }
+
             if (act && act.tagName !== "INPUT") {
                 const subA = __allySubcardActiva;
                 reproducirSfx("ok");
@@ -3031,17 +3046,6 @@ try {
                     }
                     if (act && act.classList && act.classList.contains("ally-curva-vista-opt")) { const t = document.getElementById("ally-row-curva-vista"); if (__allyEsEditable(t)) { __allyEnfocarElemento(t); return; } }
                     if (act && act.classList && act.classList.contains("ally-fan-modo-opt")) { const t = document.getElementById("ally-row-fan-modo"); if (__allyEsEditable(t)) { __allyEnfocarElemento(t); return; } }
-
-
-                    const mDl = document.getElementById("ally-dl-accion-menu");
-                    if (mDl && __allyEsEditable(mDl)) {
-                        const actual = mDl.querySelector(`.ally-dl-opt[data-acc="${estado.descarga_accion_fin || "suspend"}"]`) || mDl.querySelector(".ally-dl-opt");
-                        if (actual) { __allyEnfocarElemento(actual); return; }
-                    }
-                    if (act && act.classList && act.classList.contains("ally-dl-opt")) {
-                        const t = document.getElementById("ally-row-dl-susp");
-                        if (__allyEsEditable(t)) { __allyEnfocarElemento(t); return; }
-                    }
 
                     const nv = __allyObtenerItemsNivel(subA);
                     if (nv.includes(act)) __allyEnfocarElemento(act);
@@ -3219,30 +3223,16 @@ try {
                 if (nuevo.sleep_restante_seg !== undefined) estado.sleep_restante_seg = nuevo.sleep_restante_seg;
                 if (!dlAplicando) {
                     if (nuevo.modo_descarga !== undefined) estado.modo_descarga = nuevo.modo_descarga;
-                    if (nuevo.descarga_accion_fin !== undefined) estado.descarga_accion_fin = nuevo.descarga_accion_fin;
+                    if (nuevo.descarga_accion_fin !== undefined && Date.now() >= (window.__allyDlAccionLock || 0)) {
+                        estado.descarga_accion_fin = nuevo.descarga_accion_fin;
+                    }
                 }
-
-
             } else {
                 const prevDlModo = estado.modo_descarga;
                 const prevDlAcc = estado.descarga_accion_fin;
                 Object.assign(estado, nuevo);
-                if (dlAplicando) {
-                    estado.modo_descarga = prevDlModo;
-                    estado.descarga_accion_fin = prevDlAcc;
-                    const okModo = (dlEsperado === null || nuevo.modo_descarga === dlEsperado);
-                    const okAcc = (!dlAccionEsperada || nuevo.descarga_accion_fin === dlAccionEsperada);
-                    if (okModo && okAcc) {
-                        if (!dlConfirmadoTs) dlConfirmadoTs = Date.now();
-                        if ((Date.now() - dlConfirmadoTs) >= 1000) {
-                            dlAplicando = false;
-                            dlEsperado = null;
-                            dlAccionEsperada = null;
-                            if (dlMaxTimer) clearTimeout(dlMaxTimer);
-                            if (nuevo.modo_descarga !== undefined) estado.modo_descarga = nuevo.modo_descarga;
-                            if (nuevo.descarga_accion_fin !== undefined) estado.descarga_accion_fin = nuevo.descarga_accion_fin;
-                        }
-                    }
+                if (Date.now() < (window.__allyDlAccionLock || 0) && window.__allyDlAccionValor) {
+                    estado.descarga_accion_fin = window.__allyDlAccionValor;
                 }
             }
             finalizarBloqueoAplicando();
@@ -3477,6 +3467,97 @@ async def _sincronizar_huerfanos_bg():
     if ids_inst:
         await ejecutar_ally_async(["limpiar_huerfanos", ",".join(ids_inst)], "game")
 
+
+
+
+def enviar_socket_rapido(args):
+    try:
+        if os.path.exists("/run/ally-native-control.sock"):
+            cli = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            cli.settimeout(1.0)
+            cli.connect("/run/ally-native-control.sock")
+            cli.sendall((json.dumps({"args": ["--modo", "game"] + list(args)}) + "\n").encode("utf-8"))
+            cli.recv(256)
+            cli.close()
+    except Exception:
+        pass
+
+
+_CORTINA_ULTIMO_ESTADO = False
+
+
+async def sincronizar_cortina_steam(targets):
+    global _CORTINA_ULTIMO_ESTADO
+    mostrar = False
+    try:
+        ruta_vivo = "/run/ally-native-control/live_state.json"
+        if os.path.exists(ruta_vivo):
+            with open(ruta_vivo, "r") as f:
+                st = json.load(f)
+            mostrar = bool(st.get("modo_descarga")) and bool(st.get("pantalla_apagada"))
+    except Exception:
+        mostrar = False
+
+    if not mostrar and not _CORTINA_ULTIMO_ESTADO:
+        return
+    _CORTINA_ULTIMO_ESTADO = mostrar
+
+
+    js_cortina = (
+        "(() => {"
+        "let c = document.getElementById('ally-cortina-global');"
+        f"if ({'true' if mostrar else 'false'}) {{"
+        "if (!c) {"
+        "  c = document.createElement('div'); c.id = 'ally-cortina-global';"
+        "  c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;background:#000000;z-index:2147483647;cursor:none;';"
+        "  const despertar = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } if (c.style.display !== 'none') { c.style.display = 'none'; window.__allyVistazoPendiente = true; } };"
+        "  c.addEventListener('pointerdown', despertar, true);"
+        "  c.addEventListener('touchstart', despertar, true);"
+        "  c.addEventListener('mousedown', despertar, true);"
+        "  c.addEventListener('click', despertar, true);"
+        "  if (window.SteamClient && SteamClient.Input && SteamClient.Input.RegisterForControllerInputMessages) {"
+        "    SteamClient.Input.RegisterForControllerInputMessages((n, b, p) => { if (p && c.style.display !== 'none') despertar(); });"
+        "  }"
+        "  document.body.appendChild(c);"
+        "}"
+        "if (!window.__allyVistazoPendiente) c.style.display = 'block';"
+        "} else {"
+        "  window.__allyVistazoPendiente = false;"
+        "  if (c) c.style.display = 'none';"
+        "}"
+        "const pend = !!window.__allyVistazoPendiente;"
+        "if (pend) window.__allyVistazoPendiente = false;"
+        "return pend;"
+        "})();"
+    )
+
+    hubo_toque = False
+    for t in targets:
+        title = t.get("title", "")
+        ws_url = t.get("webSocketDebuggerUrl", "")
+        if not ws_url:
+            continue
+        if any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
+            try:
+                async with websockets.connect(ws_url, open_timeout=1.5, close_timeout=1.0) as ws:
+                    await ws.send(json.dumps({
+                        "id": 9991,
+                        "method": "Runtime.evaluate",
+                        "params": {"expression": js_cortina, "returnByValue": True, "silent": True},
+                    }))
+                    resp = json.loads(await asyncio.wait_for(ws.recv(), timeout=1.0))
+                    if resp.get("result", {}).get("result", {}).get("value") is True:
+                        hubo_toque = True
+            except Exception:
+                pass
+
+    if hubo_toque:
+        await asyncio.to_thread(enviar_socket_rapido, ["modo_descarga", "vistazo"])
+
+
+
+
+
 async def bucle_principal():
     tareas_activas = {}
     entorno_anterior = None
@@ -3508,6 +3589,7 @@ async def bucle_principal():
             prev_wall = now_wall
             prev_mono = now_mono
             targets = await asyncio.to_thread(obtener_targets)
+            await sincronizar_cortina_steam(targets)
             urls_actuales = set()
             for t in targets:
                 title = t.get("title", "")

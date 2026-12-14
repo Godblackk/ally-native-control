@@ -81,12 +81,12 @@ var STRINGS = {
         sleep_timer: "Temporizador de sueño",
         cancel_timer: "Cancelar temporizador",
         download_mode: "Modo Descarga",
-        suspend_when_done: "Suspender al terminar",
         deactivating: "Desactivando...",
         on_finish: "Al finalizar",
         do_nothing: "No hacer nada",
         suspend_action: "Suspender",
         poweroff_action: "Apagar",
+        dl_info_active: "Ahorro activo: TDP 10W · Ventilador silencioso · RGB apagado · La pantalla se oscurece tras 15s sin toque.",
         battery_care_short: "Cuidado Bat. 80%"
     },
     en: {
@@ -169,12 +169,12 @@ var STRINGS = {
         sleep_timer: "Sleep timer",
         cancel_timer: "Cancel timer",
         download_mode: "Download Mode",
-        suspend_when_done: "Suspend when finished",
         deactivating: "Deactivating...",
         on_finish: "When finished",
         do_nothing: "Do nothing",
         suspend_action: "Suspend",
         poweroff_action: "Shut down",
+        dl_info_active: "Power saving active: 10W TDP · Silent fan · RGB off · Screen dims after 15s of inactivity.",
         battery_care_short: "Battery Care 80%",
     },
     pt: {
@@ -257,12 +257,12 @@ var STRINGS = {
         sleep_timer: "Temporizador de suspensão",
         cancel_timer: "Cancelar temporizador",
         download_mode: "Modo Download",
-        suspend_when_done: "Suspender ao terminar",
         deactivating: "Desativando...",
         on_finish: "Ao terminar",
         do_nothing: "Não fazer nada",
         suspend_action: "Suspender",
         poweroff_action: "Desligar",
+        dl_info_active: "Economia ativa: TDP 10W · Ventoinha silenciosa · RGB desligado · A tela escurece após 15s sem toque.",
         battery_care_short: "Cuidado Bat. 80%"
     },
     fr: {
@@ -345,12 +345,12 @@ var STRINGS = {
         sleep_timer: "Minuterie de veille",
         cancel_timer: "Annuler la minuterie",
         download_mode: "Mode Téléchargement",
-        suspend_when_done: "Suspendre une fois terminé",
         deactivating: "Désactivation...",
         on_finish: "Une fois terminé",
         do_nothing: "Ne rien faire",
         suspend_action: "Suspendre",
         poweroff_action: "Éteindre",
+        dl_info_active: "Économie active : TDP 10W · Ventilateur silencieux · RGB éteint · L'écran s'assombrit après 15s sans contact.",
         battery_care_short: "Soin Bat. 80%"
 
     },
@@ -434,12 +434,12 @@ var STRINGS = {
         sleep_timer: "Schlaf-Timer",
         cancel_timer: "Timer abbrechen",
         download_mode: "Download-Modus",
-        suspend_when_done: "Nach Abschluss standby",
         deactivating: "Deaktivieren...",
         on_finish: "Nach Abschluss",
         do_nothing: "Nichts tun",
         suspend_action: "Standby",
         poweroff_action: "Herunterfahren",
+        dl_info_active: "Energiesparen aktiv: 10W TDP · Leiser Lüfter · RGB aus · Bildschirm dunkelt nach 15s ohne Berührung ab.",
         battery_care_short: "Akkuschutz 80%"
     },
     ja: {
@@ -522,12 +522,12 @@ var STRINGS = {
         sleep_timer: "スリープタイマー",
         cancel_timer: "タイマーを解除",
         download_mode: "ダウンロードモード",
-        suspend_when_done: "完了後にスリープ",
         deactivating: "無効化中...",
         on_finish: "完了時の動作",
         do_nothing: "何もしない",
         suspend_action: "スリープ",
         poweroff_action: "シャットダウン",
+        dl_info_active: "省電力有効: TDP 10W · 静音ファン · RGBオフ · 15秒間操作がないと画面が暗くなります。",
         battery_care_short: "バッテリー保護 80%"
     },
     zh: {
@@ -610,12 +610,12 @@ var STRINGS = {
         sleep_timer: "睡眠定时器",
         cancel_timer: "取消定时器",
         download_mode: "下载模式",
-        suspend_when_done: "完成后休眠",
         deactivating: "正在停用...",
         on_finish: "完成后操作",
         do_nothing: "无操作",
         suspend_action: "休眠",
         poweroff_action: "关机",
+        dl_info_active: "省电已开启：TDP 10W · 静音风扇 · RGB 关闭 · 无操作 15 秒后屏幕变暗。",
         battery_care_short: "电池养护 80%"
     }
 };
