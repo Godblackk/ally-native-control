@@ -496,16 +496,16 @@ try {
         sleepAplicando = true;
         sleepEsperado = esperado;
         sleepConfirmadoTs = 0;
-        estado.sleep_activo = esperado;
-        if (!esperado) estado.sleep_restante_seg = 0;
         if (sleepMaxTimer) clearTimeout(sleepMaxTimer);
         sleepMaxTimer = setTimeout(() => {
             sleepAplicando = false;
             sleepEsperado = null;
+            sleepConfirmadoTs = 0;
             actualizarUI();
-        }, 6000);
+        }, 8000);
         actualizarUI();
     }
+
 
     let desactivandoDescargaActivo = false;
     let desactivandoDescargaTimer = null;
@@ -2184,35 +2184,33 @@ try {
             const ptActiva = (estado.proteccion_termica !== false);
             const enAlerta = ptActiva && !!estado.alerta_termica_activa;
             btnProt.classList.toggle("ally-prot-alerta", enAlerta);
-            if (enAlerta) {
-                btnProt.title = "Alerta Térmica (≥90°C)";
-            } else if (ptActiva) {
-                btnProt.style.background = "rgba(102, 192, 244, 0.18)";
-                btnProt.style.borderColor = "#66c0f4";
-                btnProt.style.color = "#66c0f4";
-                btnProt.style.opacity = "1";
-                btnProt.title = "Protección Térmica (≥90°C): Activa";
-            } else {
-                btnProt.style.background = "rgba(27, 40, 56, 0.7)";
-                btnProt.style.borderColor = "rgba(255, 255, 255, 0.15)";
-                btnProt.style.color = "#8b929a";
-                btnProt.style.opacity = "1";
-                btnProt.title = "Protección Térmica (≥90°C): Desactivada";
+            if (!enAlerta) {
+                if (ptActiva) {
+                    btnProt.style.background = "rgba(102, 192, 244, 0.18)";
+                    btnProt.style.borderColor = "#66c0f4";
+                    btnProt.style.color = "#66c0f4";
+                    btnProt.style.opacity = "1";
+                } else {
+                    btnProt.style.background = "rgba(27, 40, 56, 0.7)";
+                    btnProt.style.borderColor = "rgba(255, 255, 255, 0.15)";
+                    btnProt.style.color = "#8b929a";
+                    btnProt.style.opacity = "1";
+                }
             }
-
         }
-
 
         const btnSleep = sec.querySelector("#ally-btn-sleep");
         if (btnSleep) {
             const slpOn = Boolean(estado.sleep_activo) && Number(estado.sleep_restante_seg || 0) > 0;
-            if (sleepAplicando && sleepEsperado !== null && slpOn === sleepEsperado) {
-                if (!sleepConfirmadoTs) sleepConfirmadoTs = Date.now();
-                if (Date.now() - sleepConfirmadoTs >= 1000) {
+            if (sleepAplicando && sleepEsperado !== null && slpOn === sleepEsperado && !sleepConfirmadoTs) {
+                sleepConfirmadoTs = Date.now();
+                if (sleepMaxTimer) clearTimeout(sleepMaxTimer);
+                sleepMaxTimer = setTimeout(() => {
                     sleepAplicando = false;
                     sleepEsperado = null;
-                    if (sleepMaxTimer) clearTimeout(sleepMaxTimer);
-                }
+                    sleepConfirmadoTs = 0;
+                    actualizarUI();
+                }, 1000);
             }
             btnSleep.classList.toggle("ally-sleep-running", slpOn && !sleepAplicando);
             if (sleepAplicando) {
@@ -3236,10 +3234,6 @@ try {
                 }
             }
             finalizarBloqueoAplicando();
-            if (sleepAplicando) {
-                sleepAplicando = false;
-                if (sleepAplicandoTimer) clearTimeout(sleepAplicandoTimer);
-            }
             actualizarUI();
 
         } catch (e) {}
@@ -3553,10 +3547,6 @@ async def sincronizar_cortina_steam(targets):
 
     if hubo_toque:
         await asyncio.to_thread(enviar_socket_rapido, ["modo_descarga", "vistazo"])
-
-
-
-
 
 async def bucle_principal():
     tareas_activas = {}

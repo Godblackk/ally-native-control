@@ -167,7 +167,7 @@
   * Automatically detects the active Steam title (ignoring helper launchers such as Rockstar, EA, or Ubisoft) and stores independent TDP, CPU, GPU, fan curve, RGB, and vibration settings per game.
   * Safe QAM sub-section (`A` lands directly on the `ON/OFF` toggle, `B` exits) with a dynamic `Applying...` indicator tied to real hardware confirmation plus a `1 s` anti-spam guard.
 * **🔊 Native UI Sound Effects (Steam Deck UI):**
-    * Instantly plays official Steam Big Picture sound effects when navigating, switching tabs, adjusting sliders, or reaching limits, featuring a quick persistent global mute button (`sonido_ui`) that survives reboots, shutdowns, and suspend cycles.
+    * Instantly plays official Steam Big Picture sound effects when navigating, switching tabs, adjusting sliders, or reaching limits, featuring a quick persistent global mute button (`sonido_ui`) that survives reboots, shutdowns, and suspend cycles, powered by a new native audio engine without external processes for instant feedback.
 * **❄️ Custom Fan Curves:**
   * Interactive 8-point temperature/speed curve graph (`pwm1_auto_point*`) with live thermal indicator, touch and gamepad editing, switchable slider view, and presets (Silent, Balanced, Turbo) in both Desktop and Game Mode.
 * **🌈 RGB Lighting & Haptic Vibration:**
@@ -186,6 +186,13 @@
   * **Hardened `s2idle` Suspend, Shutdown (`SIGTERM`) & Adaptive Boot:** Resets manual GPU caps and fans before suspend/shutdown (`Before=shutdown.target`), polling `sysfs`/`amdgpu` on boot or resume.
 * **🛡️ Active Thermal Protection (`≥ 90 °C`):** 
   - Dedicated global toggle in the Game Mode QAM (grouped alongside the UI sound control) that monitors APU temperature in real time. If temperature reaches or exceeds **90 °C** for 3 seconds, it triggers **2 short haptic pulses**, flashes the **shield icon in red**, temporarily sets active joystick RGB rings to **fast red breathing**, **disables CPU Boost**, and switches the active profile (per-game, general, or both when *Synced*) to the **Turbo fan curve**, restoring RGB lighting once cooled to **≤ 83 °C** or yielding control immediately (`0 ms`) upon any manual adjustment.
+* **📥 Download Mode (Game Mode):**
+  * Ultra-low-power mode built for downloading Steam games quietly without screen wear: sets TDP to **10W / 15W / 15W**, enables a silent flat fan curve, and turns off joystick RGB LEDs without altering your saved profiles.
+  * Dims the display after **15 seconds** of inactivity (when no external monitors are connected) and wakes immediately on touch or button press so you can check progress.
+  * Automatically detects when Steam finishes downloading (with a 60-second grace period), protects battery life by suspending at **15%** when unplugged, and lets you choose the final action: **Suspend**, **Shut Down**, or **Do Nothing**.
+* **⏳ Sleep Timer & Force Close Game:**
+  * **Sleep Timer:** Schedule automatic system suspend directly from the QAM after a chosen interval, featuring a live countdown and visual warning before sleeping.
+  * **Force Close Game:** Quickly and safely terminate frozen or unresponsive games in Steam without leaving Game Mode.
 
 ---
 

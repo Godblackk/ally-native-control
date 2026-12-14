@@ -87,6 +87,10 @@ var STRINGS = {
         suspend_action: "Suspender",
         poweroff_action: "Apagar",
         dl_info_active: "Ahorro activo: TDP 10W · Ventilador silencioso · RGB apagado · La pantalla se oscurece tras 15s sin toque.",
+        toast_thermal_title: "Protección Térmica Activa",
+        toast_thermal_body: "Temperatura ≥90 °C: ventiladores en Turbo y Boost desactivado.",
+        toast_sleep_title: "Temporizador de Sueño",
+        toast_sleep_body: "La consola se suspenderá en 1 minuto.",
         battery_care_short: "Cuidado Bat. 80%"
     },
     en: {
@@ -175,6 +179,10 @@ var STRINGS = {
         suspend_action: "Suspend",
         poweroff_action: "Shut down",
         dl_info_active: "Power saving active: 10W TDP · Silent fan · RGB off · Screen dims after 15s of inactivity.",
+        toast_thermal_title: "Thermal Protection Active",
+        toast_thermal_body: "Temperature ≥90 °C: fans set to Turbo and Boost disabled.",
+        toast_sleep_title: "Sleep Timer",
+        toast_sleep_body: "Console will suspend in 1 minute.",
         battery_care_short: "Battery Care 80%",
     },
     pt: {
@@ -263,6 +271,10 @@ var STRINGS = {
         suspend_action: "Suspender",
         poweroff_action: "Desligar",
         dl_info_active: "Economia ativa: TDP 10W · Ventoinha silenciosa · RGB desligado · A tela escurece após 15s sem toque.",
+        toast_thermal_title: "Proteção Térmica Ativa",
+        toast_thermal_body: "Temperatura ≥90 °C: ventoinhas em Turbo e Boost desativado.",
+        toast_sleep_title: "Temporizador de Suspensão",
+        toast_sleep_body: "O console será suspenso em 1 minuto.",
         battery_care_short: "Cuidado Bat. 80%"
     },
     fr: {
@@ -351,6 +363,10 @@ var STRINGS = {
         suspend_action: "Suspendre",
         poweroff_action: "Éteindre",
         dl_info_active: "Économie active : TDP 10W · Ventilateur silencieux · RGB éteint · L'écran s'assombrit après 15s sans contact.",
+        toast_thermal_title: "Protection thermique active",
+        toast_thermal_body: "Température ≥90 °C : ventilateurs en Turbo et Boost désactivé.",
+        toast_sleep_title: "Minuterie de veille",
+        toast_sleep_body: "La console se mettra en veille dans 1 minute.",
         battery_care_short: "Soin Bat. 80%"
 
     },
@@ -440,6 +456,10 @@ var STRINGS = {
         suspend_action: "Standby",
         poweroff_action: "Herunterfahren",
         dl_info_active: "Energiesparen aktiv: 10W TDP · Leiser Lüfter · RGB aus · Bildschirm dunkelt nach 15s ohne Berührung ab.",
+        toast_thermal_title: "Überhitzungsschutz aktiv",
+        toast_thermal_body: "Temperatur ≥90 °C: Lüfter auf Turbo und Boost deaktiviert.",
+        toast_sleep_title: "Schlaf-Timer",
+        toast_sleep_body: "Die Konsole wechselt in 1 Minute in den Ruhemodus.",
         battery_care_short: "Akkuschutz 80%"
     },
     ja: {
@@ -528,6 +548,10 @@ var STRINGS = {
         suspend_action: "スリープ",
         poweroff_action: "シャットダウン",
         dl_info_active: "省電力有効: TDP 10W · 静音ファン · RGBオフ · 15秒間操作がないと画面が暗くなります。",
+        toast_thermal_title: "サーマル保護が作動中",
+        toast_thermal_body: "温度 ≥90°C: ファンをターボに設定し、ブーストを無効化しました。",
+        toast_sleep_title: "スリープタイマー",
+        toast_sleep_body: "1分後に本体がスリープします。",
         battery_care_short: "バッテリー保護 80%"
     },
     zh: {
@@ -616,6 +640,10 @@ var STRINGS = {
         suspend_action: "休眠",
         poweroff_action: "关机",
         dl_info_active: "省电已开启：TDP 10W · 静音风扇 · RGB 关闭 · 无操作 15 秒后屏幕变暗。",
+        toast_thermal_title: "过热保护已激活",
+        toast_thermal_body: "温度 ≥90 °C：风扇已切换至增强模式并禁用睿频。",
+        toast_sleep_title: "睡眠定时器",
+        toast_sleep_body: "主机将在 1 分钟后进入休眠。",
         battery_care_short: "电池养护 80%"
     }
 };

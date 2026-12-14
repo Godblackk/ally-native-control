@@ -167,7 +167,7 @@
   * Detecta automáticamente el juego activo en Steam (ignorando launchers auxiliares como Rockstar, EA o Ubisoft) y permite guardar configuraciones independientes de TDP, CPU, GPU, ventiladores, RGB y vibración por cada título.
   * Subsección segura en el QAM (`A` entra directo al interruptor `ON/OFF`, `B` sale) con indicador dinámico `Aplicando...` ligado a la confirmación real del hardware más un margen anti-spam de `1 s`.
 * **🔊 Sonidos Nativos de Interfaz (Steam Deck UI):**
-  * Reproduce de forma instantánea los efectos de sonido oficiales de Steam Big Picture al navegar, cambiar pestañas, ajustar deslizadores o alcanzar topes, con botón rápido de silencio global persistente (`sonido_ui`) que sobrevive a reinicios, apagados y suspensiones.
+  * Reproduce de forma instantánea los efectos de sonido oficiales de Steam Big Picture al navegar, cambiar pestañas, ajustar deslizadores o alcanzar topes, con botón rápido de silencio global persistente (`sonido_ui`) que sobrevive a reinicios, apagados y suspensiones, impulsado por un nuevo motor de audio nativo sin procesos externos para una respuesta instantánea.
 * **❄️ Curvas de Ventilación Personalizadas:**
   * Gráfica interactiva de 8 puntos de temperatura/velocidad (`pwm1_auto_point*`) con punto térmico en vivo, edición táctil o con mando, vista alternativa de deslizadores y preajustes (Silencioso, Equilibrado, Turbo), tanto en Escritorio como en Modo Juego.
 * **🌈 Iluminación RGB y Vibración Háptica:**
@@ -186,6 +186,13 @@
   * **Suspensión (`s2idle`), Apagado (`SIGTERM`) y Arranque Adaptativo Blindados:** Libera límites de GPU y restablece ventiladores en suspensión/apagado (`Before=shutdown.target`), sondeando `sysfs`/`amdgpu` al iniciar o despertar.
 * **🛡️ Protección Térmica Activa (`≥ 90 °C`):** 
   - Interruptor global dedicado en el QAM de Modo Juego (agrupado junto al control de sonido) que monitorea la APU en tiempo real. Si la temperatura alcanza o supera los **90 °C** durante 3 segundos, emite **2 pulsos hápticos de aviso**, hace **parpadear el icono de escudo en rojo**, cambia temporalmente los joysticks RGB a **respiración rojo intenso** (si estaban encendidos), **desactiva el CPU Boost** y aplica automáticamente la **curva de ventiladores Turbo** sobre el perfil activo (juego, general o ambos en modo *Sync*), restaurando la iluminación al enfriar a **≤ 83 °C** o cediendo el control al instante (`0 ms`) ante cualquier ajuste manual.
+* **📥 Modo Descarga (Modo Juego):**
+  * Modo de ultrabajo consumo pensado para descargar juegos en Steam sin ruido ni desgaste de pantalla: ajusta el TDP a **10W / 15W / 15W**, activa el perfil silencioso con curva plana de ventiladores y apaga por completo los LEDs RGB sin modificar tus perfiles guardados.
+  * Oscurece la pantalla tras **15 segundos** sin tocarla (si no hay monitores externos conectados) y despierta al instante al tocar la pantalla o pulsar cualquier botón para revisar el progreso.
+  * Detecta automáticamente cuándo terminan las descargas en Steam (esperando 60 segundos de margen), protege la batería suspendiendo al llegar al **15%** sin cargador y permite elegir la acción final: **Suspender**, **Apagar** o **No hacer nada**.
+* **⏳ Temporizador de Sueño y Cierre Forzado de Juegos:**
+  * **Temporizador de Sueño (`Sleep Timer`):** Programa desde el panel rápido (QAM) la suspensión automática de la consola tras el tiempo elegido, con cuenta atrás en tiempo real y aviso visual antes de suspender.
+  * **Cerrar Juego Forzadamente:** Permite terminar de forma rápida y segura aquellos juegos que se quedan trabados o congelados en Steam sin salir de Modo Juego.
 
 ---
 
