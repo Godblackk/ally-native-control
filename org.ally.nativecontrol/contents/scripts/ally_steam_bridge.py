@@ -1171,34 +1171,36 @@ try {
                         <span id="ally-tdp-boost-badge" style="background: #2a475e; color: #fff; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">OFF</span>
                     </div>
                 </div>
-                <div id="ally-grid-power" data-subcard="1" style="background: rgba(14, 20, 27, 0.55); outline: none; border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 7px; margin: 6px 0; display: flex; flex-direction: column; gap: 7px;">
-                    <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; row-gap: 8px; width: 100%;">
-                        <div id="ally-row-smt" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #66c0f4; color: #0e141b; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
-                            <span id="ally-lbl-smt" data-i18n="smt_threads" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('smt_threads')}</span>
-                            <span id="ally-smt-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
-                        </div>
+                <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
+                    <div id="ally-grid-power" data-subcard="1" style="background: rgba(14, 20, 27, 0.55); outline: none; border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 7px; margin: 6px 0; display: flex; flex-direction: column; gap: 7px;">
+                        <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; row-gap: 8px; width: 100%;">
+                            <div id="ally-row-smt" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #66c0f4; color: #0e141b; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                                <span id="ally-lbl-smt" data-i18n="smt_threads" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('smt_threads')}</span>
+                                <span id="ally-smt-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
+                            </div>
 
-                        <div id="ally-row-boost" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
-                            <span id="ally-lbl-boost" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">CPU Boost</span>
-                            <span id="ally-boost-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
-                        </div>
+                            <div id="ally-row-boost" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                                <span id="ally-lbl-boost" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">CPU Boost</span>
+                                <span id="ally-boost-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
+                            </div>
 
-                        <div id="ally-row-descarga" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
-                            <span id="ally-lbl-descarga" data-i18n="download_mode" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('download_mode')}</span>
-                            <span id="ally-descarga-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
-                        </div>
+                            <div id="ally-row-descarga" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                                <span id="ally-lbl-descarga" data-i18n="download_mode" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('download_mode')}</span>
+                                <span id="ally-descarga-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
+                            </div>
 
-                        <div id="ally-row-bat80" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #66c0f4; color: #0e141b; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
-                            <span id="ally-lbl-bateria" data-i18n="battery_care_short" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('battery_care_short')}</span>
-                            <span id="ally-bat80-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
+                            <div id="ally-row-bat80" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #66c0f4; color: #0e141b; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                                <span id="ally-lbl-bateria" data-i18n="battery_care_short" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('battery_care_short')}</span>
+                                <span id="ally-bat80-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
+                            </div>
                         </div>
-                    </div>
-                    <div id="ally-row-dl-susp" style="display: none; justify-content: space-between; align-items: center; width: 100%; box-sizing: border-box; margin: 0 !important; background: rgba(46, 204, 113, 0.12); border: 1px solid rgba(46, 204, 113, 0.4); border-radius: 7px; padding: 6px 10px; font-size: 11px; cursor: pointer;">
-                        <span style="color: #a7f3d0;" data-i18n="on_finish">${t("on_finish")}</span>
-                        <span id="ally-dl-susp-badge" style="background: #2ecc71; color: #0b0e14; border-radius: 4px; padding: 3px 9px; font-weight: 700; font-size: 11px;">${t("suspend_action")}</span>
-                    </div>
-                    <div id="ally-dl-info" style="display: none; width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 7px; padding: 6px 10px; font-size: 10.5px; line-height: 1.35; color: #cbd5e1;">
-                        <span>⚡ ${t('dl_info_active')}</span>
+                        <div id="ally-row-dl-susp" style="display: none; justify-content: space-between; align-items: center; width: 100%; box-sizing: border-box; margin: 0 !important; background: rgba(46, 204, 113, 0.12); border: 1px solid rgba(46, 204, 113, 0.4); border-radius: 7px; padding: 6px 10px; font-size: 11px; cursor: pointer;">
+                            <span style="color: #a7f3d0;" data-i18n="on_finish">${t("on_finish")}</span>
+                            <span id="ally-dl-susp-badge" style="background: #2ecc71; color: #0b0e14; border-radius: 4px; padding: 3px 9px; font-weight: 700; font-size: 11px;">${t("suspend_action")}</span>
+                        </div>
+                        <div id="ally-dl-info" style="display: none; width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 7px; padding: 6px 10px; font-size: 10.5px; line-height: 1.35; color: #cbd5e1;">
+                            <span>⚡ ${t('dl_info_active')}</span>
+                        </div>
                     </div>
                 </div>
                 <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
@@ -3151,7 +3153,6 @@ try {
                 reproducirSfx("limite");
             }
         }
-
         if (accion === "UP") {
             const mDl = document.getElementById("ally-dl-accion-menu");
             if (mDl && __allyEsEditable(mDl) && items.length) {
@@ -3162,10 +3163,23 @@ try {
             if (window.__allyEditandoGrafica && window.__allyMoverNodoGrafica) { window.__allyMoverNodoGrafica(0, 5); return; }
             const rA = act.getBoundingClientRect();
             let movio = false;
-            for (let i = idx - 1; i >= 0; i--) { if (items.at(i).getBoundingClientRect().top < rA.top - 10) { __allyEnfocarElemento(items.at(i)); movio = true; break; } }
+            for (let i = idx - 1; i >= 0; i--) {
+                const cand = items.at(i);
+                if (cand.getBoundingClientRect().top < rA.top - 10) {
+                    const grpQuick = document.getElementById("ally-grp-quick");
+                    if (cand.id === "ally-btn-sync-modos" && grpQuick && __allyEsEditable(grpQuick)) {
+                        __allyEnfocarElemento(grpQuick);
+                    } else {
+                        __allyEnfocarElemento(cand);
+                    }
+                    movio = true;
+                    break;
+                }
+            }
             reproducirSfx(movio ? "nav" : "limite");
             return;
         }
+
         if (accion === "DOWN") {
             const mDl = document.getElementById("ally-dl-accion-menu");
             if (mDl && __allyEsEditable(mDl) && items.length) {
@@ -3659,50 +3673,65 @@ async def disparar_banner_steam(targets, titulo: str, cuerpo: str, bg_color: str
     icon_js = json.dumps(ICONO_ALLY_DATA_URI)
 
     js_hook = rf"""(() => {{
-        const aplicarEstilo = () => {{
-            const nodes = Array.from(document.querySelectorAll("div")).filter(el => {{
-                const bg = getComputedStyle(el).backgroundColor;
-                const m = bg && bg.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
-                return m && Number(m[1]) > 200 && Number(m[2]) > 150 && Number(m[3]) < 100;
-            }});
-            if (nodes.length === 0) return false;
-
-            const box = nodes[nodes.length - 1];
-            box.style.setProperty("background", {color_js}, "important");
-            box.style.setProperty("border-radius", "12px", "important");
-            box.style.setProperty("border", "1px solid rgba(255, 255, 255, 0.18)", "important");
-            box.style.setProperty("box-shadow", "0 10px 28px rgba(0, 0, 0, 0.55)", "important");
-            box.style.setProperty("padding", "12px 16px", "important");
-            box.style.setProperty("color", "#ffffff", "important");
-
-            const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        const pintar = () => {{
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
             const texts = [];
             let n;
             while ((n = walker.nextNode())) {{
-                if (n.nodeValue.trim()) texts.push(n);
+                if (n.nodeValue && n.nodeValue.trim().length > 0) texts.push(n);
             }}
-            if (texts[0]) {{
-                texts[0].nodeValue = {titulo_js};
-                texts[0].parentElement.style.setProperty("font-size", "13px", "important");
-                texts[0].parentElement.style.setProperty("font-weight", "700", "important");
-                texts[0].parentElement.style.setProperty("line-height", "1.2", "important");
+            if (texts.length < 2) return false;
+
+            let box = texts[0].parentElement;
+            let elegido = null;
+            while (box && box !== document.body) {{
+                const bg = getComputedStyle(box).backgroundColor;
+                if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") {{
+                    elegido = box;
+                    break;
+                }}
+                box = box.parentElement;
             }}
-            if (texts[1]) {{
-                texts[1].nodeValue = {cuerpo_js};
-                texts[1].parentElement.style.setProperty("font-size", "11.5px", "important");
-                texts[1].parentElement.style.setProperty("opacity", "0.92", "important");
-                texts[1].parentElement.style.setProperty("line-height", "1.2", "important");
+            if (!elegido) elegido = texts[0].parentElement.parentElement;
+            if (elegido.dataset.allyStyled === "1") return true;
+            elegido.dataset.allyStyled = "1";
+
+            // Limpia los contenedores padres para que no asome la barra trasera
+            let p = elegido.parentElement;
+            while (p && p !== document.body) {{
+                p.style.setProperty("background", "transparent", "important");
+                p.style.setProperty("box-shadow", "none", "important");
+                p.style.setProperty("border", "none", "important");
+                p = p.parentElement;
             }}
 
+            elegido.style.setProperty("background", {color_js}, "important");
+            elegido.style.setProperty("border-radius", "12px", "important");
+            elegido.style.setProperty("border", "1px solid rgba(255, 255, 255, 0.25)", "important");
+            elegido.style.setProperty("box-shadow", "0 10px 28px rgba(0, 0, 0, 0.65)", "important");
+            elegido.style.setProperty("padding", "12px 16px", "important");
 
-            box.querySelectorAll("*").forEach(c => {{
-                c.style.setProperty("color", "#ffffff", "important");
+            elegido.querySelectorAll("div").forEach(d => {{
+                d.style.setProperty("background", "transparent", "important");
+                d.style.setProperty("background-color", "transparent", "important");
             }});
 
-            const oldSvg = box.querySelector("svg");
+            texts[0].nodeValue = {titulo_js};
+            texts[0].parentElement.style.setProperty("font-size", "13px", "important");
+            texts[0].parentElement.style.setProperty("font-weight", "700", "important");
+            texts[0].parentElement.style.setProperty("line-height", "1.2", "important");
+
+            texts[1].nodeValue = {cuerpo_js};
+            texts[1].parentElement.style.setProperty("font-size", "11.5px", "important");
+            texts[1].parentElement.style.setProperty("opacity", "0.92", "important");
+            texts[1].parentElement.style.setProperty("line-height", "1.2", "important");
+
+            elegido.querySelectorAll("*").forEach(c => c.style.setProperty("color", "#ffffff", "important"));
+
+            const oldSvg = elegido.querySelector("svg");
             if (oldSvg && {icon_js}) {{
                 const iconWrap = document.createElement("div");
-                iconWrap.style.cssText = "background: rgba(0,0,0,0.28); padding: 6px; border-radius: 10px; display: flex; align-items: center; justify-content: center; margin-right: 12px; flex-shrink: 0;";
+                iconWrap.style.cssText = "background: rgba(0,0,0,0.28) !important; padding: 6px; border-radius: 10px; display: flex; align-items: center; justify-content: center; margin-right: 12px; flex-shrink: 0;";
                 const img = document.createElement("img");
                 img.src = {icon_js};
                 img.style.cssText = "width: 28px; height: 28px; border-radius: 6px; object-fit: contain;";
@@ -3712,36 +3741,37 @@ async def disparar_banner_steam(targets, titulo: str, cuerpo: str, bg_color: str
             return true;
         }};
 
-        if (aplicarEstilo()) return "applied_now";
-
-        const obs = new MutationObserver(() => {{
-            if (aplicarEstilo()) obs.disconnect();
-        }});
-        obs.observe(document.body, {{ childList: true, subtree: true, attributes: true }});
-        setTimeout(() => obs.disconnect(), 4000);
-        return "hook_ok";
+        if (pintar()) return "now";
+        const obs = new MutationObserver(() => {{ if (pintar()) obs.disconnect(); }});
+        obs.observe(document.body, {{ childList: true, subtree: true, characterData: true }});
+        setTimeout(() => obs.disconnect(), 5000);
+        return "hooked";
     }})()"""
-
 
     js_trigger = """(() => {
         const ns = window.NotificationStore;
         if (!ns) return "no_ns";
+        const prevDnd = ns.m_bDNDMode;
+        if (typeof ns.m_bDNDMode !== "undefined") ns.m_bDNDMode = false;
         ns.m_bShowedHighBatteryTempNotification = false;
         ns.OnBatteryTemperatureChange(92);
-        ns.m_bShowedHighBatteryTempNotification = false;
-        setTimeout(() => ns.RemoveFromTrayWhere(n => n.eType >= 41 && n.eType <= 44), 300);
+        setTimeout(() => {
+            if (typeof prevDnd !== "undefined") ns.m_bDNDMode = prevDnd;
+            ns.m_bShowedHighBatteryTempNotification = false;
+            ns.RemoveFromTrayWhere(n => n.eType >= 41 && n.eType <= 44);
+        }, 5000);
         return "triggered";
     })()"""
 
     try:
         async with websockets.connect(ws_toast, open_timeout=1.5) as w1, websockets.connect(ws_shared, open_timeout=1.5) as w2:
             await _cdp_eval(w1, js_hook)
+            await asyncio.sleep(0.05)
             await _cdp_eval(w2, js_trigger)
             await asyncio.sleep(0.25)
         return True
     except Exception:
         return False
-
 
 
 
