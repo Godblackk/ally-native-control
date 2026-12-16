@@ -66,6 +66,7 @@ Localiza dinámicamente el nodo `hwmon` cuyo atributo `name` corresponde a `asus
 Controla los anillos LED de los joysticks escribiendo paquetes HID crudos (`0x5A`, `0xBA`...) directamente en `/dev/hidraw*` sobre el controlador ASUS (`0x0b05:0x1abe` / `0x1b4c`), omitiendo `sysfs` parciales para evitar conflictos con los colores ni rebotes en modos dinámicos (`temp`, `bateria`, `hora`).
 * **Resiliencia en arranque y suspensión:** Al iniciar, `iniciar_demonio()` limpia la caché de ticks RGB, espera activamente la enumeración de los nodos `/dev/hidraw*` del bus USB y programa un reintento retardado (`4 s`) para asegurar que los LEDs enciendan tras reinicios en frío o al despertar de suspensión.
 * **Detección de hardware:** Desactiva automáticamente los controles de iluminación en variantes sin LEDs como la **ROG Xbox Ally / Xbox Ally X**, manteniendo visible la sección de vibración si el kernel la soporta.
+* **Blindaje y concurrencia (v1.2.2):** Selección automática del endpoint RGB válido (`input2` / `:1.2`) mediante prueba de escritura en `/dev/hidraw*`, secuencia de despertar del MCU (`\x5AASUS Tech.Inc.`) y exclusión mutua con `_RGB_LOCK` para evitar colisiones entre hilos o bloqueos tras suspensiones.
 
 ### 2.5. Control de Vibración Háptica (`asus_rog_ally`)
 Detecta dinámicamente `/sys/bus/hid/devices/*0B05*/vibration_intensity`:
@@ -109,6 +110,7 @@ Guarda todas las preferencias del usuario mediante escritura atómica (`tempfile
 * **`ally-native-control.service`:** Servicio `systemd` que corre como `root` con `Before=shutdown.target` y `TimeoutStopSec=3s` para gestionar el socket Unix, monitorear el cargador y temperatura, y restablecer GPU/ventiladores en automático al recibir `SIGTERM`.
 * **`/etc/systemd/system-sleep/ally-native-control`:** Hook de `systemd-sleep` que antes de suspender (`pre`) detiene el demonio, resetea la tabla `pp_od_clk_voltage` y devuelve los ventiladores a control automático del EC para garantizar suspensiones limpias; al despertar (`post`), sondea activamente la reaparición de `platform_profile`, `amdgpu`, `hwmon` y la enumeración USB HID del controlador N-Key/RGB (`00000B05:00001ABE`) con un margen de asentamiento (`1 s`) antes de reiniciar el demonio y restaurar el perfil activo.
 * **`ally-steam-bridge.service`:** Servicio `systemd --user` que conecta el QAM de Steam Big Picture con el socket del demonio sin requerir privilegios elevados.
+* **Compatibilidad Ally / Ally X:** El hook detecta tanto el identificador HID de la ROG Ally original (`00000B05:00001ABE`) como el de la ROG Ally X (`00000B05:00001B4C`) antes de reiniciar el demonio tras despertar.
 
 ---
 
