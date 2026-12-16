@@ -142,7 +142,8 @@ if kpackagetool6 -t Plasma/Applet -l 2>/dev/null | grep -q "org.ally.center"; th
 fi
 rm -rf "$HOME/.local/share/plasma/plasmoids/org.ally.center" \
        "$HOME/.local/share/icons/hicolor/scalable/apps/ally-center.svg" \
-       "$HOME/.config/environment.d/ally-center.conf"
+       "$HOME/.config/environment.d/ally-center.conf" \
+       "$HOME/.config/environment.d/ally-native-control.conf"
 
 echo "[40%] $(msg 'Instalando widget en KDE Plasma 6...' 'Installing widget in KDE Plasma 6...')"
 kpackagetool6 -t Plasma/Applet -r "$PLASMOID_ID" >/dev/null 2>&1 || true
@@ -268,10 +269,6 @@ EOF
 systemctl --user daemon-reload
 systemctl --user enable ally-steam-bridge.service >/dev/null 2>&1
 systemctl --user restart ally-steam-bridge.service
-
-mkdir -p "$HOME/.config/environment.d"
-echo "SDL_JOYSTICK_HIDAPI=0" > "$HOME/.config/environment.d/ally-native-control.conf"
-command -v flatpak >/dev/null 2>&1 && flatpak override --user --env=SDL_JOYSTICK_HIDAPI=0 2>/dev/null || true
 
 echo "[95%] $(msg 'Reiniciando Plasma...' 'Restarting Plasma...')"
 systemctl --user restart plasma-plasmashell 2>/dev/null || true

@@ -753,57 +753,35 @@ def calibrar_color_mcu(r, g, b):
 
 
 
-_HIDRAW_RGB_CACHE = None
 _RGB_LOCK = threading.Lock()
+_HIDRAW_RGB_CACHE = None
 
 def _obtener_hidraw_rgb():
     global _HIDRAW_RGB_CACHE
     if _HIDRAW_RGB_CACHE and os.path.exists(_HIDRAW_RGB_CACHE):
         return _HIDRAW_RGB_CACHE
-    candidatos = []
     for h in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
         try:
             with open(os.path.join(h, "device", "uevent"), "r") as f:
                 uev = f.read()
             if "0003:00000B05:00001B4C" in uev or "0003:00000B05:00001ABE" in uev:
-                dev = "/dev/" + os.path.basename(h)
-                if os.path.exists(dev):
-                    if "/input2" in uev or ":1.2" in uev:
-                        candidatos.insert(0, dev)
-                    else:
-                        candidatos.append(dev)
-        except Exception:
-            pass
-    pkt_test = bytearray(64)
-    pkt_test[:2] = bytes([0x5A, 0xB5])
-    for dev in candidatos:
-        try:
-            fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
-            try:
-                os.write(fd, pkt_test)
-                _HIDRAW_RGB_CACHE = dev
-                return dev
-            finally:
-                os.close(fd)
+                # Filtrar SOLO la interfaz de control Aura (:1.2 / input2), nunca la del gamepad
+                if "/input2" in uev or ":1.2" in uev:
+                    dev = "/dev/" + os.path.basename(h)
+                    if os.path.exists(dev):
+                        _HIDRAW_RGB_CACHE = dev
+                        return dev
         except Exception:
             pass
     return None
 
-def _enviar_trama_hid(dev, pkt_init, pkt_color, pkt_power, pkt_apply, pkt_save, actualizar_energia):
-    HIDIOCSFEATURE_64 = 0xC0404806
+def _enviar_trama_hid(dev, pkt_init, pkt_color, pkt_apply, pkt_save, actualizar_energia):
     fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
     try:
         if actualizar_energia:
             os.write(fd, pkt_init)
             time.sleep(0.015)
         os.write(fd, pkt_color)
-        if actualizar_energia:
-            time.sleep(0.015)
-            try:
-                fcntl.ioctl(fd, HIDIOCSFEATURE_64, pkt_power)
-                time.sleep(0.015)
-            except OSError:
-                pass
         os.write(fd, pkt_apply)
         if actualizar_energia:
             time.sleep(0.010)
@@ -837,10 +815,6 @@ def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2, actualizar_energi
         pkt_color = bytearray(64)
         pkt_color[:12] = bytes([0x5A, 0xB3, 0x00, modo_efectivo, r_out, g_out, b_out, vel_byte, 0x00, 0x00, 0x00, 0x00])
 
-        power_mask = 0x08 if pct > 0 else 0x00
-        pkt_power = bytearray(64)
-        pkt_power[:5] = bytes([0x5D, 0xD1, 0x03, 0x01, power_mask])
-
         pkt_apply = bytearray(64)
         pkt_apply[:2] = bytes([0x5A, 0xB5])
 
@@ -848,15 +822,14 @@ def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2, actualizar_energi
         pkt_save[:2] = bytes([0x5A, 0xB4])
 
         try:
-            _enviar_trama_hid(dev, pkt_init, pkt_color, pkt_power, pkt_apply, pkt_save, actualizar_energia)
+            _enviar_trama_hid(dev, pkt_init, pkt_color, pkt_apply, pkt_save, actualizar_energia)
         except Exception:
-            # Si falla (nodo re-enumerado o MCU dormido), limpia caché y reintenta despertando el chip
             _HIDRAW_RGB_CACHE = None
             time.sleep(0.1)
             dev_nuevo = _obtener_hidraw_rgb()
             if dev_nuevo:
                 try:
-                    _enviar_trama_hid(dev_nuevo, pkt_init, pkt_color, pkt_power, pkt_apply, pkt_save, True)
+                    _enviar_trama_hid(dev_nuevo, pkt_init, pkt_color, pkt_apply, pkt_save, True)
                 except Exception:
                     _HIDRAW_RGB_CACHE = None
 
