@@ -645,19 +645,27 @@ _ULTIMO_LIVE_STATE = None
 
 def cargar_estado_sistema():
     global _CFG_CACHE, _CFG_MTIME_NS
+    datos = {}
     try:
         mtime = os.stat(CONFIG_SISTEMA).st_mtime_ns
         if _CFG_CACHE is not None and mtime == _CFG_MTIME_NS:
-            return dict(_CFG_CACHE)
-        with open(CONFIG_SISTEMA, "r", encoding="utf-8") as f:
-            datos = json.load(f)
-            if isinstance(datos, dict):
-                _CFG_CACHE = dict(datos)
-                _CFG_MTIME_NS = mtime
-                return dict(datos)
+            datos = json.loads(json.dumps(_CFG_CACHE))
+        else:
+            with open(CONFIG_SISTEMA, "r", encoding="utf-8") as f:
+                leido = json.load(f)
+                if isinstance(leido, dict):
+                    _CFG_CACHE = json.loads(json.dumps(leido))
+                    _CFG_MTIME_NS = mtime
+                    datos = json.loads(json.dumps(leido))
     except Exception:
-        pass
-    return {}
+        datos = {}
+
+    if not isinstance(datos.get("perfiles_modo"), dict):
+        datos["perfiles_modo"] = {}
+    if not isinstance(datos.get("perfiles_juego"), dict):
+        datos["perfiles_juego"] = {}
+    return datos
+
 
 def escribir_json_atomico(ruta, datos, modo=0o644):
     global _CFG_CACHE, _CFG_MTIME_NS
@@ -2164,7 +2172,7 @@ def ejecutar_cli():
         es_steam = (str(args[2]).strip() == "1") if len(args) >= 3 else (len(app_id) <= 9)
         if app_id.isdigit() and len(app_id) <= 20:
             est = cargar_estado_sistema()
-            perfiles_j = est["perfiles_juego"]
+            perfiles_j = est.setdefault("perfiles_juego", {})
             if activar:
                 if app_id not in perfiles_j:
                     if len(perfiles_j) >= MAX_PERFILES_JUEGO:
@@ -2192,7 +2200,7 @@ def ejecutar_cli():
         app_id = str(args[0]).strip()
         if app_id.isdigit() and len(app_id) <= 20:
             est = cargar_estado_sistema()
-            if app_id in est["perfiles_juego"]:
+            if app_id in est.setdefault("perfiles_juego", {}):
                 est["perfiles_juego"].pop(app_id, None)
                 escribir_json_atomico(CONFIG_SISTEMA, est)
                 if JUEGO_ACTIVO_ID == app_id:
@@ -2205,7 +2213,7 @@ def ejecutar_cli():
         # Regla de seguridad: nunca limpiar si llega lista vacía (posible disco/SD desmontado)
         if ids_instalados:
             est = cargar_estado_sistema()
-            perfiles_j = est["perfiles_juego"]
+            perfiles_j = est.setdefault("perfiles_juego", {})
             a_borrar = [
                 aid for aid, data in perfiles_j.items()
                 if isinstance(data, dict) and data.get("es_steam", True) and aid not in ids_instalados
