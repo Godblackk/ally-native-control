@@ -22,7 +22,7 @@ limpiar() {
 trap limpiar EXIT
 
 # Evitar ejecución directa como root
-USUARIO=$(whoami)
+USUARIO="${SUDO_USER:-$(whoami)}"
 if [ "$USUARIO" = "root" ]; then
     echo -e "\n❌ $(msg 'Ejecuta el desinstalador como tu usuario normal (sin sudo).' 'Run the uninstaller as your normal user (without sudo).')"
     exit 1
@@ -108,7 +108,7 @@ sudo systemctl daemon-reload
 
 echo "[70%] $(msg 'Limpiando permisos y configuraciones...' 'Cleaning up permissions and configurations...')"
 sudo rm -f /etc/sudoers.d/ally-native-control
-sudo rm -f /etc/ally-native-control.json
+#sudo rm -f /etc/ally-native-control.json
 sudo rm -rf /run/ally-native-control
 sudo rm -f /run/ally-native-control.sock
 sudo gpasswd -d "$USUARIO" allycontrol 2>/dev/null || true
