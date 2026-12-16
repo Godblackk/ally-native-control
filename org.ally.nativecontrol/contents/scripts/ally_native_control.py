@@ -30,6 +30,7 @@ MAX_PERFILES_JUEGO = 2000
 ULTIMA_ACCION_MANUAL = 0.0
 DEMONIO_ACTIVO = True
 SOCKET_PATH = "/run/ally-native-control.sock"
+LIVE_STATE_RUN = os.path.join(RUN_DIR, "live_state.json")
 GRACIA_MANUAL_SEG = 3.0
 CMD_LOCK = threading.Lock()
 ALERTA_TERMICA_ACTIVA = False
@@ -128,6 +129,23 @@ def soporta_vibracion():
     _VIBRACION_CACHE = False
     return False
 
+def leer_texto(ruta):
+    try:
+        with open(ruta, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+def leer_entero(ruta, defecto=0):
+    try:
+        with open(ruta, "r", encoding="utf-8") as f:
+            return int(f.read().strip())
+    except Exception:
+        return defecto
+
+
+
+
 
 
 _FF_LOCK = threading.Lock()
@@ -224,6 +242,7 @@ def ajustar_vibracion(pct, activa=True, probar=""):
 
 
 _HWMON_CACHE = {}
+_VIBRACION_CACHE = None
 _NODO_GPU_CACHE = None
 _RUTA_CARGADOR_CACHE = None
 
@@ -659,15 +678,14 @@ def escribir_json_atomico(ruta, datos, modo=0o644):
 def volcar_estado_vivo_ram():
     global _ULTIMO_LIVE_STATE
     try:
-        restante = 0
-        if SLEEP_TIMER_ACTIVO and SLEEP_TIMER_FIN > 0:
-            restante = max(0, int(SLEEP_TIMER_FIN - time.monotonic()))
+        restante = max(0, int(round(SLEEP_FIN_MONOTONIC - time.monotonic()))) if SLEEP_FIN_MONOTONIC is not None else 0
         datos = {
-            "sleep_activo": bool(SLEEP_TIMER_ACTIVO),
+            "sleep_activo": bool(SLEEP_FIN_MONOTONIC is not None and restante > 0),
             "sleep_restante_seg": restante,
-            "sleep_accion": SLEEP_TIMER_ACCION,
+            "sleep_accion": "suspend",
             "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
-            "descarga_accion": MODO_DESCARGA_ACCION,
+            "descarga_accion_fin": DESCARGA_ACCION_FIN,
+            "pantalla_apagada": bool(PANTALLA_APAGADA_ACTUAL),
         }
         if datos == _ULTIMO_LIVE_STATE:
             return
@@ -736,11 +754,13 @@ def calibrar_color_mcu(r, g, b):
 
 
 _HIDRAW_RGB_CACHE = None
+_RGB_LOCK = threading.Lock()
 
 def _obtener_hidraw_rgb():
     global _HIDRAW_RGB_CACHE
     if _HIDRAW_RGB_CACHE and os.path.exists(_HIDRAW_RGB_CACHE):
         return _HIDRAW_RGB_CACHE
+    candidatos = []
     for h in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
         try:
             with open(os.path.join(h, "device", "uevent"), "r") as f:
@@ -748,56 +768,97 @@ def _obtener_hidraw_rgb():
             if "0003:00000B05:00001B4C" in uev or "0003:00000B05:00001ABE" in uev:
                 dev = "/dev/" + os.path.basename(h)
                 if os.path.exists(dev):
-                    _HIDRAW_RGB_CACHE = dev
-                    return dev
+                    if "/input2" in uev or ":1.2" in uev:
+                        candidatos.insert(0, dev)
+                    else:
+                        candidatos.append(dev)
+        except Exception:
+            pass
+    pkt_test = bytearray(64)
+    pkt_test[:2] = bytes([0x5A, 0xB5])
+    for dev in candidatos:
+        try:
+            fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
+            try:
+                os.write(fd, pkt_test)
+                _HIDRAW_RGB_CACHE = dev
+                return dev
+            finally:
+                os.close(fd)
         except Exception:
             pass
     return None
 
+def _enviar_trama_hid(dev, pkt_init, pkt_color, pkt_power, pkt_apply, pkt_save, actualizar_energia):
+    HIDIOCSFEATURE_64 = 0xC0404806
+    fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        if actualizar_energia:
+            os.write(fd, pkt_init)
+            time.sleep(0.015)
+        os.write(fd, pkt_color)
+        if actualizar_energia:
+            time.sleep(0.015)
+            try:
+                fcntl.ioctl(fd, HIDIOCSFEATURE_64, pkt_power)
+                time.sleep(0.015)
+            except OSError:
+                pass
+        os.write(fd, pkt_apply)
+        if actualizar_energia:
+            time.sleep(0.010)
+            os.write(fd, pkt_save)
+    finally:
+        os.close(fd)
+
 def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2, actualizar_energia=True):
+    global _HIDRAW_RGB_CACHE
     if not soporta_rgb():
         return
-    dev = _obtener_hidraw_rgb()
-    if not dev:
-        return
     pct = max(0, min(100, int(brillo_pct)))
-    factor = pct / 100.0
-    r_c, g_c, b_c = calibrar_color_mcu(r, g, b)
-    r_out = int(round(r_c * factor))
-    g_out = int(round(g_c * factor))
-    b_out = int(round(b_c * factor))
-    modo_efectivo = 0x00 if pct == 0 else modo_hw
-    vel_byte = VELOCIDADES_AURA.get(int(vel), 0xE0)
+    if MODO_DESCARGA_ACTIVO and pct > 0:
+        return
 
-    pkt_color = bytearray(64)
-    pkt_color[:12] = bytes([0x5A, 0xB3, 0x00, modo_efectivo, r_out, g_out, b_out, vel_byte, 0x00, 0x00, 0x00, 0x00])
+    with _RGB_LOCK:
+        dev = _obtener_hidraw_rgb()
+        if not dev:
+            return
+        factor = pct / 100.0
+        r_c, g_c, b_c = calibrar_color_mcu(r, g, b)
+        r_out = int(round(r_c * factor))
+        g_out = int(round(g_c * factor))
+        b_out = int(round(b_c * factor))
+        modo_efectivo = 0x00 if pct == 0 else modo_hw
+        vel_byte = VELOCIDADES_AURA.get(int(vel), 0xE0)
 
-    # 0x00 = Todo apagado | 0x08 = Encendido + Uso + Apagado (Suspensión siempre apagada)
-    power_mask = 0x08 if pct > 0 else 0x00
-    pkt_power = bytearray(64)
-    pkt_power[:5] = bytes([0x5D, 0xD1, 0x03, 0x01, power_mask])
+        pkt_init = bytearray(64)
+        pkt_init[:15] = b"\x5AASUS Tech.Inc."
 
-    pkt_apply = bytearray(64)
-    pkt_apply[:2] = bytes([0x5A, 0xB5])
+        pkt_color = bytearray(64)
+        pkt_color[:12] = bytes([0x5A, 0xB3, 0x00, modo_efectivo, r_out, g_out, b_out, vel_byte, 0x00, 0x00, 0x00, 0x00])
 
-    HIDIOCSFEATURE_64 = 0xC0404806
+        power_mask = 0x08 if pct > 0 else 0x00
+        pkt_power = bytearray(64)
+        pkt_power[:5] = bytes([0x5D, 0xD1, 0x03, 0x01, power_mask])
 
-    try:
-        fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
+        pkt_apply = bytearray(64)
+        pkt_apply[:2] = bytes([0x5A, 0xB5])
+
+        pkt_save = bytearray(64)
+        pkt_save[:2] = bytes([0x5A, 0xB4])
+
         try:
-            os.write(fd, pkt_color)
-            if actualizar_energia:
-                time.sleep(0.015)
+            _enviar_trama_hid(dev, pkt_init, pkt_color, pkt_power, pkt_apply, pkt_save, actualizar_energia)
+        except Exception:
+            # Si falla (nodo re-enumerado o MCU dormido), limpia caché y reintenta despertando el chip
+            _HIDRAW_RGB_CACHE = None
+            time.sleep(0.1)
+            dev_nuevo = _obtener_hidraw_rgb()
+            if dev_nuevo:
                 try:
-                    fcntl.ioctl(fd, HIDIOCSFEATURE_64, pkt_power)
-                    time.sleep(0.015)
-                except OSError:
-                    pass
-            os.write(fd, pkt_apply)
-        finally:
-            os.close(fd)
-    except Exception:
-        pass
+                    _enviar_trama_hid(dev_nuevo, pkt_init, pkt_color, pkt_power, pkt_apply, pkt_save, True)
+                except Exception:
+                    _HIDRAW_RGB_CACHE = None
 
 
 
@@ -1649,7 +1710,7 @@ def vigilar_hardware():
                     else:
                         SEGUNDOS_SOBRE_90 = 0
 
-            if not ALERTA_TERMICA_ACTIVA and soporta_rgb():
+            if not ALERTA_TERMICA_ACTIVA and not MODO_DESCARGA_ACTIVO and soporta_rgb():
                 m = st.get("rgb_modo", "fijo")
                 br = int(st.get("rgb_brillo", 80))
                 if st.get("rgb_activo", True) and m in ("bateria", "temp", "hora") and br > 0:
@@ -2058,7 +2119,7 @@ def ejecutar_cli():
 
 
     elif comando == "rgb_tick":
-        if soporta_rgb():
+        if soporta_rgb() and not MODO_DESCARGA_ACTIVO:
             est = cargar_estado_sistema()
             st = est if est.get("sync_modos", True) else est["perfiles_modo"].get(MODO_ACTUAL, est)
             m = st.get("rgb_modo", "fijo")

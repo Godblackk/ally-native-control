@@ -222,7 +222,7 @@ case "$1" in
         for i in $(seq 1 25); do
             HID_RGB=0
             for uev in /sys/class/hidraw/hidraw*/device/uevent; do
-            if [ -f "$uev" ] && grep -qi "00000B05:00001ABE" "$uev" 2>/dev/null; then
+            if [ -f "$uev" ] && grep -qiE "00000B05:0000(1ABE|1B4C)" "$uev" 2>/dev/null; then
                 HID_RGB=1
                 break
             fi

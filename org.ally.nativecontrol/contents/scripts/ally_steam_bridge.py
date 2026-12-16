@@ -393,6 +393,9 @@ def obtener_juegos_steam_instalados():
 
 
 _ULTIMO_PID_JUEGO = ""
+_ULTIMO_PID_GAMESCOPE = None
+_WS_CORTINA_POOL = {}
+
 
 def _leer_appid_pid(pid):
     for archivo, pat in (("cmdline", r'(?:AppId|SteamAppId)=(\d+)'), ("environ", r'(?:SteamAppId|SteamGameId)=(\d+)')):
@@ -3331,7 +3334,12 @@ try {
     }, 2000);
 
     function intentarMontarEnConfigRapida() {
-        if (document.hidden) return;
+        if (document.hidden) {
+            if (window.__allyNavActivo && typeof window.__allyResetFocoGlobal === 'function') {
+                window.__allyResetFocoGlobal();
+            }
+            return;
+        }
         const wifiEl = Array.from(document.querySelectorAll("div, span, label")).find(el => {
             const txt = (el.textContent || "").trim();
             return ["Wi-Fi", "WLAN", "Modo avión", "Airplane Mode", "Modo Avião", "Mode avion", "Flugmodus", "機内モード", "飞行模式", "无线局域网"].includes(txt);
@@ -3350,7 +3358,6 @@ try {
 
         const destino = (cont.parentElement && cont.parentElement !== document.body) ? cont.parentElement : cont;
         if (destino.children.length < 2) return;
-
         let sec = document.getElementById("ally-center-qam-section");
         if (sec && sec.isConnected) {
             if (!sec.querySelector("#ally-rgb-circulo")) {
@@ -3397,7 +3404,7 @@ async def manejar_target(ws_url):
     if not ws_url.startswith(("ws://127.0.0.1:", "ws://localhost:")):
         return
     try:
-        async with websockets.connect(ws_url) as ws:
+        async with websockets.connect(ws_url, max_size=None) as ws:
             SOCKETS_ACTIVOS[ws_url] = ws
             await ws.send(json.dumps({"id": 1, "method": "Runtime.enable"}))
             await ws.send(json.dumps({"id": 2, "method": "Runtime.addBinding", "params": {"name": "allyBridgeSend"}}))
@@ -3563,6 +3570,24 @@ def enviar_socket_rapido(args):
 
 _CORTINA_ULTIMO_ESTADO = False
 
+async def _enviar_js_cortina(ws_url, js_code):
+    ws = _WS_CORTINA_POOL.get(ws_url)
+    try:
+        cerrado = ws is None or getattr(ws, "closed", False) or (getattr(ws, "state", None) is not None and ws.state.name != "OPEN")
+        if cerrado:
+            ws = await asyncio.wait_for(websockets.connect(ws_url), timeout=1.0)
+            _WS_CORTINA_POOL[ws_url] = ws
+        return await _cdp_eval(ws, js_code)
+    except Exception:
+        _WS_CORTINA_POOL.pop(ws_url, None)
+        if ws is not None:
+            try:
+                await ws.close()
+            except Exception:
+                pass
+        return None
+
+
 
 async def sincronizar_cortina_steam(targets):
     global _CORTINA_ULTIMO_ESTADO
@@ -3615,19 +3640,11 @@ async def sincronizar_cortina_steam(targets):
         ws_url = t.get("webSocketDebuggerUrl", "")
         if not ws_url:
             continue
+
         if any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
-            try:
-                async with websockets.connect(ws_url, open_timeout=1.5, close_timeout=1.0) as ws:
-                    await ws.send(json.dumps({
-                        "id": 9991,
-                        "method": "Runtime.evaluate",
-                        "params": {"expression": js_cortina, "returnByValue": True, "silent": True},
-                    }))
-                    resp = json.loads(await asyncio.wait_for(ws.recv(), timeout=1.0))
-                    if resp.get("result", {}).get("result", {}).get("value") is True:
-                        hubo_toque = True
-            except Exception:
-                pass
+            res = await _enviar_js_cortina(ws_url, js_cortina)
+            if res and res.get("result", {}).get("result", {}).get("value") is True:
+                hubo_toque = True
 
     if hubo_toque:
         await asyncio.to_thread(enviar_socket_rapido, ["modo_descarga", "vistazo"])
@@ -3650,9 +3667,25 @@ def _leer_live_state():
         _live_state_cache = {}
     return _live_state_cache
 
-async def _cdp_eval(ws, expr: str, timeout: float = 1.5):
-    await ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": expr}}))
-    await asyncio.wait_for(ws.recv(), timeout=timeout)
+
+
+
+async def _cdp_eval(ws, expr):
+    try:
+        await ws.send(json.dumps({
+            "id": 1,
+            "method": "Runtime.evaluate",
+            "params": {"expression": expr, "returnByValue": True}
+        }))
+        async def _esperar_respuesta():
+            while True:
+                raw = await ws.recv()
+                msg = json.loads(raw)
+                if msg.get("id") == 1:
+                    return msg
+        return await asyncio.wait_for(_esperar_respuesta(), timeout=1.5)
+    except Exception:
+        return None
 
 
 
@@ -3817,6 +3850,32 @@ async def sincronizar_alertas(targets):
         _alerta_sueno_enviada = False
 
 
+def detectar_gamescope_activo():
+    global _ULTIMO_PID_GAMESCOPE
+    if _ULTIMO_PID_GAMESCOPE:
+        try:
+            with open(f"/proc/{_ULTIMO_PID_GAMESCOPE}/comm", "r") as f:
+                if "gamescope" in f.read():
+                    return True
+        except Exception:
+            _ULTIMO_PID_GAMESCOPE = None
+
+    try:
+        for pid in os.listdir("/proc"):
+            if pid.isdigit():
+                try:
+                    with open(f"/proc/{pid}/comm", "r") as f:
+                        if "gamescope" in f.read():
+                            _ULTIMO_PID_GAMESCOPE = pid
+                            return True
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return False
+
+
+
 async def bucle_principal():
     tareas_activas = {}
     entorno_anterior = None
@@ -3853,32 +3912,21 @@ async def bucle_principal():
             urls_actuales = set()
             for t in targets:
                 title = t.get("title", "")
-                url = t.get("webSocketDebuggerUrl", "")
-                if url and "QuickAccess" in title:
-                    urls_actuales.add(url)
-                    if url not in tareas_activas:
-                        tareas_activas.update({url: asyncio.create_task(manejar_target(url))})
+                ws_url = t.get("webSocketDebuggerUrl")
+                if not ws_url:
+                    continue
+                if any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
+                    urls_actuales.add(ws_url)
+                    if ws_url not in tareas_activas or tareas_activas[ws_url].done():
+                        tareas_activas[ws_url] = asyncio.create_task(manejar_target(ws_url))
 
-            # Detecta si estamos en sesión de escritorio KDE Plasma
             en_sesion_kde = os.environ.get("XDG_CURRENT_DESKTOP", "").upper() == "KDE"
-            gamescope_actual = False
-            if not en_sesion_kde:
-                for p in os.listdir("/proc"):
-                    if p.isdigit():
-                        try:
-                            with open(f"/proc/{p}/comm", "r") as f:
-                                if f.read().strip() == "gamescope":
-                                    gamescope_actual = True
-                                    break
-                        except Exception:
-                            pass
-
+            gamescope_actual = detectar_gamescope_activo() if not en_sesion_kde else False
             entorno_actual = "game" if (urls_actuales or gamescope_actual) else "desktop"
 
             # Se dispara si cambió el entorno O si acaba de cerrarse la sesión de gamescope
             if entorno_actual != entorno_anterior or (gamescope_anterior is True and not gamescope_actual):
                 entorno_anterior = entorno_actual
-                gamescope_anterior = gamescope_actual
 
                 if entorno_actual == "desktop":
                     await ejecutar_ally_async(["set_juego_activo", "none"], "desktop")
@@ -3909,13 +3957,12 @@ async def bucle_principal():
                         except Exception:
                             pass
 
-            else:
-                gamescope_anterior = gamescope_actual
 
             for url in list(tareas_activas.keys()):
                 if url not in urls_actuales or tareas_activas.get(url).done():
                     tareas_activas.pop(url, None)
 
+            gamescope_anterior = gamescope_actual
         except Exception as e:
             print(f"[ALLY-BRIDGE ERROR] {e}", flush=True)
 
