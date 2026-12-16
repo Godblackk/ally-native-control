@@ -28,7 +28,7 @@ limpiar() {
 trap limpiar EXIT
 
 # Evitar ejecución directa como root
-USUARIO=$(whoami)
+USUARIO="${SUDO_USER:-$(whoami)}"
 if [ "$USUARIO" = "root" ]; then
     echo -e "\n❌ $(msg 'Ejecuta el instalador como tu usuario normal (sin sudo).' 'Run the installer as your normal user (without sudo).')"
     exit 1
@@ -174,7 +174,10 @@ fi
 sudo chown root:root "$ALLY_CONFIG"
 sudo chmod 644 "$ALLY_CONFIG"
 
-sudo groupadd -f allycontrol
+# En Bazzite/Fedora Atomic, asegura que el grupo exista en /etc/group si está en /usr/lib/group
+if ! getent group allycontrol >/dev/null 2>&1; then
+    sudo groupadd -f allycontrol
+fi
 sudo usermod -aG allycontrol "$USUARIO"
 sudo rm -f /etc/sudoers.d/ally-native-control
 

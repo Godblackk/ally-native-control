@@ -91,7 +91,11 @@ var STRINGS = {
         toast_thermal_body: "Temperatura ≥90 °C: ventiladores en Turbo y Boost desactivado.",
         toast_sleep_title: "Temporizador de Sueño",
         toast_sleep_body: "La consola se suspenderá en 1 minuto.",
-        battery_care_short: "Cuidado Bat. 80%"
+        battery_care_short: "Cuidado Bat. 80%",
+        reboot_required: "Reinicio requerido",
+        reboot_desc: "Los permisos de control se han configurado. Por favor, reinicia el equipo para activar las herramientas.",
+        service_inactive: "Servicio inactivo",
+        service_inactive_desc: "El demonio de control no está en ejecución. Actívalo con: sudo systemctl start ally-native-control"
     },
     en: {
         sync_on: "Sync ON",
@@ -184,6 +188,10 @@ var STRINGS = {
         toast_sleep_title: "Sleep Timer",
         toast_sleep_body: "Console will suspend in 1 minute.",
         battery_care_short: "Battery Care 80%",
+        reboot_required: "Reboot required",
+        reboot_desc: "Control permissions have been configured. Please restart your device to enable the tools.",
+        service_inactive: "Service inactive",
+        service_inactive_desc: "The control daemon is not running. Start it with: sudo systemctl start ally-native-control"
     },
     pt: {
         sync_on: "Sync ON",
@@ -275,7 +283,11 @@ var STRINGS = {
         toast_thermal_body: "Temperatura ≥90 °C: ventoinhas em Turbo e Boost desativado.",
         toast_sleep_title: "Temporizador de Suspensão",
         toast_sleep_body: "O console será suspenso em 1 minuto.",
-        battery_care_short: "Cuidado Bat. 80%"
+        battery_care_short: "Cuidado Bat. 80%",
+        reboot_required: "Reinicialização necessária",
+        reboot_desc: "As permissões de controle foram configuradas. Por favor, reinicie o dispositivo para ativar as ferramentas.",
+        service_inactive: "Serviço inativo",
+        service_inactive_desc: "O daemon de controle não está em execução. Inicie com: sudo systemctl start ally-native-control"
     },
     fr: {
         sync_on: "Sync ON",
@@ -367,8 +379,11 @@ var STRINGS = {
         toast_thermal_body: "Température ≥90 °C : ventilateurs en Turbo et Boost désactivé.",
         toast_sleep_title: "Minuterie de veille",
         toast_sleep_body: "La console se mettra en veille dans 1 minute.",
-        battery_care_short: "Soin Bat. 80%"
-
+        battery_care_short: "Soin Bat. 80%",
+        reboot_required: "Redémarrage requis",
+        reboot_desc: "Les autorisations de contrôle ont été configurées. Veuillez redémarrer l'appareil pour activer les outils.",
+        service_inactive: "Service inactif",
+        service_inactive_desc: "Le démon de contrôle n'est pas en cours d'exécution. Démarrez-le avec : sudo systemctl start ally-native-control"
     },
     de: {
         sync_on: "Sync ON",
@@ -460,7 +475,11 @@ var STRINGS = {
         toast_thermal_body: "Temperatur ≥90 °C: Lüfter auf Turbo und Boost deaktiviert.",
         toast_sleep_title: "Schlaf-Timer",
         toast_sleep_body: "Die Konsole wechselt in 1 Minute in den Ruhemodus.",
-        battery_care_short: "Akkuschutz 80%"
+        battery_care_short: "Akkuschutz 80%",
+        reboot_required: "Neustart erforderlich",
+        reboot_desc: "Die Steuerungsberechtigungen wurden eingerichtet. Bitte starte das Gerät neu, um die Werkzeuge zu aktivieren.",
+        service_inactive: "Dienst inaktiv",
+        service_inactive_desc: "Der Steuerungsdienst läuft nicht. Starte ihn mit: sudo systemctl start ally-native-control"
     },
     ja: {
         sync_on: "Sync ON",
@@ -552,7 +571,11 @@ var STRINGS = {
         toast_thermal_body: "温度 ≥90°C: ファンをターボに設定し、ブーストを無効化しました。",
         toast_sleep_title: "スリープタイマー",
         toast_sleep_body: "1分後に本体がスリープします。",
-        battery_care_short: "バッテリー保護 80%"
+        battery_care_short: "バッテリー保護 80%",
+        reboot_required: "再起動が必要です",
+        reboot_desc: "制御権限が設定されました。ツールを有効にするには本体を再起動してください。",
+        service_inactive: "サービス停止中",
+        service_inactive_desc: "制御デーモンが実行されていません。次で起動してください: sudo systemctl start ally-native-control"
     },
     zh: {
         sync_on: "Sync ON",
@@ -644,7 +667,11 @@ var STRINGS = {
         toast_thermal_body: "温度 ≥90 °C：风扇已切换至增强模式并禁用睿频。",
         toast_sleep_title: "睡眠定时器",
         toast_sleep_body: "主机将在 1 分钟后进入休眠。",
-        battery_care_short: "电池养护 80%"
+        battery_care_short: "电池养护 80%",
+        reboot_required: "需要重启",
+        reboot_desc: "控制权限已配置完成。请重启设备以启用工具。",
+        service_inactive: "服务未运行",
+        service_inactive_desc: "控制守护进程未运行。请使用以下命令启动：sudo systemctl start ally-native-control"
     }
 };
 

@@ -686,13 +686,16 @@ try {
         modo_descarga: false,
         descarga_accion_fin: "suspend",
         pantalla_apagada: false,
-        juego_icono_b64: ""
+        juego_icono_b64: "",
+        daemon_ok: true,
+        socket_ok: true
     };
 
     let tabActiva = "tdp";
     let menuPerfilAbierto = false;
 
     function enviarComando(obj) {
+        if (estado.socket_ok === false && obj && obj.cmd !== "estado" && obj.cmd !== "sfx") return;
         if (estado.alerta_termica_activa && obj && obj.cmd && obj.cmd !== "sfx" && obj.cmd !== "estado") {
             estado.alerta_termica_activa = false;
             actualizarUI();
@@ -1098,7 +1101,11 @@ try {
                     <span style="color: #8b929a;"><span id="ally-tel-tiempo-lbl">${t("remaining")}:</span> <strong id="ally-tel-bat-tiempo" style="color: #66c0f4;">AC</strong></span>
                 </div>
             </div>
-
+            <div id="ally-reboot-notice" style="display: none; background: rgba(245, 176, 65, 0.12); border: 1px solid #f5b041; border-radius: 8px; padding: 14px 12px; text-align: center; color: #fff; margin-top: 4px;">
+                <div style="font-size: 20px; margin-bottom: 4px;">🔄</div>
+                <div id="ally-reboot-title" style="font-size: 12.5px; font-weight: 700; color: #f5b041; margin-bottom: 4px;">${t("reboot_required")}</div>
+                <div id="ally-reboot-desc" style="font-size: 11px; color: #dcdedf; line-height: 1.35;">${t("reboot_desc")}</div>
+            </div>
             <div id="ally-game-bar" data-subcard="1" style="background: #1b2838; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 0 10px; height: 36px; box-sizing: border-box; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; opacity: 0.45; pointer-events: none; transition: opacity 0.15s;">
                 <div id="ally-game-normal-view" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%;">
                     <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
@@ -2177,8 +2184,50 @@ try {
                 actualizarIconoSfx();
             }
         }
-
         if (!sec) return;
+        const sockOk = estado.socket_ok !== false;
+        const rebootBox = sec.querySelector("#ally-reboot-notice");
+        const btnSyncEl = sec.querySelector("#ally-btn-sync-modos");
+
+        if (rebootBox) {
+            rebootBox.style.display = sockOk ? "none" : "block";
+            const daemonOk = estado.daemon_ok !== false;
+            const titleEl = rebootBox.querySelector("#ally-reboot-title");
+            const descEl = rebootBox.querySelector("#ally-reboot-desc");
+            if (titleEl) titleEl.textContent = daemonOk ? t("reboot_required") : t("service_inactive");
+            if (descEl) descEl.textContent = daemonOk ? t("reboot_desc") : t("service_inactive_desc");
+
+            // Oculta o muestra automáticamente TODO lo que está debajo de la tarjeta de aviso
+            let hermano = rebootBox.nextElementSibling;
+            while (hermano) {
+                if (!sockOk) {
+                    if (hermano.dataset.origDisplay === undefined) {
+                        hermano.dataset.origDisplay = hermano.style.display || "block";
+                    }
+                    hermano.style.display = "none";
+                } else if (hermano.dataset.origDisplay !== undefined) {
+                    hermano.style.display = hermano.dataset.origDisplay;
+                    delete hermano.dataset.origDisplay;
+                }
+                hermano = hermano.nextElementSibling;
+            }
+        }
+        // Deshabilita "Por Modo" y los 3 botones superiores cuando falta reiniciar
+        [
+            btnSyncEl,
+            sec.querySelector("#ally-btn-sfx-mute"),
+            sec.querySelector("#ally-btn-prot"),
+            sec.querySelector("#ally-btn-sleep")
+        ].forEach(btn => {
+            if (btn) {
+                btn.style.opacity = sockOk ? "1" : "0.45";
+                btn.style.pointerEvents = sockOk ? "auto" : "none";
+            }
+        });
+
+        if (!sockOk) return;
+
+
         const hayJuego = Boolean(estado.juego_activo_id);
         const perfilJuegoOn = hayJuego && Boolean(estado.juego_perfil_activo);
         if (!hayJuego) {
@@ -2951,11 +3000,13 @@ try {
         __allyLastTs = now; __allyLastAcc = accion;
 
         const sec = document.getElementById("ally-center-qam-section");
-        if (!sec || !__allyEsEditable(sec)) {
+        if (!sec || !__allyEsEditable(sec) || estado.socket_ok === false) {
             window.__allyNavActivo = false; if (sec) sec.classList.remove("ally-gp-active"); __allySubcardActiva = null; window.__allyEstabaEnUltimoSteam = false; __allyLimpiarFoco(); return;
         }
 
+
         if (!window.__allyNavActivo) {
+            if (estado.socket_ok === false) return;
             if (accion !== "DOWN") return;
             const rect = sec.getBoundingClientRect();
             if (rect.width <= 50 || rect.top >= window.innerHeight || rect.bottom <= 40) return;

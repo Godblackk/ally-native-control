@@ -18,7 +18,6 @@ import select
 import re
 
 
-
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
 RUN_DIR = "/run/ally-native-control"
 CACHE_TRAMO_FILE = f"{RUN_DIR}/ally_temp_tramo"
@@ -1745,12 +1744,15 @@ def vigilar_hardware():
 
 
 def obtener_gid_socket():
-    for g in ("allycontrol", "wheel"):
+    try:
+        return grp.getgrnam("allycontrol").gr_gid
+    except KeyError:
+        subprocess.run(["groupadd", "-f", "allycontrol"], check=False)
         try:
-            return grp.getgrnam(g).gr_gid
+            return grp.getgrnam("allycontrol").gr_gid
         except KeyError:
-            continue
-    return 0
+            return 0
+
 
 def atender_cliente(conn):
     try:

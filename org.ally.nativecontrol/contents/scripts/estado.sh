@@ -282,7 +282,19 @@ if [ -d /sys/class/power_supply/BAT0 ]; then
     fi
 fi
 
-# Salida JSON completa (hardware en vivo + configuración guardada)
+
+# 9. Verificar estado del servicio y permisos del socket
+daemon_ok="false"
+socket_ok="false"
+if [ -S /run/ally-native-control.sock ]; then
+    daemon_ok="true"
+    if [ -r /run/ally-native-control.sock ] && [ -w /run/ally-native-control.sock ]; then
+        socket_ok="true"
+    fi
+fi
+
+
+# 10. Salida JSON completa (hardware en vivo + configuración guardada)
 raw_daemon=$(</run/ally-native-control/live_state.json) 2>/dev/null || raw_daemon="{}"
 
 slp_act="false"
@@ -303,8 +315,8 @@ fi
 
 sleep_dl_json=", \"sleep_activo\": $slp_act, \"sleep_restante_seg\": $slp_seg, \"modo_descarga\": $dl_act, \"descarga_accion_fin\": \"$dl_acc\""
 
-printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_uso": %d, "gpu_uso": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s}\n' \
+printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_uso": %d, "gpu_uso": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s%s, "daemon_ok": %s, "socket_ok": %s}\n' \
   "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_uso" "$gpu_uso" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \
-  "$extra_json" "$prot_default" "$alerta_json" "$perfil_json" "$tdp_json" "$boost_json" "$bat_json" "$smt_json$sleep_dl_json"
+  "$extra_json" "$prot_default" "$alerta_json" "$perfil_json" "$tdp_json" "$boost_json" "$bat_json" "$smt_json" "$sleep_dl_json" "$daemon_ok" "$socket_ok"
 
 

@@ -36,6 +36,8 @@ PlasmoidItem {
     property bool soportaVib: true
     property bool vibActiva: true
     property int vibPct: 100
+    property bool socketOk: true
+    property bool daemonOk: true
 
 
 
@@ -161,6 +163,20 @@ PlasmoidItem {
             if (sourceName.indexOf("estado") !== -1 && data.stdout) {
                 try {
                     let info = JSON.parse(data.stdout)
+                    if (info.daemon_ok !== undefined) root.daemonOk = Boolean(info.daemon_ok)
+                    if (info.socket_ok !== undefined) root.socketOk = Boolean(info.socket_ok)
+                    if (!root.socketOk) {
+                        root.cpuMhz = 0
+                        root.gpuMhz = 0
+                        root.cpuUso = 0
+                        root.gpuUso = 0
+                        root.cpuRpm = 0
+                        root.gpuRpm = 0
+                        root.cpuTemp = 0
+                        root.apuWatts = "0.0"
+                        disconnectSource(sourceName)
+                        return
+                    }
                     if (info.sync_modos === false && info.perfiles_modo && info.perfiles_modo.desktop) {
                         Object.assign(info, info.perfiles_modo.desktop)
                     }
@@ -250,13 +266,13 @@ PlasmoidItem {
             if (root.estadoEnCurso) return
                 root.estadoEnCurso = true
                 let rutaSh = scriptPath.toString().replace("file://", "")
-                ejecutor.connectSource("/bin/bash \"" + rutaSh + "\"")
-        } else {
-            pausarSync()
-            ejecutor.connectSource("/usr/bin/python3 /etc/ally-native-control/ally_native_control.py --modo desktop " + args)
+                ejecutor.connectSource('/bin/bash "' + rutaSh + '" ' + Date.now())
+        }else {
+            if (!root.socketOk) return
+                pausarSync()
+                ejecutor.connectSource("/usr/bin/python3 /etc/ally-native-control/ally_native_control.py --modo desktop " + args)
         }
     }
-
 
     function aplicarPreset(porcentaje) {
         root.vincularFans = true
@@ -289,7 +305,7 @@ PlasmoidItem {
 
     Timer {
         interval: root.expanded ? 1000 : (root.cpuTemp >= 80 ? 2500 : 8000)
-        running: root.visible && !root.bloqueadoSync
+        running: (root.visible || root.expanded) && !root.bloqueadoSync
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -346,6 +362,8 @@ PlasmoidItem {
                     Layout.fillWidth: true
                 }
                 Rectangle {
+                    enabled: root.socketOk
+                    opacity: root.socketOk ? 1.0 : 0.45
                     radius: 5
                     implicitWidth: lblSyncModos.implicitWidth + 14
                     implicitHeight: 20
@@ -495,6 +513,7 @@ PlasmoidItem {
 
             // Selector de Pestañas
             RowLayout {
+                visible: root.socketOk
                 Layout.fillWidth: true
                 spacing: 4
 
@@ -534,9 +553,51 @@ PlasmoidItem {
                     }
                 }
             }
+            // TARJETA DE BLOQUEO POR REINICIO PENDIENTE
+            Rectangle {
+                visible: !root.socketOk
+                Layout.fillWidth: true
+                Layout.preferredHeight: avisoReinicioCol.implicitHeight + 24
+                radius: 6
+                color: Qt.rgba(245/255, 176/255, 65/255, 0.12)
+                border.width: 1
+                border.color: "#f5b041"
+
+                ColumnLayout {
+                    id: avisoReinicioCol
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 8
+                    Kirigami.Icon {
+                        source: "system-reboot"
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: 28
+                        Layout.preferredHeight: 28
+                        color: "#f5b041"
+                    }
+                    PlasmaComponents.Label {
+                        text: root.daemonOk ? t("reboot_required") : t("service_inactive")
+                        font.pointSize: 10
+                        font.bold: true
+                        color: "#f5b041"
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    PlasmaComponents.Label {
+                        text: root.daemonOk ? t("reboot_desc") : t("service_inactive_desc")
+                        font.pointSize: 8.5
+                        opacity: 0.85
+                        wrapMode: Text.WordWrap
+                        horizontalAlignment: Text.AlignHCenter
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+
 
             // Tarjeta contenedora para el contenido de las pestañas (TDP / Ventiladores / RGB)
             Rectangle {
+                visible: root.socketOk
                 Layout.fillWidth: true
                 implicitHeight: contenidoTabs.implicitHeight + 16
                 radius: 6
