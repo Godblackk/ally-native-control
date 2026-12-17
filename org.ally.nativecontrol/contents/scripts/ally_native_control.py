@@ -1571,23 +1571,31 @@ def preparar_hardware_suspension():
     except Exception:
         pass
 
-
 def vigilar_hardware():
     global ALERTA_TERMICA_ACTIVA, SLEEP_FIN_MONOTONIC, SEGUNDOS_SOBRE_90, ESPERAR_ENFRIAMIENTO_MANUAL
     global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, ULTIMO_VISTAZO_TS
 
+    _cache_cfg_mtime = -1.0
+    _cache_cfg_data = None
+    _hw_fan_cache = None
+    _prev_firma_mem = ""
+    _prev_live_tuple = None
+
     while DEMONIO_ACTIVO:
         t_wall_antes = time.time()
-        time.sleep(1.0)
+        intervalo_tick = 1.0 if (MODO_DESCARGA_ACTIVO or SLEEP_FIN_MONOTONIC is not None or ALERTA_TERMICA_ACTIVA) else 2.0
+        time.sleep(intervalo_tick)
         if time.time() - t_wall_antes > 6.0:
             SLEEP_FIN_MONOTONIC = None
+            _prev_firma_mem = ""
+            threading.Thread(target=_hilo_restaurar_rgb_wake, daemon=True).start()
             if MODO_DESCARGA_ACTIVO:
                 if CMD_LOCK.acquire(timeout=1.5):
                     try:
                         desactivar_modo_descarga(restaurar=True)
                     finally:
                         CMD_LOCK.release()
-                continue
+            continue
 
         if time.monotonic() - ULTIMA_ACCION_MANUAL < GRACIA_MANUAL_SEG:
             continue
@@ -1611,7 +1619,7 @@ def vigilar_hardware():
                 bat_pct, cargando = leer_bateria_vivo()
                 if not cargando and bat_pct <= 15:
                     MODO_DESCARGA_ACTIVO = False
-                    controlar_backlight_pantalla(False)
+                    controlar_backlight_pantalla(True)
                     gestionar_inhibit_descarga(False)
                     volcar_estado_vivo_ram()
                     time.sleep(0.4)
@@ -1633,18 +1641,17 @@ def vigilar_hardware():
                             continue
                         elif accion == "suspend":
                             MODO_DESCARGA_ACTIVO = False
-                            controlar_backlight_pantalla(False)
+                            controlar_backlight_pantalla(True)
                             gestionar_inhibit_descarga(False)
                             volcar_estado_vivo_ram()
                             time.sleep(0.4)
                             subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                             continue
-
                         else:
                             desactivar_modo_descarga(restaurar=True)
-                        continue
+                            continue
 
-                            # 2d. Vigilante dinámico: si el sistema cambió SPL o ventilador tras enchufar/desenchufar, reaplicar ahorro
+                # 2d. Vigilancia dinámica: si el sistema cambia SPL o ventilador tras enchufar/desenchufar, reaplicar ahorro
                 try:
                     reaplicar_dl = False
                     ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
@@ -1652,19 +1659,30 @@ def vigilar_hardware():
                         with open(ruta_spl, "r") as f:
                             if int(f.read().strip()) != 10:
                                 reaplicar_dl = True
-                    hw = buscar_hwmon("asus_custom_fan_curve")
-                    if hw and os.path.exists(os.path.join(hw, "pwm1_enable")):
-                        with open(os.path.join(hw, "pwm1_enable"), "r") as f:
+                    if _hw_fan_cache is None or not os.path.exists(_hw_fan_cache):
+                        _hw_fan_cache = buscar_hwmon("asus_custom_fan_curve")
+                    if _hw_fan_cache and os.path.exists(os.path.join(_hw_fan_cache, "pwm1_enable")):
+                        with open(os.path.join(_hw_fan_cache, "pwm1_enable"), "r") as f:
                             if f.read().strip() != "1":
                                 reaplicar_dl = True
                     if reaplicar_dl:
                         aplicar_hardware_descarga(incluir_rgb=False)
                 except Exception:
                     pass
-
-
+                continue
             # 3. Ciclo normal (cuando Modo Descarga NO está activo)
-            est = cargar_estado_sistema()
+            try:
+                mtime_actual = os.path.getmtime(CONFIG_SISTEMA)
+            except Exception:
+                mtime_actual = 0.0
+
+            if _cache_cfg_data is None or mtime_actual != _cache_cfg_mtime:
+                est = cargar_estado_sistema()
+                _cache_cfg_data = est
+                _cache_cfg_mtime = mtime_actual
+            else:
+                est = _cache_cfg_data
+
             st = resolver_config_efectiva(est)
             ac_actual = cargador_conectado()
             prot_activa = bool(est.get("proteccion_termica", True))
@@ -1684,7 +1702,7 @@ def vigilar_hardware():
                         cancelar_alerta_termica(restaurar=True)
                 elif not ESPERAR_ENFRIAMIENTO_MANUAL:
                     if temp_actual >= 90:
-                        SEGUNDOS_SOBRE_90 += 1
+                        SEGUNDOS_SOBRE_90 += int(intervalo_tick)
                         if SEGUNDOS_SOBRE_90 >= 3:
                             activar_alerta_termica(st)
                     else:
@@ -1697,10 +1715,12 @@ def vigilar_hardware():
                     rgb_b = st.get("rgb", [0, 210, 255])
                     rc, gc, bc = calcular_color_dinamico(m, rgb_b[0], rgb_b[1], rgb_b[2])
                     m_hw, v_hw = resolver_modo_vel(m, st.get("rgb_vel", 2))
-                    firma = f"{rc},{gc},{bc},{br},{m_hw}"
-                    prev = open(CACHE_TICK_FILE).read().strip() if os.path.exists(CACHE_TICK_FILE) else ""
-                    if firma != prev:
+                    firma = f"{rc},{gc},{bc},{br},{m_hw},{v_hw}"
+                    if not os.path.exists(CACHE_TICK_FILE):
+                        _prev_firma_mem = ""
+                    if firma != _prev_firma_mem:
                         escribir_led_rgb(rc, gc, bc, br, modo_hw=m_hw, vel=v_hw)
+                        _prev_firma_mem = firma
                         with open(CACHE_TICK_FILE, "w") as cf:
                             cf.write(firma)
 
@@ -1727,10 +1747,11 @@ def vigilar_hardware():
                     if f.read().strip() != p_esp:
                         necesita_restaurar = True
 
-            hw = buscar_hwmon("asus_custom_fan_curve")
-            if not ALERTA_TERMICA_ACTIVA and hw and os.path.exists(os.path.join(hw, "pwm1_enable")):
+            if _hw_fan_cache is None or not os.path.exists(_hw_fan_cache):
+                _hw_fan_cache = buscar_hwmon("asus_custom_fan_curve")
+            if not ALERTA_TERMICA_ACTIVA and _hw_fan_cache and os.path.exists(os.path.join(_hw_fan_cache, "pwm1_enable")):
                 mf = st.get("modo_fan", "auto")
-                with open(os.path.join(hw, "pwm1_enable"), "r") as f:
+                with open(os.path.join(_hw_fan_cache, "pwm1_enable"), "r") as f:
                     en1 = f.read().strip()
                 if (mf == "auto" and en1 != "2") or (mf in ("manual", "curva") and en1 != "1"):
                     necesita_restaurar = True
@@ -1748,6 +1769,8 @@ def vigilar_hardware():
         finally:
             CMD_LOCK.release()
             volcar_estado_vivo_ram()
+
+
 
 
 
