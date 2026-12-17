@@ -62,7 +62,7 @@ Dynamically locates the `hwmon` node whose `name` attribute matches `asus_custom
 
 ### 2.4. Direct HID RGB Lighting
 Controls the joystick LED rings by writing raw HID packets (`0x5A`, `0xBA`...) directly to `/dev/hidraw*` on the ASUS controller (`0x0b05:0x1abe` / `0x1b4c`), bypassing partial `sysfs` nodes to prevent color conflicts or slider bounce in dynamic modes (`temp`, `bateria`, `hora`).
-* **Boot & suspend resilience:** On startup, `iniciar_demonio()` clears the RGB tick cache, actively waits for `/dev/hidraw*` USB device enumeration, and schedules a delayed retry (`4 s`) to guarantee LEDs turn back on after cold boots or suspend resume.
+* **Boot & suspend resilience (`_hilo_restaurar_rgb_wake`):** On startup, `iniciar_demonio()` clears the RGB tick cache and actively waits for `/dev/hidraw*` USB device enumeration. Upon waking from sleep, `vigilar_hardware()` spawns a dedicated asynchronous thread (`_hilo_restaurar_rgb_wake`) that polls for the Aura HID endpoint (`:1.2` / `input2`), invalidates `CACHE_TICK_FILE`, and reapplies only the saved lighting profile (`restaurar_solo_rgb()`) without blocking the GPU or restarting the daemon.
 * **Hardware detection:** Automatically hides RGB controls on LED-less variants such as the **ROG Xbox Ally / Xbox Ally X**, while keeping the vibration section visible whenever supported by the kernel.
 * **Concurrency & Bus Hardening (v1.2.2):** Automatic detection of the valid RGB endpoint (`input2` / `:1.2`) via write verification on `/dev/hidraw*`, MCU wake-up sequence (`\x5AASUS Tech.Inc.`), and mutex locking (`_RGB_LOCK`) to prevent thread contention or controller lockups after sleep/resume cycles.
 
@@ -105,9 +105,9 @@ Stores all user preferences via atomic writes (`tempfile` + `os.replace`) to pre
 
 ### 4.2. `systemd` Services & Power Hooks
 * **`ally-native-control.service`:** System-level `systemd` service running as `root` (`Before=shutdown.target`, `TimeoutStopSec=3s`) to manage the Unix socket, monitor AC/thermal state, and reset GPU/fans to auto upon `SIGTERM`.
-* **`/etc/systemd/system-sleep/ally-native-control`:** `systemd-sleep` hook that before suspend (`pre`) stops the daemon, resets the `pp_od_clk_voltage` table, and returns fans to EC automatic control for clean sleep cycles; upon wake (`post`), it actively polls for `platform_profile`, `amdgpu`, `hwmon`, and USB HID re-enumeration of the N-Key/RGB controller (`00000B05:00001ABE`) with a `1 s` settling buffer before restarting the daemon and restoring the active profile.
+* **`/usr/lib/systemd/system-sleep/ally-native-control`:** Preventive `systemd-sleep` hook that before suspend (`pre`) resets the `pp_od_clk_voltage` table and returns fans to EC automatic control for clean sleep cycles without stopping the daemon or interrupting the Unix socket (`0660`). Upon resume, the daemon autonomously restores the saved RGB profile via `_hilo_restaurar_rgb_wake()` (supporting both ROG Ally `00000B05:00001ABE` and ROG Ally X `00000B05:00001B4C` HID controllers).
 * **`ally-steam-bridge.service`:** User-level `systemd --user` service bridging the Steam Big Picture QAM with the daemon socket without elevated privileges.
-* **Ally / Ally X Compatibility:** The hook detects both the original ROG Ally (`00000B05:00001ABE`) and ROG Ally X (`00000B05:00001B4C`) HID identifiers before restarting the daemon upon resume.
+
 
 ---
 
