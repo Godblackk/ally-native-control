@@ -1742,10 +1742,16 @@ def vigilar_hardware():
                     if int(f.read().strip()) != w_esp:
                         necesita_restaurar = True
             elif not st.get("tdp_manual") and os.path.exists(ruta_acpi):
-                p_esp = mapa_acpi.get(int(st.get("perfil", 1)), "balanced")
+                idx_p = int(st.get("perfil", 1))
+                p_esp = mapa_acpi.get(idx_p, "balanced")
                 with open(ruta_acpi, "r") as f:
                     if f.read().strip() != p_esp:
                         necesita_restaurar = True
+                if not necesita_restaurar and os.path.exists(ruta_spl):
+                    w_perfil = 13 if idx_p == 0 else (17 if idx_p == 1 else (30 if ac_actual else 25))
+                    with open(ruta_spl, "r") as f:
+                        if int(f.read().strip()) != w_perfil:
+                            necesita_restaurar = True
 
             if _hw_fan_cache is None or not os.path.exists(_hw_fan_cache):
                 _hw_fan_cache = buscar_hwmon("asus_custom_fan_curve")
@@ -1757,13 +1763,8 @@ def vigilar_hardware():
                     necesita_restaurar = True
 
             if necesita_restaurar and (time.monotonic() - ULTIMA_ACCION_MANUAL >= GRACIA_MANUAL_SEG):
-                if not est.get("sync_modos", True):
-                    p = est["perfiles_modo"].get(MODO_ACTUAL, {})
-                    for k in CLAVES_PERFIL:
-                        if k in p:
-                            est[k] = p[k]
-                    escribir_json_atomico(CONFIG_SISTEMA, est)
                 restaurar_boot()
+
         except Exception:
             pass
         finally:
@@ -2041,6 +2042,9 @@ def ejecutar_cli():
     elif comando == "sync_modos" and args:
         activo = args.pop(0) == "1"
         est = cargar_estado_sistema()
+        pj = est.get("perfiles_juego", {}).get(JUEGO_ACTIVO_ID) if (MODO_ACTUAL == "game" and JUEGO_ACTIVO_ID) else None
+        if isinstance(pj, dict) and pj.get("activo", False):
+            sys.exit(0)
         est["sync_modos"] = activo
         if activo:
             origen = MODO_ACTUAL
