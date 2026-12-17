@@ -169,7 +169,7 @@ sudo chown root:root "$ALLY_SCRIPT"
 sudo chmod 755 "$ALLY_SCRIPT"
 
 if [ ! -f "$ALLY_CONFIG" ]; then
-    echo "{}" | sudo tee "$ALLY_CONFIG" > /dev/null
+    echo '{"sync_modos": true, "perfiles_modo": {"desktop": {}, "game": {}}, "perfiles_juego": {}}' | sudo tee "$ALLY_CONFIG" > /dev/null
 fi
 sudo chown root:root "$ALLY_CONFIG"
 sudo chmod 644 "$ALLY_CONFIG"
@@ -201,12 +201,12 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload
 sudo systemctl enable ally-native-control.service >/dev/null 2>&1
 sudo systemctl restart ally-native-control.service
-sudo mkdir -p /etc/systemd/system-sleep
-cat << 'EOF' | sudo tee /etc/systemd/system-sleep/ally-native-control > /dev/null
+sudo rm -f /etc/systemd/system-sleep/ally-native-control
+sudo mkdir -p /usr/lib/systemd/system-sleep
+cat << 'EOF' | sudo tee /usr/lib/systemd/system-sleep/ally-native-control > /dev/null
 #!/bin/sh
 case "$1" in
     pre)
-        systemctl stop ally-native-control.service 2>/dev/null || true
         for card in /sys/class/drm/card*/device; do
             if [ -f "$card/pp_od_clk_voltage" ]; then
                 printf "r\n" > "$card/pp_od_clk_voltage" 2>/dev/null || true
@@ -222,26 +222,10 @@ case "$1" in
             fi
         done
         ;;
-    post)
-        for i in $(seq 1 25); do
-            HID_RGB=0
-            for uev in /sys/class/hidraw/hidraw*/device/uevent; do
-            if [ -f "$uev" ] && grep -qiE "00000B05:0000(1ABE|1B4C)" "$uev" 2>/dev/null; then
-                HID_RGB=1
-                break
-            fi
-            done
-            if [ -e /sys/firmware/acpi/platform_profile ] && ls /sys/class/drm/card*/device/pp_od_clk_voltage >/dev/null 2>&1 && ls /sys/class/hwmon/hwmon*/name >/dev/null 2>&1 && [ "$HID_RGB" -eq 1 ]; then
-            break
-            fi
-            sleep 0.2
-        done
-        sleep 1
-        systemctl start ally-native-control.service
-        ;;
 esac
 EOF
-sudo chmod +x /etc/systemd/system-sleep/ally-native-control
+sudo chmod +x /usr/lib/systemd/system-sleep/ally-native-control
+
 
 echo "[85%] $(msg 'Configurando puente de Modo Juego (Steam CEF)...' 'Configuring Game Mode bridge (Steam CEF)...')"
 mkdir -p "$HOME/.local/share/Steam"
