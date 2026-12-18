@@ -1042,7 +1042,6 @@ try {
                 }
 
 
-
             </style>
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; position: relative;">
                 <div id="ally-grp-quick" data-subcard="1" style="display: inline-flex; align-items: center; gap: 3px; background: rgba(27, 40, 56, 0.9); border: 1px solid #3d5a73; border-radius: 6px; padding: 2px;">
@@ -2984,6 +2983,52 @@ try {
         if (prim) __allyEnfocarElemento(prim); else __allyLimpiarFoco();
     }
 
+
+
+
+    function __allyInstalarTopeScroll(sec) {
+    const sc = __allyObtenerScroller(sec);
+    if (!sc || sc.__allyTopeInstalado) return;
+    sc.__allyTopeInstalado = true;
+
+    const proto = Object.getPrototypeOf(sc);
+    const desc = Object.getOwnPropertyDescriptor(proto, "scrollTop") ||
+                 Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+
+    if (!desc || !desc.set || !desc.get) return;
+
+    Object.defineProperty(sc, "scrollTop", {
+        configurable: true,
+        get() {
+            return desc.get.call(this);
+        },
+        set(val) {
+            // Si ya estamos dentro de Ally Control, dejamos pasar cualquier scroll libremente
+            if (window.__allyNavActivo) {
+                desc.set.call(this, val);
+                return;
+            }
+
+            const s = document.getElementById("ally-center-qam-section");
+            if (!s || !__allyEsEditable(s)) {
+                desc.set.call(this, val);
+                return;
+            }
+
+            // Calculamos el scrollTop máximo permitido antes de que tu widget suba demasiado
+            const currentTop = desc.get.call(this);
+            const rSc = this.getBoundingClientRect();
+            const rSec = s.getBoundingClientRect();
+            const maxScrollPermitido = Math.max(0, currentTop + (rSec.top - (rSc.top + 140)));
+
+            // Clava el valor ANTES de que Chromium dibuje el frame (cero efecto resorte)
+            desc.set.call(this, Math.min(val, maxScrollPermitido));
+        }
+    });
+}
+
+
+
     function __allyObtenerScroller(el) {
         let p = el ? el.parentElement : null;
         while (p && p !== document.body) {
@@ -3429,6 +3474,7 @@ try {
 
         sec = crearSeccionAlly();
         destino.appendChild(sec);
+        __allyInstalarTopeScroll(sec);
         enviarComando({ cmd: "estado" });
     }
     if (window.__allyMountTimer) clearInterval(window.__allyMountTimer);
