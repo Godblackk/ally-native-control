@@ -81,7 +81,10 @@ for h in /sys/class/hwmon/hwmon*; do
                 temp=$((t_raw / 1000))
             fi
             p_file=""
-            [ -r "$h/power1_input" ] && p_file="$h/power1_input"
+            if [ -r "$h/power1_input" ]; then
+                read -r uw_test < "$h/power1_input"
+                [ -n "$uw_test" ] && [ "$uw_test" -gt 0 ] 2>/dev/null && p_file="$h/power1_input"
+            fi
             [ -z "$p_file" ] && [ -r "$h/power1_average" ] && p_file="$h/power1_average"
             if [ -n "$p_file" ]; then
                 read -r uw < "$p_file"
@@ -211,7 +214,7 @@ fi
 
 # 7. Cuidado de Batería (80%)
 bat_json=""
-bat_path="/sys/class/power_supply/BAT0/charge_control_end_threshold"
+bat_path=$(echo /sys/class/power_supply/BAT*/charge_control_end_threshold | awk '{print $1}')
 if [ -r "$bat_path" ]; then
     read -r bat_val < "$bat_path"
     if [ "$bat_val" -le 85 ] 2>/dev/null; then
@@ -258,14 +261,25 @@ alerta_json=', "alerta_termica_activa": false'
 bat_pct=100
 bat_watts="0.0"
 bat_tiempo="AC"
-if [ -d /sys/class/power_supply/BAT0 ]; then
-    [ -r /sys/class/power_supply/BAT0/capacity ] && read -r bat_pct < /sys/class/power_supply/BAT0/capacity
+BAT_DIR=""
+for b in /sys/class/power_supply/*; do
+    if [ -r "$b/type" ]; then
+        read -r btype < "$b/type"
+        if [ "$btype" = "Battery" ]; then
+            BAT_DIR="$b"
+            break
+        fi
+    fi
+done
+
+if [ -n "$BAT_DIR" ]; then
+    [ -r "$BAT_DIR/capacity" ] && read -r bat_pct < "$BAT_DIR/capacity"
     b_stat=""
-    [ -r /sys/class/power_supply/BAT0/status ] && read -r b_stat < /sys/class/power_supply/BAT0/status
+    [ -r "$BAT_DIR/status" ] && read -r b_stat < "$BAT_DIR/status"
     e_now=0
     p_now=0
-    [ -r /sys/class/power_supply/BAT0/energy_now ] && read -r e_now < /sys/class/power_supply/BAT0/energy_now
-    [ -r /sys/class/power_supply/BAT0/power_now ] && read -r p_now < /sys/class/power_supply/BAT0/power_now
+    [ -r "$BAT_DIR/energy_now" ] && read -r e_now < "$BAT_DIR/energy_now"
+    [ -r "$BAT_DIR/power_now" ] && read -r p_now < "$BAT_DIR/power_now"
 
     if [ "$p_now" -gt 100000 ] 2>/dev/null; then
         bat_watts=$(awk -v p="$p_now" 'BEGIN { printf "%.1f", p / 1000000.0 }')
@@ -281,6 +295,7 @@ if [ -d /sys/class/power_supply/BAT0 ]; then
         [ "$b_stat" = "Charging" ] && bat_tiempo=""
     fi
 fi
+
 
 
 # 9. Verificar estado del servicio y permisos del socket

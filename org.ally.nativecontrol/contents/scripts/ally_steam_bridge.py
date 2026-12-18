@@ -4073,11 +4073,17 @@ async def bucle_principal():
 
 if __name__ == "__main__":
     try:
-        cef_flag = os.path.expanduser("~/.local/share/Steam/.cef-enable-remote-debugging")
-        if os.path.isdir(os.path.dirname(cef_flag)) and not os.path.exists(cef_flag):
-            open(cef_flag, "a").close()
+        for steam_dir in (
+            "~/.local/share/Steam",
+            "~/.steam/steam",
+            "~/.var/app/com.valvesoftware.Steam/.local/share/Steam",
+        ):
+            cef_flag = os.path.expanduser(f"{steam_dir}/.cef-enable-remote-debugging")
+            if os.path.isdir(os.path.dirname(cef_flag)) and not os.path.exists(cef_flag):
+                open(cef_flag, "a").close()
     except Exception:
         pass
+
     try:
         asyncio.run(bucle_principal())
     except KeyboardInterrupt:

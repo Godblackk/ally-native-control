@@ -174,11 +174,11 @@ fi
 sudo chown root:root "$ALLY_CONFIG"
 sudo chmod 644 "$ALLY_CONFIG"
 
-# En Bazzite/Fedora Atomic, asegura que el grupo exista en /etc/group si está en /usr/lib/group
-if ! getent group allycontrol >/dev/null 2>&1; then
-    sudo groupadd -f allycontrol
+# Crear grupo dedicado para acceso seguro sin root al socket Unix (compatible con Bazzite/NSS)
+if ! grep -q "^allycontrol:" /etc/group 2>/dev/null; then
+    grep "^allycontrol:" /usr/lib/group 2>/dev/null | sudo tee -a /etc/group >/dev/null || sudo groupadd -f allycontrol
 fi
-sudo usermod -aG allycontrol "$USUARIO"
+sudo usermod -aG allycontrol "$USER"
 sudo rm -f /etc/sudoers.d/ally-native-control
 
 echo "[70%] $(msg 'Iniciando demonio de hardware y protección de perfil/ventiladores...' 'Starting hardware daemon and profile/fan protection...')"
@@ -201,31 +201,37 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload
 sudo systemctl enable ally-native-control.service >/dev/null 2>&1
 sudo systemctl restart ally-native-control.service
-sudo rm -f /etc/systemd/system-sleep/ally-native-control
-sudo mkdir -p /usr/lib/systemd/system-sleep
-cat << 'EOF' | sudo tee /usr/lib/systemd/system-sleep/ally-native-control > /dev/null
-#!/bin/sh
-case "$1" in
-    pre)
-        for card in /sys/class/drm/card*/device; do
-            if [ -f "$card/pp_od_clk_voltage" ]; then
-                printf "r\n" > "$card/pp_od_clk_voltage" 2>/dev/null || true
-                printf "c\n" > "$card/pp_od_clk_voltage" 2>/dev/null || true
-                echo "auto" > "$card/power_dpm_force_performance_level" 2>/dev/null || true
-            fi
-        done
-        for hw in /sys/class/hwmon/hwmon*; do
-            if [ -f "$hw/name" ] && grep -qi "asus" "$hw/name" 2>/dev/null; then
-                for pwm in "$hw"/pwm*_enable; do
-                    [ -w "$pwm" ] && echo 2 > "$pwm" 2>/dev/null || true
-                done
-            fi
-        done
+
+# 5.5. Instalar hook de suspensión para reaplicar perfiles tras wakeup (persistente en SteamOS/Bazzite)
+echo "[75%] $(msg 'Instalando hook de suspensión en /etc/systemd/system-sleep...' 'Installing sleep hook in /etc/systemd/system-sleep...')"
+sudo mkdir -p /etc/systemd/system-sleep
+sudo rm -f /usr/lib/systemd/system-sleep/ally-native-control
+cat << 'EOF' | sudo tee /etc/systemd/system-sleep/ally-native-control > /dev/null
+#!/bin/bash
+# Reaplicar perfil térmico, ventiladores y LEDs tras despertar de suspensión
+case "$1/$2" in
+    post/*)
+        # Esperar 2s a que EC/BIOS y drivers asus-armoury/hidraw estabilicen tras wakeup
+        (
+            sleep 2
+            python3 -c '
+import socket, json
+try:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(3.0)
+    s.connect("/run/ally-native-control.sock")
+    s.sendall(json.dumps({"cmd": "post_resume"}).encode("utf-8") + b"\n")
+    s.recv(1024)
+    s.close()
+except Exception:
+    pass
+'
+        ) &
         ;;
 esac
+exit 0
 EOF
-sudo chmod +x /usr/lib/systemd/system-sleep/ally-native-control
-
+sudo chmod +x /etc/systemd/system-sleep/ally-native-control
 
 echo "[85%] $(msg 'Configurando puente de Modo Juego (Steam CEF)...' 'Configuring Game Mode bridge (Steam CEF)...')"
 mkdir -p "$HOME/.local/share/Steam"
