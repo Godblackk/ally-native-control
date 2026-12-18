@@ -3007,7 +3007,12 @@ try {
 
         if (!window.__allyNavActivo) {
             if (estado.socket_ok === false) return;
-            if (accion !== "DOWN") return;
+            if (accion !== "DOWN") {
+                if (accion === "UP" || accion === "B" || accion === "LB" || accion === "RB") {
+                    window.__allyEstabaEnUltimoSteam = false;
+                }
+                return;
+            }
             const rect = sec.getBoundingClientRect();
             if (rect.width <= 50 || rect.top >= window.innerHeight || rect.bottom <= 40) return;
             const padre = sec.parentElement;
