@@ -175,8 +175,12 @@ sudo chown root:root "$ALLY_CONFIG"
 sudo chmod 644 "$ALLY_CONFIG"
 
 # Crear grupo dedicado para acceso seguro sin root al socket Unix (compatible con Bazzite/NSS)
-if ! grep -q "^allycontrol:" /etc/group 2>/dev/null; then
-    grep "^allycontrol:" /usr/lib/group 2>/dev/null | sudo tee -a /etc/group >/dev/null || sudo groupadd -f allycontrol
+if ! getent group allycontrol >/dev/null 2>&1; then
+    if grep -q "^allycontrol:" /usr/lib/group 2>/dev/null; then
+        grep "^allycontrol:" /usr/lib/group | sudo tee -a /etc/group >/dev/null
+    else
+        sudo groupadd -f -r allycontrol
+    fi
 fi
 sudo usermod -aG allycontrol "$USER"
 sudo rm -f /etc/sudoers.d/ally-native-control
