@@ -1571,6 +1571,84 @@ def preparar_hardware_suspension():
     except Exception:
         pass
 
+
+
+def _hilo_restaurar_rgb_wake():
+    global _HIDRAW_RGB_CACHE, _prev_firma_mem
+    if not soporta_rgb():
+        return
+
+    t_inicio_wake = time.monotonic()
+
+    with _RGB_LOCK:
+        _HIDRAW_RGB_CACHE = None
+
+    if os.path.exists(CACHE_TICK_FILE):
+        try:
+            os.remove(CACHE_TICK_FILE)
+        except Exception:
+            pass
+
+    # 1. Esperar dinámicamente (hasta 10s) a que el MCU USB vuelva a enumerar /dev/hidraw*
+    dev = None
+    while time.monotonic() - t_inicio_wake < 15.0:
+        if not DEMONIO_ACTIVO or MODO_DESCARGA_ACTIVO or ALERTA_TERMICA_ACTIVA:
+            return
+        if ULTIMA_ACCION_MANUAL > t_inicio_wake:
+            return
+        with _RGB_LOCK:
+            _HIDRAW_RGB_CACHE = None
+            dev = _obtener_hidraw_rgb()
+        if dev:
+            break
+        time.sleep(0.25)
+
+    if not dev:
+        return
+
+    # 2. Breve margen de estabilización del firmware MCU + confirmación única
+    for margen in (0.4, 2.0):
+        time.sleep(margen)
+        if not DEMONIO_ACTIVO or MODO_DESCARGA_ACTIVO or ALERTA_TERMICA_ACTIVA:
+            return
+        if ULTIMA_ACCION_MANUAL > t_inicio_wake:
+            return
+        if not CMD_LOCK.acquire(timeout=1.5):
+            continue
+        try:
+            with _RGB_LOCK:
+                _HIDRAW_RGB_CACHE = None
+            est = cargar_estado_sistema()
+            st = resolver_config_efectiva(est)
+            if not st:
+                continue
+            modo_rgb = st.get("rgb_modo", "fijo")
+            rgb_vals = st.get("rgb", [255, 0, 0])
+            brillo_rgb = int(st.get("rgb_brillo", 80))
+            activo_rgb = bool(st.get("rgb_activo", True))
+            vel_rgb = int(st.get("rgb_vel", 2))
+            rc, gc, bc = calcular_color_dinamico(modo_rgb, *rgb_vals)
+            m_hw, v_hw = resolver_modo_vel(modo_rgb, vel_rgb)
+            br_ef = brillo_rgb if activo_rgb else 0
+            modo_ef = m_hw if activo_rgb else 0
+            escribir_led_rgb(
+                rc, gc, bc,
+                br_ef,
+                modo_hw=modo_ef,
+                vel=v_hw,
+                actualizar_energia=True,
+            )
+            firma = f"{rc},{gc},{bc},{br_ef},{modo_ef},{v_hw}"
+            _prev_firma_mem = firma
+            with open(CACHE_TICK_FILE, "w") as cf:
+                cf.write(firma)
+        except Exception:
+            pass
+        finally:
+            CMD_LOCK.release()
+
+
+
 def vigilar_hardware():
     global ALERTA_TERMICA_ACTIVA, SLEEP_FIN_MONOTONIC, SEGUNDOS_SOBRE_90, ESPERAR_ENFRIAMIENTO_MANUAL
     global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, ULTIMO_VISTAZO_TS
