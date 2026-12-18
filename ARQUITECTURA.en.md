@@ -16,7 +16,7 @@ The project is split into three decoupled layers to keep memory usage minimal, a
 
 - **Presentation layer:**
   - **KDE Plasma 6 Plasmoid (`main.qml` + `i18n.js`):** Desktop widget for telemetry, TDP, fan curves, and RGB lighting (when supported by the model).
-  - **Steam Gaming Mode / QAM (`ally_steam_bridge.py`):** HTML/JS injection via CEF into `QuickAccess` with native controller navigation.
+  - **Steam Gaming Mode / QAM (`ally_steam_bridge.py`):** HTML/JS injection via CEF into `QuickAccess` with native controller navigation and custom native X11 notifications (`GAMESCOPE_EXTERNAL_OVERLAY`) with in-memory WAV audio synthesis.
 - **Bridge layer (`ally_steam_bridge.py` — `systemd --user`):**
   - Detects Gamescope / Steam Big Picture or KDE Plasma session state.
   - Injects the control section into `QuickAccess` and handles gamepad navigation (`D-Pad`, `A`, `B`, `LB`, `RB`, `Steam` and `QAM` buttons).
@@ -62,7 +62,7 @@ Dynamically locates the `hwmon` node whose `name` attribute matches `asus_custom
 
 ### 2.4. Direct HID RGB Lighting
 Controls the joystick LED rings by writing raw HID packets (`0x5A`, `0xBA`...) directly to `/dev/hidraw*` on the ASUS controller (`0x0b05:0x1abe` / `0x1b4c`), bypassing partial `sysfs` nodes to prevent color conflicts or slider bounce in dynamic modes (`temp`, `bateria`, `hora`).
-* **Boot & suspend resilience (`_hilo_restaurar_rgb_wake`):** On startup, `iniciar_demonio()` clears the RGB tick cache and actively waits for `/dev/hidraw*` USB device enumeration. Upon waking from sleep, `vigilar_hardware()` spawns a dedicated asynchronous thread (`_hilo_restaurar_rgb_wake`) that polls for the Aura HID endpoint (`:1.2` / `input2`), invalidates `CACHE_TICK_FILE`, and reapplies only the saved lighting profile (`restaurar_solo_rgb()`) without blocking the GPU or restarting the daemon.
+* **Boot & suspend resilience (`_hilo_restaurar_rgb_wake`):** On startup, `iniciar_demonio()` clears the RGB tick cache and actively waits for `/dev/hidraw*` USB device enumeration. Upon waking from sleep, `vigilar_hardware()` spawns a dedicated asynchronous thread (`_hilo_restaurar_rgb_wake`) that dynamically polls `/dev/hidraw*` for up to `15.0 s` until the Aura HID endpoint (`:1.2` / `input2`) reappears, invalidates `CACHE_TICK_FILE`, and sends dual confirmation writes (`0.4 s` and `2.0 s`) so the saved lighting profile restores reliably even after multi-hour sleep cycles.
 * **Hardware detection:** Automatically hides RGB controls on LED-less variants such as the **ROG Xbox Ally / Xbox Ally X**, while keeping the vibration section visible whenever supported by the kernel.
 * **Concurrency & Bus Hardening (v1.2.2):** Automatic detection of the valid RGB endpoint (`input2` / `:1.2`) via write verification on `/dev/hidraw*`, MCU wake-up sequence (`\x5AASUS Tech.Inc.`), and mutex locking (`_RGB_LOCK`) to prevent thread contention or controller lockups after sleep/resume cycles.
 

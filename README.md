@@ -160,8 +160,9 @@
   * **Control de Multi-Hilo (SMT):** Activación y desactivación en caliente de los hilos lógicos de la CPU (*Simultaneous Multithreading*) para optimizar juegos sensibles a latencia o ahorrar energía.
   * **Frecuencia Máxima de GPU (iGPU):** Modo automático o límite manual de reloj máximo de la gráfica integrada (`pp_od_clk_voltage`, de 800 MHz a 2700 MHz en pasos de 100 MHz) tanto en Escritorio como en Modo Juego.
   * **Sincronización Inteligente (`Sincronizado` / `Por Modo`):** Sincroniza en tiempo real los perfiles de energía, TDP, GPU, SMT, ventiladores y RGB entre Escritorio y Modo Juego, o conserva ajustes independientes para cada entorno.
-* **🎮 Integración Nativa con Modo Juego (Steam CEF):**
+* **🎮 Integración Nativa con Modo Juego (Steam CEF + Overlay X11):**
   * Aparece integrado en el panel lateral de acceso rápido (QAM) dentro de Steam Big Picture / Modo Juego.
+  * **Notificaciones Nativas X11:** Los avisos visuales y sonoros (WAV en memoria con cola de prioridad) se dibujan directamente sobre Gamescope mediante ventanas nativas X11 sin depender de las notificaciones internas de SteamUI *(nota: al mostrar un aviso durante ~4.5 s, Gamescope oculta temporalmente la telemetría de MangoHud por compartir la capa `GAMESCOPE_EXTERNAL_OVERLAY`)*.
   * Manejo completo de la interfaz con mandos, tanto los integrados de la consola como mandos externos.
 * **🎮 Perfiles Aislados por Juego (`perfiles_juegos`):**
   * Detecta automáticamente el juego activo en Steam (ignorando launchers auxiliares como Rockstar, EA o Ubisoft) y permite guardar configuraciones independientes de TDP, CPU, GPU, ventiladores, RGB y vibración por cada título.

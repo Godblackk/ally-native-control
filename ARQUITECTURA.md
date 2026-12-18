@@ -16,7 +16,7 @@ El proyecto está dividido en tres capas desacopladas para garantizar seguridad,
 
 - **Capa de presentación:**
   - **Plasmoid KDE Plasma 6 (`main.qml` + `i18n.js`):** Interfaz nativa para escritorio con telemetría, TDP, curvas de ventiladores y RGB (cuando el modelo lo soporta).
-  - **Steam Gaming Mode / QAM (`ally_steam_bridge.py`):** Inyección HTML/JS vía CEF en `QuickAccess` con navegación nativa mediante mando.
+  - **Steam Gaming Mode / QAM (`ally_steam_bridge.py`):** Inyección HTML/JS vía CEF en `QuickAccess` con navegación nativa mediante mando y sistema propio de notificaciones nativas X11 (`GAMESCOPE_EXTERNAL_OVERLAY`) con síntesis de audio WAV en memoria.
 - **Capa de puente (`ally_steam_bridge.py` — `systemd --user`):**
   - Detecta el estado de Gamescope / Steam Big Picture o KDE Plasma.
   - Inyecta la pestaña en `QuickAccess` y gestiona la navegación con mando (`D-Pad`, `A`, `B`, `LB`, `RB`, botones `Steam` y `QAM`).
@@ -64,7 +64,7 @@ Localiza dinámicamente el nodo `hwmon` cuyo atributo `name` corresponde a `asus
 
 ### 2.4. Iluminación RGB Directa por HID
 Controla los anillos LED de los joysticks escribiendo paquetes HID crudos (`0x5A`, `0xBA`...) directamente en `/dev/hidraw*` sobre el controlador ASUS (`0x0b05:0x1abe` / `0x1b4c`), omitiendo `sysfs` parciales para evitar conflictos con los colores ni rebotes en modos dinámicos (`temp`, `bateria`, `hora`).
-* **Resiliencia en arranque y suspensión (`_hilo_restaurar_rgb_wake`):** Al iniciar, `iniciar_demonio()` limpia la caché de ticks RGB y espera activamente la enumeración de los nodos `/dev/hidraw*` del bus USB. Al despertar de suspensión, `vigilar_hardware()` lanza un hilo asíncrono dedicado (`_hilo_restaurar_rgb_wake`) que sondea la reaparición del endpoint Aura (`:1.2` / `input2`), invalida `CACHE_TICK_FILE` y reaplica únicamente el perfil de iluminación guardado (`restaurar_solo_rgb()`) sin bloquear la GPU ni reiniciar el demonio.
+* **Resiliencia en arranque y suspensión (`_hilo_restaurar_rgb_wake`):** Al iniciar, `iniciar_demonio()` limpia la caché de ticks RGB y espera activamente la enumeración de los nodos `/dev/hidraw*` del bus USB. Al despertar de suspensión, `vigilar_hardware()` lanza un hilo asíncrono dedicado (`_hilo_restaurar_rgb_wake`) que sondea dinámicamente hasta `15.0 s` la reaparición del endpoint Aura (`:1.2` / `input2`) en `/dev/hidraw*`, invalida `CACHE_TICK_FILE` y envía doble confirmación (`0.4 s` y `2.0 s`) para reaplicar el perfil de iluminación guardado incluso tras suspensiones prolongadas.
 * **Detección de hardware:** Desactiva automáticamente los controles de iluminación en variantes sin LEDs como la **ROG Xbox Ally / Xbox Ally X**, manteniendo visible la sección de vibración si el kernel la soporta.
 * **Blindaje y concurrencia (v1.2.2):** Selección automática del endpoint RGB válido (`input2` / `:1.2`) mediante prueba de escritura en `/dev/hidraw*`, secuencia de despertar del MCU (`\x5AASUS Tech.Inc.`) y exclusión mutua con `_RGB_LOCK` para evitar colisiones entre hilos o bloqueos tras suspensiones.
 
