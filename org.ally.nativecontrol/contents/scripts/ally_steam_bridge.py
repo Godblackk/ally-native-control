@@ -3966,27 +3966,29 @@ def _reproducir_sfx_memoria(sfx_clave):
     wav_bytes = SFX_WAV_MEMORIA.get(sfx_clave)
     if not wav_bytes:
         return
-    try:
-        proc = subprocess.Popen(
-            ["pw-play", "-"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        threading.Thread(
-            target=lambda: (proc.stdin.write(wav_bytes), proc.stdin.close()),
-            daemon=True,
-        ).start()
-    except Exception:
-        pass
+    for cmd in (["pw-play", "-"], ["paplay"], ["aplay", "-q", "-"]):
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            threading.Thread(
+                target=lambda p=proc: (p.stdin.write(wav_bytes), p.stdin.close()),
+                daemon=True,
+            ).start()
+            return
+        except FileNotFoundError:
+            continue
+        except Exception:
+            break
 
 def _detectar_display_gamescope():
     if os.path.exists("/tmp/.X11-unix/X0"):
         return b":0"
     disp = os.environ.get("DISPLAY")
     return disp.encode("ascii") if disp else b":0"
-
-
 
 
 
@@ -4153,15 +4155,18 @@ def _renderizar_banner_x11(titulo, cuerpo, color_hex, prioridad, sfx_clave):
                     x11.XChangeProperty(dpy, win, atom_steam_notif, atom_cardinal, 32, 0, val_one, 1)
 
             def _crear_fontset(patron):
-                missing = ctypes.POINTER(ctypes.c_char_p)()
-                n_missing = ctypes.c_int(0)
-                def_str = ctypes.c_char_p()
-                fs = x11.XCreateFontSet(
-                    dpy, patron, ctypes.byref(missing), ctypes.byref(n_missing), ctypes.byref(def_str)
-                )
-                if missing:
-                    x11.XFreeStringList(missing)
-                return fs
+                for pat in (patron, b"fixed,*"):
+                    missing = ctypes.POINTER(ctypes.c_char_p)()
+                    n_missing = ctypes.c_int(0)
+                    def_str = ctypes.c_char_p()
+                    fs = x11.XCreateFontSet(
+                        dpy, pat, ctypes.byref(missing), ctypes.byref(n_missing), ctypes.byref(def_str)
+                    )
+                    if missing:
+                        x11.XFreeStringList(missing)
+                    if fs:
+                        return fs
+                return None
 
             fs_titulo = _crear_fontset(b"-*-fixed-bold-r-normal--15-*-*-*-*-*-*-*,-*-*-bold-r-normal--15-*-*-*-*-*-*-*,*")
             fs_cuerpo = _crear_fontset(b"-*-fixed-medium-r-normal--13-*-*-*-*-*-*-*,-*-*-medium-r-normal--13-*-*-*-*-*-*-*,*")
