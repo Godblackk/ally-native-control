@@ -999,9 +999,9 @@ def restaurar_boot():
             if len(puntos) == 8:
                 aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), puntos)
 
-    if soporta_rgb() and ("rgb_modo" in estado or "rgb" in estado):
+    if soporta_rgb():
         modo_rgb = estado.get("rgb_modo", "fijo")
-        rgb_vals = estado.get("rgb", [0, 210, 255])
+        rgb_vals = estado.get("rgb", [255, 0, 0])
         brillo_rgb = estado.get("rgb_brillo", 80)
         activo_rgb = estado.get("rgb_activo", True)
         vel_rgb = estado.get("rgb_vel", 2)
