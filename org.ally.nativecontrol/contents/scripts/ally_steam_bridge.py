@@ -4,7 +4,6 @@ import json
 import os
 import subprocess
 import time
-import urllib.request
 import http.client
 import websockets
 import shutil
@@ -14,6 +13,10 @@ import re
 import struct
 import socket
 import threading
+import ctypes
+import locale
+import struct
+import zlib
 
 
 SCRIPT_ALLY = "/etc/ally-native-control/ally_native_control.py"
@@ -478,32 +481,146 @@ except Exception:
     pass
 
 
+def _cargar_icono_x11_bgra(ruta_png, dst_w=48, dst_h=48, bg_rgb=(26, 32, 41)):
+    try:
+        if not os.path.isfile(ruta_png):
+            return None
+        with open(ruta_png, "rb") as f:
+            data = f.read()
+        if data[:8] != b"\x89PNG\r\n\x1a\n":
+            return None
+
+        pos = 8
+        w = h = bit_depth = color_type = 0
+        idat = bytearray()
+        paleta = []
+
+        while pos < len(data):
+            length = struct.unpack(">I", data[pos:pos + 4])[0]
+            chunk_type = data[pos + 4:pos + 8]
+            chunk_data = data[pos + 8:pos + 8 + length]
+            pos += 12 + length
+            if chunk_type == b"IHDR":
+                w, h, bit_depth, color_type, _, _, _ = struct.unpack(">IIBBBBB", chunk_data)
+            elif chunk_type == b"PLTE":
+                paleta = [chunk_data[i:i + 3] for i in range(0, len(chunk_data), 3)]
+            elif chunk_type == b"IDAT":
+                idat.extend(chunk_data)
+            elif chunk_type == b"IEND":
+                break
+
+        if bit_depth != 8 or w == 0 or h == 0:
+            return None
+
+        bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color_type)
+        if not bpp:
+            return None
+
+        raw = zlib.decompress(bytes(idat))
+        stride = w * bpp
+        recon = bytearray(h * stride)
+        idx = 0
+
+        for y in range(h):
+            ftype = raw[idx]
+            idx += 1
+            row = bytearray(raw[idx:idx + stride])
+            idx += stride
+            prev = recon[(y - 1) * stride:y * stride] if y > 0 else bytes(stride)
+
+            if ftype == 1:
+                for i in range(bpp, stride):
+                    row[i] = (row[i] + row[i - bpp]) & 0xFF
+            elif ftype == 2:
+                for i in range(stride):
+                    row[i] = (row[i] + prev[i]) & 0xFF
+            elif ftype == 3:
+                for i in range(stride):
+                    a = row[i - bpp] if i >= bpp else 0
+                    row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
+            elif ftype == 4:
+                for i in range(stride):
+                    a = row[i - bpp] if i >= bpp else 0
+                    b = prev[i]
+                    c = prev[i - bpp] if i >= bpp else 0
+                    p = a + b - c
+                    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                    pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                    row[i] = (row[i] + pr) & 0xFF
+
+            recon[y * stride:(y + 1) * stride] = row
+
+        bg_r, bg_g, bg_b = bg_rgb
+        out = bytearray(dst_w * dst_h * 4)
+
+        for dy in range(dst_h):
+            sy = min(h - 1, int(dy * h / dst_h))
+            for dx in range(dst_w):
+                sx = min(w - 1, int(dx * w / dst_w))
+                off = sy * stride + sx * bpp
+                if color_type == 6:
+                    r, g, b, a = recon[off], recon[off + 1], recon[off + 2], recon[off + 3]
+                elif color_type == 2:
+                    r, g, b, a = recon[off], recon[off + 1], recon[off + 2], 255
+                elif color_type == 4:
+                    r = g = b = recon[off]
+                    a = recon[off + 1]
+                elif color_type == 0:
+                    r = g = b = recon[off]
+                    a = 255
+                elif color_type == 3:
+                    p_idx = recon[off]
+                    r, g, b = paleta[p_idx] if p_idx < len(paleta) else (0, 0, 0)
+                    a = 255
+
+                alpha = a / 255.0
+                inv = 1.0 - alpha
+                fr = int(r * alpha + bg_r * inv)
+                fg = int(g * alpha + bg_g * inv)
+                fb = int(b * alpha + bg_b * inv)
+
+                doff = (dy * dst_w + dx) * 4
+                out[doff] = fb
+                out[doff + 1] = fg
+                out[doff + 2] = fr
+                out[doff + 3] = 255
+
+        return bytes(out)
+    except Exception:
+        return None
+
+ICONO_X11_BGRA_48 = _cargar_icono_x11_bgra(ICONO_ALLY_PNG, 48, 48)
+
+
 def _obtener_textos_alertas():
     for cod in (LANG_UI, "en"):
         m_lang = re.search(rf'["\']?{cod}["\']?\s*:\s*\{{', JS_STRINGS_I18N)
         if m_lang:
             sub = JS_STRINGS_I18N[m_lang.end():]
-            def _clave(k, default):
+            def _clave(k):
                 m = re.search(rf'["\']?{k}["\']?\s*:\s*["\']([^"\']+)["\']', sub)
-                return m.group(1) if m else default
+                return m.group(1) if m else k
             return {
-                "thermal_title": _clave("toast_thermal_title", "Thermal Protection Active"),
-                "thermal_body": _clave("toast_thermal_body", "Temperature ≥90 °C: fans set to Turbo and Boost disabled."),
-                "sleep_title": _clave("toast_sleep_title", "Sleep Timer"),
-                "sleep_body": _clave("toast_sleep_body", "Console will suspend in 1 minute."),
+                "thermal_title": _clave("toast_thermal_title"),
+                "thermal_body": _clave("toast_thermal_body"),
+                "sleep_title": _clave("toast_sleep_title"),
+                "sleep_body": _clave("toast_sleep_body"),
             }
     return {
-        "thermal_title": "Thermal Protection Active",
-        "thermal_body": "Temperature ≥90 °C: fans set to Turbo and Boost disabled.",
-        "sleep_title": "Sleep Timer",
-        "sleep_body": "Console will suspend in 1 minute.",
+        "thermal_title": "toast_thermal_title",
+        "thermal_body": "toast_thermal_body",
+        "sleep_title": "toast_sleep_title",
+        "sleep_body": "toast_sleep_body",
     }
 
 TEXTOS_ALERTAS = _obtener_textos_alertas()
 
 
 
+SFX_WAV_MEMORIA = {}
+
 def _cargar_sfx_b64():
+    global SFX_WAV_MEMORIA
     rutas_base = [
         os.path.expanduser("~/.local/share/Steam/steamui/sounds"),
         os.path.expanduser("~/.steam/steam/steamui/sounds"),
@@ -522,17 +639,23 @@ def _cargar_sfx_b64():
         "off": "deck_ui_switch_toggle_off.wav",
         "slider_up": "deck_ui_slider_up.wav",
         "slider_down": "deck_ui_slider_down.wav",
+        "toast": "deck_ui_toast.wav",
     }
     res = {}
+    wavs = {}
     for k, fn in mapa.items():
         ruta = os.path.join(carpeta, fn)
         if os.path.isfile(ruta):
             try:
                 with open(ruta, "rb") as f:
-                    res[k] = base64.b64encode(f.read()).decode("ascii")
+                    raw = f.read()
+                    wavs[k] = raw
+                    res[k] = base64.b64encode(raw).decode("ascii")
             except Exception:
                 pass
+    SFX_WAV_MEMORIA = wavs
     return json.dumps(res)
+
 
 SFX_B64_JSON = _cargar_sfx_b64()
 SFX_AVAILABLE = "true" if SFX_B64_JSON != "{}" else "false"
@@ -3796,158 +3919,387 @@ async def _cdp_eval(ws, expr):
 _alerta_termica_previa = False
 _alerta_sueno_enviada = False
 
-async def disparar_banner_steam(targets, titulo: str, cuerpo: str, bg_color: str):
-    ws_toast = next((t["webSocketDebuggerUrl"] for t in targets if t.get("title", "").startswith("notificationtoasts_")), None)
-    ws_shared = next((t["webSocketDebuggerUrl"] for t in targets if t.get("title") == "SharedJSContext"), None)
-    if not ws_toast or not ws_shared:
-        return False
+_banner_lock = threading.Lock()
+_banner_cancelar_ev = threading.Event()
+_banner_prioridad_activa = 0  # 0 = ninguno, 1 = sueño, 2 = térmica
 
-    titulo_js = json.dumps(titulo.upper())
-    cuerpo_js = json.dumps(cuerpo)
-    color_js = json.dumps(bg_color)
-    icon_js = json.dumps(ICONO_ALLY_DATA_URI)
+class _XSetWindowAttributes(ctypes.Structure):
+    _fields_ = [
+        ("background_pixmap", ctypes.c_ulong),
+        ("background_pixel", ctypes.c_ulong),
+        ("border_pixmap", ctypes.c_ulong),
+        ("border_pixel", ctypes.c_ulong),
+        ("bit_gravity", ctypes.c_int),
+        ("win_gravity", ctypes.c_int),
+        ("backing_store", ctypes.c_int),
+        ("backing_planes", ctypes.c_ulong),
+        ("backing_pixel", ctypes.c_ulong),
+        ("save_under", ctypes.c_int),
+        ("event_mask", ctypes.c_long),
+        ("do_not_propagate_mask", ctypes.c_long),
+        ("override_redirect", ctypes.c_int),
+        ("colormap", ctypes.c_ulong),
+        ("cursor", ctypes.c_ulong),
+    ]
 
-    js_hook = rf"""(() => {{
-        const pintar = () => {{
-            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-            const texts = [];
-            let n;
-            while ((n = walker.nextNode())) {{
-                if (n.nodeValue && n.nodeValue.trim().length > 0) texts.push(n);
-            }}
-            if (texts.length < 2) return false;
+class _XImage(ctypes.Structure):
+    _fields_ = [
+        ("width", ctypes.c_int),
+        ("height", ctypes.c_int),
+        ("xoffset", ctypes.c_int),
+        ("format", ctypes.c_int),
+        ("data", ctypes.c_char_p),
+        ("byte_order", ctypes.c_int),
+        ("bitmap_unit", ctypes.c_int),
+        ("bitmap_bit_order", ctypes.c_int),
+        ("bitmap_pad", ctypes.c_int),
+        ("depth", ctypes.c_int),
+        ("bytes_per_line", ctypes.c_int),
+        ("bits_per_pixel", ctypes.c_int),
+        ("red_mask", ctypes.c_ulong),
+        ("green_mask", ctypes.c_ulong),
+        ("blue_mask", ctypes.c_ulong),
+        ("obdata", ctypes.c_void_p),
+    ]
 
-            let box = texts[0].parentElement;
-            let elegido = null;
-            while (box && box !== document.body) {{
-                const bg = getComputedStyle(box).backgroundColor;
-                if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") {{
-                    elegido = box;
-                    break;
-                }}
-                box = box.parentElement;
-            }}
-            if (!elegido) elegido = texts[0].parentElement.parentElement;
-            if (elegido.dataset.allyStyled === "1") return true;
-            elegido.dataset.allyStyled = "1";
-
-            // Limpia los contenedores padres para que no asome la barra trasera
-            let p = elegido.parentElement;
-            while (p && p !== document.body) {{
-                p.style.setProperty("background", "transparent", "important");
-                p.style.setProperty("box-shadow", "none", "important");
-                p.style.setProperty("border", "none", "important");
-                p = p.parentElement;
-            }}
-
-            elegido.style.setProperty("background", {color_js}, "important");
-            elegido.style.setProperty("border-radius", "12px", "important");
-            elegido.style.setProperty("border", "1px solid rgba(255, 255, 255, 0.25)", "important");
-            elegido.style.setProperty("box-shadow", "0 10px 28px rgba(0, 0, 0, 0.65)", "important");
-            elegido.style.setProperty("padding", "12px 16px", "important");
-
-            elegido.querySelectorAll("div").forEach(d => {{
-                d.style.setProperty("background", "transparent", "important");
-                d.style.setProperty("background-color", "transparent", "important");
-            }});
-
-            texts[0].nodeValue = {titulo_js};
-            texts[0].parentElement.style.setProperty("font-size", "13px", "important");
-            texts[0].parentElement.style.setProperty("font-weight", "700", "important");
-            texts[0].parentElement.style.setProperty("line-height", "1.2", "important");
-
-            texts[1].nodeValue = {cuerpo_js};
-            texts[1].parentElement.style.setProperty("font-size", "11.5px", "important");
-            texts[1].parentElement.style.setProperty("opacity", "0.92", "important");
-            texts[1].parentElement.style.setProperty("line-height", "1.2", "important");
-
-            elegido.querySelectorAll("*").forEach(c => c.style.setProperty("color", "#ffffff", "important"));
-
-            const oldSvg = elegido.querySelector("svg");
-            if (oldSvg && {icon_js}) {{
-                const iconWrap = document.createElement("div");
-                iconWrap.style.cssText = "background: rgba(0,0,0,0.28) !important; padding: 6px; border-radius: 10px; display: flex; align-items: center; justify-content: center; margin-right: 12px; flex-shrink: 0;";
-                const img = document.createElement("img");
-                img.src = {icon_js};
-                img.style.cssText = "width: 28px; height: 28px; border-radius: 6px; object-fit: contain;";
-                iconWrap.appendChild(img);
-                oldSvg.replaceWith(iconWrap);
-            }}
-            return true;
-        }};
-
-        if (pintar()) return "now";
-        const obs = new MutationObserver(() => {{ if (pintar()) obs.disconnect(); }});
-        obs.observe(document.body, {{ childList: true, subtree: true, characterData: true }});
-        setTimeout(() => obs.disconnect(), 5000);
-        return "hooked";
-    }})()"""
-
-    js_trigger = """(() => {
-        const ns = window.NotificationStore;
-        if (!ns) return "no_ns";
-        const prevDnd = ns.m_bDNDMode;
-        if (typeof ns.m_bDNDMode !== "undefined") ns.m_bDNDMode = false;
-        ns.m_bShowedHighBatteryTempNotification = false;
-        ns.OnBatteryTemperatureChange(92);
-        setTimeout(() => {
-            if (typeof prevDnd !== "undefined") ns.m_bDNDMode = prevDnd;
-            ns.m_bShowedHighBatteryTempNotification = false;
-            ns.RemoveFromTrayWhere(n => n.eType >= 41 && n.eType <= 44);
-        }, 5000);
-        return "triggered";
-    })()"""
-
+def _reproducir_sfx_memoria(sfx_clave):
+    wav_bytes = SFX_WAV_MEMORIA.get(sfx_clave)
+    if not wav_bytes:
+        return
     try:
-        async with websockets.connect(ws_toast, open_timeout=1.5) as w1, websockets.connect(ws_shared, open_timeout=1.5) as w2:
-            await _cdp_eval(w1, js_hook)
-            await asyncio.sleep(0.05)
-            await _cdp_eval(w2, js_trigger)
-            await asyncio.sleep(0.25)
-        return True
+        proc = subprocess.Popen(
+            ["pw-play", "-"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        threading.Thread(
+            target=lambda: (proc.stdin.write(wav_bytes), proc.stdin.close()),
+            daemon=True,
+        ).start()
     except Exception:
-        return False
+        pass
+
+def _detectar_display_gamescope():
+    if os.path.exists("/tmp/.X11-unix/X0"):
+        return b":0"
+    disp = os.environ.get("DISPLAY")
+    return disp.encode("ascii") if disp else b":0"
+
+
+
+
+
+def _renderizar_banner_x11(titulo, cuerpo, color_hex, prioridad, sfx_clave):
+    global _banner_prioridad_activa
+    with _banner_lock:
+        _banner_prioridad_activa = prioridad
+        _banner_cancelar_ev.clear()
+        x11 = None
+        dpy = None
+        win = 0
+        gc = None
+        colormap = 0
+        fs_titulo = None
+        fs_cuerpo = None
+
+        try:
+            try:
+                locale.setlocale(locale.LC_ALL, "")
+            except Exception:
+                pass
+
+            x11 = ctypes.cdll.LoadLibrary("libX11.so.6")
+
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XDefaultScreen.argtypes = [ctypes.c_void_p]
+            x11.XDefaultScreen.restype = ctypes.c_int
+            x11.XDisplayWidth.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            x11.XDisplayWidth.restype = ctypes.c_int
+            x11.XRootWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            x11.XRootWindow.restype = ctypes.c_ulong
+            x11.XDefaultVisual.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            x11.XDefaultVisual.restype = ctypes.c_void_p
+            x11.XDefaultDepth.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            x11.XDefaultDepth.restype = ctypes.c_int
+            x11.XCreateWindow.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, ctypes.c_int,
+                ctypes.c_uint, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(_XSetWindowAttributes)
+            ]
+            x11.XCreateWindow.restype = ctypes.c_ulong
+            x11.XCreateGC.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p]
+            x11.XCreateGC.restype = ctypes.c_void_p
+            x11.XSetForeground.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
+            x11.XFillRectangle.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint]
+            x11.XDrawRectangle.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint]
+
+            x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+            x11.XInternAtom.restype = ctypes.c_ulong
+            x11.XChangeProperty.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong,
+                ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int
+            ]
+            x11.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+
+            x11.XCreateFontSet.argtypes = [
+                ctypes.c_void_p, ctypes.c_char_p,
+                ctypes.POINTER(ctypes.POINTER(ctypes.c_char_p)),
+                ctypes.POINTER(ctypes.c_int),
+                ctypes.POINTER(ctypes.c_char_p),
+            ]
+            x11.XCreateFontSet.restype = ctypes.c_void_p
+            x11.XFreeStringList.argtypes = [ctypes.POINTER(ctypes.c_char_p)]
+            x11.XFreeFontSet.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            x11.Xutf8DrawString.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p,
+                ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int
+            ]
+
+            x11.XCreateImage.argtypes = [
+                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_int,
+                ctypes.c_int, ctypes.c_char_p, ctypes.c_uint, ctypes.c_uint,
+                ctypes.c_int, ctypes.c_int
+            ]
+            x11.XCreateImage.restype = ctypes.POINTER(_XImage)
+            x11.XPutImage.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.POINTER(_XImage), ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint]
+            x11.XMapWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            x11.XFlush.argtypes = [ctypes.c_void_p]
+            x11.XPending.argtypes = [ctypes.c_void_p]
+            x11.XPending.restype = ctypes.c_int
+            x11.XNextEvent.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+            x11.XDestroyWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            x11.XFreeGC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+            dpy = x11.XOpenDisplay(_detectar_display_gamescope())
+            if not dpy:
+                return
+
+            screen = x11.XDefaultScreen(dpy)
+            screen_w = x11.XDisplayWidth(dpy, screen)
+            root = x11.XRootWindow(dpy, screen)
+
+            class _XVisualInfo(ctypes.Structure):
+                _fields_ = [
+                    ("visual", ctypes.c_void_p),
+                    ("visualid", ctypes.c_ulong),
+                    ("screen", ctypes.c_int),
+                    ("depth", ctypes.c_int),
+                    ("c_class", ctypes.c_int),
+                    ("red_mask", ctypes.c_ulong),
+                    ("green_mask", ctypes.c_ulong),
+                    ("blue_mask", ctypes.c_ulong),
+                    ("colormap_size", ctypes.c_int),
+                    ("bits_per_rgb", ctypes.c_int),
+                ]
+
+            x11.XMatchVisualInfo.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.POINTER(_XVisualInfo)]
+            x11.XMatchVisualInfo.restype = ctypes.c_int
+            x11.XCreateColormap.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_int]
+            x11.XCreateColormap.restype = ctypes.c_ulong
+            x11.XFreeColormap.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+
+            vinfo = _XVisualInfo()
+            if x11.XMatchVisualInfo(dpy, screen, 32, 4, ctypes.byref(vinfo)):
+                visual = vinfo.visual
+                depth = 32
+                colormap = x11.XCreateColormap(dpy, root, visual, 0)
+            else:
+                visual = x11.XDefaultVisual(dpy, screen)
+                depth = x11.XDefaultDepth(dpy, screen)
+                colormap = 0
+
+            banner_w = 480
+            banner_h = 84
+            pos_x = max(16, screen_w - banner_w - 24)
+            pos_y = 76
+            win_w = screen_w
+            win_h = pos_y + banner_h + 10
+
+            bg_pixel = 0xFF1A2029 if depth == 32 else 0x1A2029
+            borde_pixel = (0xFF000000 | int(color_hex.lstrip("#"), 16)) if depth == 32 else int(color_hex.lstrip("#"), 16)
+
+            attrs = _XSetWindowAttributes()
+            attrs.background_pixel = 0x00000000
+            attrs.border_pixel = 0x00000000
+            attrs.override_redirect = 1
+            attrs.event_mask = 1 << 15
+            if colormap:
+                attrs.colormap = colormap
+
+            mask = (1 << 1) | (1 << 3) | (1 << 9) | (1 << 11) | ((1 << 13) if colormap else 0)
+            win = x11.XCreateWindow(
+                dpy, root, 0, 0, win_w, win_h,
+                0, depth, 1, visual, mask, ctypes.byref(attrs)
+            )
+            gc = x11.XCreateGC(dpy, win, 0, None)
+
+            atom_wm_type = x11.XInternAtom(dpy, b"_NET_WM_WINDOW_TYPE", 0)
+            atom_notif = x11.XInternAtom(dpy, b"_NET_WM_WINDOW_TYPE_NOTIFICATION", 0)
+            atom_atom = x11.XInternAtom(dpy, b"ATOM", 0)
+            if atom_wm_type and atom_notif and atom_atom:
+                val_notif = struct.pack("L", atom_notif)
+                x11.XChangeProperty(dpy, win, atom_wm_type, atom_atom, 32, 0, val_notif, 1)
+
+            atom_gs_overlay = x11.XInternAtom(dpy, b"GAMESCOPE_EXTERNAL_OVERLAY", 0)
+            atom_steam_notif = x11.XInternAtom(dpy, b"STEAM_NOTIFICATION", 0)
+            atom_cardinal = x11.XInternAtom(dpy, b"CARDINAL", 0)
+            if atom_cardinal:
+                val_one = struct.pack("I", 1)
+                if atom_gs_overlay:
+                    x11.XChangeProperty(dpy, win, atom_gs_overlay, atom_cardinal, 32, 0, val_one, 1)
+                if atom_steam_notif:
+                    x11.XChangeProperty(dpy, win, atom_steam_notif, atom_cardinal, 32, 0, val_one, 1)
+
+            def _crear_fontset(patron):
+                missing = ctypes.POINTER(ctypes.c_char_p)()
+                n_missing = ctypes.c_int(0)
+                def_str = ctypes.c_char_p()
+                fs = x11.XCreateFontSet(
+                    dpy, patron, ctypes.byref(missing), ctypes.byref(n_missing), ctypes.byref(def_str)
+                )
+                if missing:
+                    x11.XFreeStringList(missing)
+                return fs
+
+            fs_titulo = _crear_fontset(b"-*-fixed-bold-r-normal--15-*-*-*-*-*-*-*,-*-*-bold-r-normal--15-*-*-*-*-*-*-*,*")
+            fs_cuerpo = _crear_fontset(b"-*-fixed-medium-r-normal--13-*-*-*-*-*-*-*,-*-*-medium-r-normal--13-*-*-*-*-*-*-*,*")
+
+            txt_titulo = str(titulo).encode("utf-8")
+            txt_cuerpo = str(cuerpo).encode("utf-8")
+            ximg = None
+            img_buf = None
+            if ICONO_X11_BGRA_48 and depth >= 24:
+                img_buf = ctypes.create_string_buffer(ICONO_X11_BGRA_48, len(ICONO_X11_BGRA_48))
+                ximg = x11.XCreateImage(
+                    dpy, visual, depth, 2, 0,
+                    ctypes.cast(img_buf, ctypes.c_char_p),
+                    48, 48, 32, 48 * 4
+                )
+
+            def _dibujar():
+                col_borde_ext = 0xFF334155 if depth == 32 else 0x334155
+                col_txt_t = 0xFFFFFFFF if depth == 32 else 0xFFFFFF
+                col_txt_c = 0xFFCBD5E1 if depth == 32 else 0xCBD5E1
+
+                x11.XSetForeground(dpy, gc, bg_pixel)
+                x11.XFillRectangle(dpy, win, gc, pos_x, pos_y, banner_w, banner_h)
+
+                x11.XSetForeground(dpy, gc, borde_pixel)
+                x11.XFillRectangle(dpy, win, gc, pos_x, pos_y, 6, banner_h)
+
+                x11.XSetForeground(dpy, gc, col_borde_ext)
+                x11.XDrawRectangle(dpy, win, gc, pos_x, pos_y, banner_w - 1, banner_h - 1)
+
+                if ximg:
+                    x11.XPutImage(dpy, win, gc, ximg, 0, 0, pos_x + 18, pos_y + 18, 48, 48)
+
+                if fs_titulo:
+                    x11.XSetForeground(dpy, gc, col_txt_t)
+                    x11.Xutf8DrawString(dpy, win, fs_titulo, gc, pos_x + 80, pos_y + 36, txt_titulo, len(txt_titulo))
+
+                if fs_cuerpo:
+                    x11.XSetForeground(dpy, gc, col_txt_c)
+                    x11.Xutf8DrawString(dpy, win, fs_cuerpo, gc, pos_x + 80, pos_y + 60, txt_cuerpo, len(txt_cuerpo))
+
+                x11.XFlush(dpy)
+
+            x11.XMapWindow(dpy, win)
+            x11.XRaiseWindow(dpy, win)
+            _dibujar()
+            _reproducir_sfx_memoria(sfx_clave)
+
+            ev_buf = ctypes.create_string_buffer(192)
+            fin = time.monotonic() + 4.5
+            while time.monotonic() < fin:
+                if _banner_cancelar_ev.is_set():
+                    break
+                while x11.XPending(dpy) > 0:
+                    x11.XNextEvent(dpy, ev_buf)
+                    ev_type = struct.unpack("i", ev_buf.raw[:4])[0]
+                    if ev_type == 12:
+                        _dibujar()
+                time.sleep(0.05)
+
+        except Exception:
+            pass
+        finally:
+            if dpy:
+                if fs_titulo:
+                    x11.XFreeFontSet(dpy, fs_titulo)
+                if fs_cuerpo:
+                    x11.XFreeFontSet(dpy, fs_cuerpo)
+                if gc:
+                    x11.XFreeGC(dpy, gc)
+                if win:
+                    x11.XDestroyWindow(dpy, win)
+                if colormap:
+                    x11.XFreeColormap(dpy, colormap)
+                x11.XCloseDisplay(dpy)
+            _banner_prioridad_activa = 0
+
+
+
+
+
+
+
+
+def disparar_banner_steam(titulo, cuerpo, color_hex="#dc2626", prioridad=1, sfx_clave="toast"):
+    if prioridad < _banner_prioridad_activa:
+        return
+    if _banner_prioridad_activa > 0 and prioridad > _banner_prioridad_activa:
+        _banner_cancelar_ev.set()
+    threading.Thread(
+        target=_renderizar_banner_x11,
+        args=(titulo, cuerpo, color_hex, prioridad, sfx_clave),
+        daemon=True,
+    ).start()
 
 
 
 async def sincronizar_alertas(targets):
     global _alerta_termica_previa, _alerta_sueno_enviada
 
-    en_modo_juego = any(t.get("title", "").startswith("QuickAccess_") for t in (targets or []))
+    en_modo_juego = detectar_gamescope_activo()
     if not en_modo_juego:
         _alerta_termica_previa = False
         _alerta_sueno_enviada = False
         return
 
     termica_activa = os.path.exists("/run/ally-native-control/alerta_termica")
-    sleep_activo = False
-    sleep_restante = 0
-
     live = _leer_live_state()
     sleep_activo = bool(live.get("sleep_activo", False))
     sleep_restante = int(live.get("sleep_restante_seg", 0))
 
-
-    # 1. Alerta de Protección Térmica (roja)
+    # 1. Alerta de Protección Térmica (roja - prioridad máxima)
     if termica_activa and not _alerta_termica_previa:
-        await disparar_banner_steam(
-            targets,
+        _alerta_termica_previa = True
+        if sleep_activo and 0 < sleep_restante <= 60:
+            _alerta_sueno_enviada = True
+        disparar_banner_steam(
             TEXTOS_ALERTAS["thermal_title"],
             TEXTOS_ALERTAS["thermal_body"],
-            "linear-gradient(135deg, #b91c1c 0%, #7f1d1d 100%)",
+            "#dc2626",
+            prioridad=2,
+            sfx_clave="toast",
         )
-    _alerta_termica_previa = termica_activa
+    elif not termica_activa:
+        _alerta_termica_previa = False
 
-    # 2. Alerta de Temporizador de Sueño <= 60s (azul)
+    # 2. Alerta de Temporizador de Sueño <= 60s (azul - ignorada si salta térmica)
     if sleep_activo and 0 < sleep_restante <= 60:
         if not _alerta_sueno_enviada:
-            await disparar_banner_steam(
-                targets,
-                TEXTOS_ALERTAS["sleep_title"],
-                TEXTOS_ALERTAS["sleep_body"],
-                "linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%)",
-            )
             _alerta_sueno_enviada = True
+            if not termica_activa and _banner_prioridad_activa < 2:
+                disparar_banner_steam(
+                    TEXTOS_ALERTAS["sleep_title"],
+                    TEXTOS_ALERTAS["sleep_body"],
+                    "#1d4ed8",
+                    prioridad=1,
+                    sfx_clave="toast",
+                )
     elif not sleep_activo or sleep_restante > 60:
         _alerta_sueno_enviada = False
 
