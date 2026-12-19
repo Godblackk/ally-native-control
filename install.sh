@@ -212,10 +212,15 @@ sudo mkdir -p /etc/systemd/system-sleep
 sudo rm -f /usr/lib/systemd/system-sleep/ally-native-control
 cat << 'EOF' | sudo tee /etc/systemd/system-sleep/ally-native-control > /dev/null
 #!/bin/bash
-# Reaplicar perfil térmico, ventiladores y LEDs tras despertar de suspensión
+# Silenciar giroscopio (familia ROG Ally) antes de suspender y reaplicar perfil al despertar
 case "$1/$2" in
+    pre/*)
+        modprobe -r bmi323_i2c bmi260_i2c inv_icm42600_i2c 2>/dev/null || true
+        ;;
     post/*)
-        # Esperar 2s a que EC/BIOS y drivers asus-armoury/hidraw estabilicen tras wakeup
+        modprobe bmi323_i2c 2>/dev/null || true
+        modprobe bmi260_i2c 2>/dev/null || true
+        modprobe inv_icm42600_i2c 2>/dev/null || true
         (
             sleep 2
             python3 -c '
