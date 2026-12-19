@@ -4263,11 +4263,9 @@ def disparar_banner_steam(titulo, cuerpo, color_hex="#dc2626", prioridad=1, sfx_
     ).start()
 
 
-
-async def sincronizar_alertas(targets):
+async def sincronizar_alertas(targets, en_modo_juego=False):
     global _alerta_termica_previa, _alerta_sueno_enviada
 
-    en_modo_juego = detectar_gamescope_activo()
     if not en_modo_juego:
         _alerta_termica_previa = False
         _alerta_sueno_enviada = False
@@ -4365,9 +4363,14 @@ async def bucle_principal():
                     await ejecutar_ally_async(["aplicar_modo", entorno_anterior or "game"], modo=entorno_anterior or "game")
             prev_wall = now_wall
             prev_mono = now_mono
+
+            en_sesion_kde = os.environ.get("XDG_CURRENT_DESKTOP", "").upper() == "KDE"
+            gamescope_actual = detectar_gamescope_activo() if not en_sesion_kde else False
+
             targets = await asyncio.to_thread(obtener_targets)
             await sincronizar_cortina_steam(targets)
-            await sincronizar_alertas(targets)
+            await sincronizar_alertas(targets, gamescope_actual)
+
             urls_actuales = set()
             for t in targets:
                 title = t.get("title", "")
@@ -4379,9 +4382,8 @@ async def bucle_principal():
                     if ws_url not in tareas_activas or tareas_activas[ws_url].done():
                         tareas_activas[ws_url] = asyncio.create_task(manejar_target(ws_url))
 
-            en_sesion_kde = os.environ.get("XDG_CURRENT_DESKTOP", "").upper() == "KDE"
-            gamescope_actual = detectar_gamescope_activo() if not en_sesion_kde else False
             entorno_actual = "game" if (urls_actuales or gamescope_actual) else "desktop"
+
 
             # Se dispara si cambió el entorno O si acaba de cerrarse la sesión de gamescope
             if entorno_actual != entorno_anterior or (gamescope_anterior is True and not gamescope_actual):
@@ -4425,7 +4427,7 @@ async def bucle_principal():
         except Exception as e:
             print(f"[ALLY-BRIDGE ERROR] {e}", flush=True)
 
-        await asyncio.sleep(0.35 if entorno_actual == "game" else 0.4)
+        await asyncio.sleep(0.35 if entorno_actual == "game" else 2.0)
 
 
 if __name__ == "__main__":
