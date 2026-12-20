@@ -46,7 +46,7 @@ BACKLIGHT_PREVIO = {}
 INHIBIT_DESCARGA_PROC = None
 DESCARGA_CONTEO_VACIO = 0
 
-_RGB_LOCK = threading.Lock()
+_RGB_LOCK = threading.RLock()
 _HIDRAW_RGB_CACHE = None
 _PREV_RGB_INO = None
 
@@ -1589,55 +1589,63 @@ def preparar_hardware_suspension():
         pass
 
 
-
 def _hilo_restaurar_rgb_wake():
     global _HIDRAW_RGB_CACHE, _prev_firma_mem, _PREV_RGB_INO
 
-    # 0. Recargar giroscopios Bosch/TDK (familia ROG Ally) tras despertar
-    for mod_imu in ("bmi323_i2c", "bmi260_i2c", "inv_icm42600_i2c"):
-        try:
-            subprocess.run(
-                ["modprobe", mod_imu],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=2.0,
-                check=False,
-            )
-        except Exception:
-            pass
+    # 0. Recargar giroscopios Bosch/TDK (familia ROG Ally) verificando creación del sensor
+    modulos_imu = ("bmi323_i2c", "bmi260_i2c", "inv_icm42600_i2c")
+    for _ in range(15):
+        for mod_imu in modulos_imu:
+            try:
+                subprocess.run(
+                    ["modprobe", mod_imu],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.5,
+                    check=False,
+                )
+            except Exception:
+                pass
+        time.sleep(0.2)
+        if glob.glob("/sys/bus/iio/devices/iio:device*"):
+            break
+        for mod_imu in modulos_imu:
+            try:
+                subprocess.run(
+                    ["modprobe", "-r", mod_imu],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.5,
+                    check=False,
+                )
+            except Exception:
+                pass
+        time.sleep(0.2)
 
     if not soporta_rgb():
         return
 
     t_inicio_wake = time.monotonic()
 
-    with _RGB_LOCK:
-        _HIDRAW_RGB_CACHE = None
-
-    if os.path.exists(CACHE_TICK_FILE):
-        try:
-            os.remove(CACHE_TICK_FILE)
-        except Exception:
-            pass
-
-    # 1. Esperar dinámicamente (hasta 15s) a que el MCU USB vuelva a enumerar /dev/hidraw*
-    dev = None
-    while time.monotonic() - t_inicio_wake < 15.0:
+    # 1. Esperar hasta 15s a que el controlador USB del MCU re-enumere su hidraw
+    hidraw_listo = False
+    for _ in range(75):
         if not DEMONIO_ACTIVO or MODO_DESCARGA_ACTIVO or ALERTA_TERMICA_ACTIVA:
             return
         if ULTIMA_ACCION_MANUAL > t_inicio_wake:
             return
         with _RGB_LOCK:
             _HIDRAW_RGB_CACHE = None
-            dev = _obtener_hidraw_rgb()
-        if dev:
-            break
-        time.sleep(0.25)
+            if _obtener_hidraw_rgb():
+                hidraw_listo = True
+                break
+        time.sleep(0.2)
 
-    if not dev:
+    if not hidraw_listo:
         return
 
-    for margen in (0.4, 1.6, 2.0):
+    # 2. Disparos escalonados hasta ~8.0s para cubrir despertares rápidos y resets lentos
+    for margen in (0.5, 1.5, 2.5, 3.5):
         time.sleep(margen)
         if not DEMONIO_ACTIVO or MODO_DESCARGA_ACTIVO or ALERTA_TERMICA_ACTIVA:
             return
@@ -1648,41 +1656,41 @@ def _hilo_restaurar_rgb_wake():
         try:
             with _RGB_LOCK:
                 _HIDRAW_RGB_CACHE = None
-            est = cargar_estado_sistema()
-            st = resolver_config_efectiva(est)
-            if not st:
-                continue
-            modo_rgb = st.get("rgb_modo", "fijo")
-            rgb_vals = st.get("rgb", [255, 0, 0])
-            brillo_rgb = int(st.get("rgb_brillo", 80))
-            activo_rgb = bool(st.get("rgb_activo", True))
-            vel_rgb = int(st.get("rgb_vel", 2))
-            rc, gc, bc = calcular_color_dinamico(modo_rgb, *rgb_vals)
-            m_hw, v_hw = resolver_modo_vel(modo_rgb, vel_rgb)
-            br_ef = brillo_rgb if activo_rgb else 0
-            modo_ef = m_hw if activo_rgb else 0
-            ok = escribir_led_rgb(
-                rc, gc, bc,
-                br_ef,
-                modo_hw=modo_ef,
-                vel=v_hw,
-                actualizar_energia=True,
-            )
-            if ok:
-                firma = f"{rc},{gc},{bc},{br_ef},{modo_ef},{v_hw}"
-                _prev_firma_mem = firma
-                try:
-                    _PREV_RGB_INO = os.stat("/sys/class/leds/ally:rgb:joystick_rings").st_ino
-                except Exception:
-                    pass
-                with open(CACHE_TICK_FILE, "w") as cf:
-                    cf.write(firma)
+                est = estado_sistema()
+                st = resolver_config_efectiva(est)
+                if not st:
+                    continue
+                modo_rgb = st.get("rgb_modo", "fijo")
+                rgb_vals = st.get("rgb", [255, 0, 0])
+                brillo_rgb = int(st.get("rgb_brillo", 80))
+                activo_rgb = bool(st.get("rgb_activo", True))
+                vel_rgb = int(st.get("rgb_vel", 2))
+                rc, gc, bc = calcular_color_dinamico(modo_rgb, *rgb_vals)
+                m_hw, v_hw = resolver_modo_vel(modo_rgb, vel_rgb)
+                br_ef = brillo_rgb if activo_rgb else 0
+                modo_ef = m_hw if activo_rgb else 0
+                ok = escribir_led_rgb(
+                    rc,
+                    gc,
+                    bc,
+                    br_ef,
+                    modo_hw=modo_ef,
+                    vel=v_hw,
+                    actualizar_energia=True,
+                )
+                if ok:
+                    firma = f"{rc},{gc},{bc},{br_ef},{modo_ef},{v_hw}"
+                    _prev_firma_mem = firma
+                    try:
+                        _PREV_RGB_INO = os.stat("/sys/class/leds/ally:rgb:joystick_rings").st_ino
+                    except Exception:
+                        pass
+                    with open(CACHE_TICK_FILE, "w") as cf:
+                        cf.write(firma)
         except Exception:
             pass
         finally:
             CMD_LOCK.release()
-
-
 
 
 def vigilar_hardware():
@@ -1834,26 +1842,42 @@ def vigilar_hardware():
                         time.sleep(0.8)
                         with _RGB_LOCK:
                             _HIDRAW_RGB_CACHE = None
-                        m_rst = st.get("rgb_modo", "fijo")
-                        rgb_rst = st.get("rgb", [0, 210, 255])
-                        br_rst = int(st.get("rgb_brillo", 80))
-                        act_rst = bool(st.get("rgb_activo", True))
-                        vel_rst = int(st.get("rgb_vel", 2))
-                        rc, gc, bc = calcular_color_dinamico(m_rst, *rgb_rst)
-                        m_hw, v_hw = resolver_modo_vel(m_rst, vel_rst)
-                        br_ef = br_rst if act_rst else 0
-                        modo_ef = m_hw if act_rst else 0
-                        if escribir_led_rgb(rc, gc, bc, br_ef, modo_hw=modo_ef, vel=v_hw, actualizar_energia=True):
-                            _PREV_RGB_INO= ino_actual
-                            firma = f"{rc},{gc},{bc},{br_ef},{modo_ef},{v_hw}"
-                            _prev_firma_mem = firma
-                            with open(CACHE_TICK_FILE, "w") as cf:
-                                cf.write(firma)
+                            m_rst = st.get("rgb_modo", "fijo")
+                            rgb_rst = st.get("rgb", [0, 210, 255])
+                            br_rst = int(st.get("rgb_brillo", 80))
+                            act_rst = bool(st.get("rgb_activo", True))
+                            vel_rst = int(st.get("rgb_vel", 2))
+                            rc, gc, bc = calcular_color_dinamico(m_rst, *rgb_rst)
+                            m_hw, v_hw = resolver_modo_vel(m_rst, vel_rst)
+                            br_ef = br_rst if act_rst else 0
+                            modo_ef = m_hw if act_rst else 0
+                            if escribir_led_rgb(rc, gc, bc, br_ef, modo_hw=modo_ef, vel=v_hw, actualizar_energia=True):
+                                _PREV_RGB_INO = ino_actual
+                                firma = f"{rc},{gc},{bc},{br_ef},{modo_ef},{v_hw}"
+                                _prev_firma_mem = firma
+                                with open(CACHE_TICK_FILE, "w") as cf:
+                                    cf.write(firma)
                     else:
                         _PREV_RGB_INO = ino_actual
                 elif ino_actual is None:
                     _PREV_RGB_INO = None
 
+                # Actualización periódica de modos dinámicos por sensor (bateria, temp, hora)
+                m = st.get("rgb_modo", "fijo")
+                br = int(st.get("rgb_brillo", 80))
+                if st.get("rgb_activo", True) and m in ("bateria", "temp", "hora") and br > 0:
+                    rgb_b = st.get("rgb", [0, 210, 255])
+                    rc, gc, bc = calcular_color_dinamico(m, rgb_b[0], rgb_b[1], rgb_b[2])
+                    m_hw, v_hw = resolver_modo_vel(m, st.get("rgb_vel", 2))
+                    firma = f"{rc},{gc},{bc},{br},{m_hw},{v_hw}"
+                    with _RGB_LOCK:
+                        if not os.path.exists(CACHE_TICK_FILE):
+                            _prev_firma_mem = ""
+                        if firma != _prev_firma_mem:
+                            if escribir_led_rgb(rc, gc, bc, br, modo_hw=m_hw, vel=v_hw):
+                                _prev_firma_mem = firma
+                                with open(CACHE_TICK_FILE, "w") as cf:
+                                    cf.write(firma)
 
             ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
             ruta_acpi = "/sys/firmware/acpi/platform_profile"

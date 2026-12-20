@@ -210,17 +210,11 @@ sudo systemctl restart ally-native-control.service
 echo "[75%] $(msg 'Instalando hook de suspensión en /etc/systemd/system-sleep...' 'Installing sleep hook in /etc/systemd/system-sleep...')"
 sudo mkdir -p /etc/systemd/system-sleep
 sudo rm -f /usr/lib/systemd/system-sleep/ally-native-control
-cat << 'EOF' | sudo tee /etc/systemd/system-sleep/ally-native-control > /dev/null
+cat << 'EOF' | sudo tee /etc/systemd/system-sleep/ally-native-control >/dev/null
 #!/bin/bash
-# Silenciar giroscopio (familia ROG Ally) antes de suspender y reaplicar perfil al despertar
+# Reaplicar perfil RGB/giroscopio al despertar (familia ROG Ally)
 case "$1/$2" in
-    pre/*)
-        modprobe -r bmi323_i2c bmi260_i2c inv_icm42600_i2c 2>/dev/null || true
-        ;;
     post/*)
-        modprobe bmi323_i2c 2>/dev/null || true
-        modprobe bmi260_i2c 2>/dev/null || true
-        modprobe inv_icm42600_i2c 2>/dev/null || true
         (
             sleep 2
             python3 -c '
