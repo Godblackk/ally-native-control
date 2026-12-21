@@ -811,11 +811,70 @@ try {
         pantalla_apagada: false,
         juego_icono_b64: "",
         daemon_ok: true,
-        socket_ok: true
+        socket_ok: true,
+        hw_tdp: "ok",
+        hw_fan: "ok",
+        hw_rgb: "ok",
+        hw_incompatible: false
+
     };
 
     let tabActiva = "tdp";
     let menuPerfilAbierto = false;
+    let hwMenuAbierto = false;
+    let hwSubSeleccionado = "";
+    let hwTimeoutLocal = { tdp: false, fan: false, rgb: false };
+    let hwIntentosLocal = { tdp: 0, fan: 0, rgb: 0 };
+    let hwInicioGiro = { tdp: 0, fan: 0, rgb: 0 };
+    let hwTimerTimeout = null;
+
+    function estadoSubHw(sub) {
+        const raw = sub === "tdp" ? estado.hw_tdp : (sub === "fan" ? estado.hw_fan : estado.hw_rgb);
+        if (raw === "ok") return "ok";
+        if (raw === "error" || hwTimeoutLocal[sub]) return "error";
+        return raw || "ok";
+    }
+
+    function hwTieneFalloParcial() {
+        return estado.socket_ok !== false && !estado.hw_incompatible &&
+               (estadoSubHw("tdp") !== "ok" || estadoSubHw("fan") !== "ok" || estadoSubHw("rgb") !== "ok");
+    }
+
+    function hwTieneErrorCritico() {
+        return estadoSubHw("tdp") === "error" || estadoSubHw("fan") === "error" || estadoSubHw("rgb") === "error";
+    }
+
+    function hwHayReparacionEnCurso() {
+        return estado.hw_tdp === "reparando" || estado.hw_fan === "reparando" || estado.hw_rgb === "reparando";
+    }
+
+    function iniciarReparacionHw(sub) {
+        if (estadoSubHw(sub) !== "alerta") return;
+        hwTimeoutLocal[sub] = false;
+        hwIntentosLocal[sub] = (hwIntentosLocal[sub] || 0) + 1;
+        hwInicioGiro[sub] = Date.now();
+        if (sub === "tdp") estado.hw_tdp = "reparando";
+        else if (sub === "fan") estado.hw_fan = "reparando";
+        else if (sub === "rgb") estado.hw_rgb = "reparando";
+        enviarComando({ cmd: "reparar_hw", sub });
+        actualizarUI();
+        if (hwTimerTimeout) clearTimeout(hwTimerTimeout);
+        hwTimerTimeout = setTimeout(() => {
+            if (estadoSubHw(sub) === "reparando") {
+                if (hwIntentosLocal[sub] >= 2) {
+                    hwTimeoutLocal[sub] = true;
+                    hwSubSeleccionado = "";
+                    reproducirSfx("limite");
+                } else {
+                    if (sub === "tdp") estado.hw_tdp = "alerta";
+                    else if (sub === "fan") estado.hw_fan = "alerta";
+                    else if (sub === "rgb") estado.hw_rgb = "alerta";
+                }
+                actualizarUI();
+            }
+        }, 8000);
+    }
+
 
     function enviarComando(obj) {
         if (estado.socket_ok === false && obj && obj.cmd !== "estado" && obj.cmd !== "sfx") return;
@@ -1163,7 +1222,19 @@ try {
                     outline: 2px solid #ef4444 !important;
                     box-shadow: 0 0 8px rgba(239, 68, 68, 0.75) !important;
                 }
-
+                #ally-center-qam-section #ally-btn-hw-alerta.ally-gp-focus,
+                #ally-center-qam-section #ally-btn-hw-alerta:focus {
+                    border-color: #66c0f4 !important;
+                    box-shadow: 0 0 0 2.5px #66c0f4, 0 0 10px rgba(102, 192, 244, 0.85) !important;
+                    transform: scale(1.12);
+                }
+                #ally-center-qam-section #ally-hw-popover .ally-hw-sub-btn.ally-gp-focus,
+                #ally-center-qam-section #ally-hw-popover .ally-hw-sub-btn:focus,
+                #ally-center-qam-section #ally-hw-popover .ally-hw-sub-btn:hover {
+                    background: #5e4c14 !important;
+                    border-color: #66c0f4 !important;
+                    box-shadow: 0 0 0 2px #66c0f4, 0 0 8px rgba(102, 192, 244, 0.85) !important;
+                }
 
             </style>
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; position: relative;">
@@ -1189,8 +1260,20 @@ try {
                     <span id="ally-tel-ac" style="display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; height: 26px; padding: 3px 7px; box-sizing: border-box; border-radius: 6px; border: 1px solid #58d68d; background: rgba(88, 214, 141, 0.14); color: #58d68d; font-size: 10.5px; font-weight: 700; white-space: nowrap;">🔌 AC • 80%</span>
                 </div>
             </div>
-            <div style="background: #1b2838; border-radius: 6px; padding: 6px 10px; display: flex; align-items: center; margin-bottom: 6px;">
+            <div style="background: #1b2838; border-radius: 6px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; position: relative;">
                 <span id="ally-tel-modelo" style="font-weight: 700; font-size: 13px; color: #66c0f4;">⚡ ${estado.modelo}</span>
+                <button id="ally-btn-hw-alerta" style="display: none; width: 16px; height: 16px; border-radius: 50%; background: #facc15; border: 1.5px solid #ffffff; padding: 0; cursor: pointer; flex-shrink: 0;"></button>
+                <div id="ally-hw-popover" style="display: none; position: absolute; right: 6px; top: 32px; z-index: 9999; background: rgba(18, 25, 34, 0.97); border: 1.5px solid #facc15; border-radius: 7px; padding: 4px 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.85); align-items: center; gap: 5px;">
+                    <div id="ally-hw-icons-row" style="display: flex; align-items: center; gap: 5px;">
+                        <button class="ally-hw-sub-btn" data-sub="tdp" style="width: 24px; height: 22px; border-radius: 5px; border: 1px solid #22c55e; background: #163322; color: #22c55e; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;"></button>
+                        <button class="ally-hw-sub-btn" data-sub="fan" style="width: 24px; height: 22px; border-radius: 5px; border: 1px solid #22c55e; background: #163322; color: #22c55e; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;"></button>
+                        <button class="ally-hw-sub-btn" data-sub="rgb" style="width: 24px; height: 22px; border-radius: 5px; border: 1px solid #22c55e; background: #163322; color: #22c55e; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;"></button>
+                    </div>
+                    <div id="ally-hw-reboot-row" style="display: none; align-items: center; gap: 5px; color: #ef4444; font-size: 11px; font-weight: 700; white-space: nowrap; padding: 1px 4px;">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+                        <span>${t("hw_reboot_needed")}</span>
+                    </div>
+                </div>
             </div>
             <div style="background: #1b2838; border-radius: 6px; padding: 7px 6px; margin-bottom: 10px;">
                 <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; text-align: center; align-items: start;">
@@ -2116,6 +2199,40 @@ try {
             });
         }
 
+        const btnHwAlerta = box.querySelector("#ally-btn-hw-alerta");
+        if (btnHwAlerta) {
+            btnHwAlerta.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!hwTieneFalloParcial() && !hwMenuAbierto) return;
+                hwMenuAbierto = !hwMenuAbierto;
+                if (!hwMenuAbierto) hwSubSeleccionado = "";
+                actualizarUI();
+                reproducirSfx(hwMenuAbierto ? "ok" : "back");
+                if (typeof __allyEnfocarElemento === "function") {
+                    if (hwMenuAbierto && !hwTieneErrorCritico()) {
+                        const primAlerta = Array.from(box.querySelectorAll(".ally-hw-sub-btn")).find(b => estadoSubHw(b.dataset.sub) === "alerta");
+                        if (primAlerta) __allyEnfocarElemento(primAlerta);
+                    } else if (__allyEsEditable(btnHwAlerta)) {
+                        __allyEnfocarElemento(btnHwAlerta);
+                    }
+                }
+            };
+        }
+
+        box.querySelectorAll(".ally-hw-sub-btn").forEach(btn => {
+            btn.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const sub = btn.dataset.sub;
+                if (estadoSubHw(sub) !== "alerta") return;
+                hwSubSeleccionado = sub;
+                iniciarReparacionHw(sub);
+                reproducirSfx("ok");
+            };
+        });
+
+
         const iconWrapEl = box.querySelector("#ally-game-icon-wrap");
         const normalViewEl = box.querySelector("#ally-game-normal-view");
         const confirmViewEl = box.querySelector("#ally-panic-confirm-view");
@@ -2308,21 +2425,24 @@ try {
         }
         if (!sec) return;
         const sockOk = estado.socket_ok !== false;
+        const incomp = sockOk && Boolean(estado.hw_incompatible);
+        const bloquearUI = !sockOk || incomp;
         const rebootBox = sec.querySelector("#ally-reboot-notice");
         const btnSyncEl = sec.querySelector("#ally-btn-sync-modos");
 
         if (rebootBox) {
-            rebootBox.style.display = sockOk ? "none" : "block";
+            rebootBox.style.display = bloquearUI ? "block" : "none";
             const daemonOk = estado.daemon_ok !== false;
+            const icoEl = rebootBox.firstElementChild;
             const titleEl = rebootBox.querySelector("#ally-reboot-title");
             const descEl = rebootBox.querySelector("#ally-reboot-desc");
-            if (titleEl) titleEl.textContent = daemonOk ? t("reboot_required") : t("service_inactive");
-            if (descEl) descEl.textContent = daemonOk ? t("reboot_desc") : t("service_inactive_desc");
+            if (icoEl) icoEl.textContent = !sockOk ? "🔄" : "⚠️";
+            if (titleEl) titleEl.textContent = !sockOk ? (daemonOk ? t("reboot_required") : t("service_inactive")) : t("hw_incompatible");
+            if (descEl) descEl.textContent = !sockOk ? (daemonOk ? t("reboot_desc") : t("service_inactive_desc")) : t("hw_incompatible_desc");
 
-            // Oculta o muestra automáticamente TODO lo que está debajo de la tarjeta de aviso
             let hermano = rebootBox.nextElementSibling;
             while (hermano) {
-                if (!sockOk) {
+                if (bloquearUI) {
                     if (hermano.dataset.origDisplay === undefined) {
                         hermano.dataset.origDisplay = hermano.style.display || "block";
                     }
@@ -2334,7 +2454,6 @@ try {
                 hermano = hermano.nextElementSibling;
             }
         }
-        // Deshabilita "Por Modo" y los 3 botones superiores cuando falta reiniciar
         [
             btnSyncEl,
             sec.querySelector("#ally-btn-sfx-mute"),
@@ -2342,13 +2461,89 @@ try {
             sec.querySelector("#ally-btn-sleep")
         ].forEach(btn => {
             if (btn) {
-                btn.style.opacity = sockOk ? "1" : "0.45";
-                btn.style.pointerEvents = sockOk ? "auto" : "none";
+                btn.style.opacity = !bloquearUI ? "1" : "0.45";
+                btn.style.pointerEvents = !bloquearUI ? "auto" : "none";
             }
         });
 
-        if (!sockOk) return;
+        // Actualizar círculo y popover flotante de diagnóstico HW
+        const btnHw = sec.querySelector("#ally-btn-hw-alerta");
+        const popHw = sec.querySelector("#ally-hw-popover");
+        const falloParcial = hwTieneFalloParcial();
+        const errCritico = hwTieneErrorCritico();
 
+        const manteniendoseVerde = (!falloParcial && hwMenuAbierto);
+
+        if (!falloParcial) {
+            hwSubSeleccionado = "";
+            if (hwMenuAbierto && !window.__allyCerrandoHwTimer) {
+                window.__allyCerrandoHwTimer = setTimeout(() => {
+                    window.__allyCerrandoHwTimer = null;
+                    if (!hwTieneFalloParcial()) {
+                        hwMenuAbierto = false;
+                        const p = document.getElementById("ally-hw-popover");
+                        const b = document.getElementById("ally-btn-hw-alerta");
+                        if (p) p.style.display = "none";
+                        if (b) b.style.display = "none";
+                        if (window.__allyNavActivo && typeof __allyEnfocarPrimeroDePestana === "function") {
+                            __allyEnfocarPrimeroDePestana();
+                        }
+                    }
+                }, 650);
+            }
+        }
+        if (btnHw) {
+            btnHw.style.display = (falloParcial || manteniendoseVerde) ? "inline-block" : "none";
+            const focoBtn = (__allyElFoco === btnHw);
+            const colorBtn = manteniendoseVerde ? "#22c55e" : (errCritico ? "#ef4444" : "#facc15");
+            btnHw.style.setProperty("background", colorBtn, "important");
+            btnHw.style.setProperty("border-color", focoBtn ? "#66c0f4" : "#ffffff", "important");
+            if (focoBtn) {
+                btnHw.style.setProperty("box-shadow", "0 0 0 2.5px #66c0f4, 0 0 10px rgba(102, 192, 244, 0.85)", "important");
+            } else {
+                btnHw.style.removeProperty("box-shadow");
+            }
+        }
+
+        if (popHw) {
+            popHw.style.display = hwMenuAbierto ? "flex" : "none";
+            popHw.style.borderColor = manteniendoseVerde ? "#22c55e" : (errCritico ? "#ef4444" : "#facc15");
+            const iconsRow = popHw.querySelector("#ally-hw-icons-row");
+            const rebootRow = popHw.querySelector("#ally-hw-reboot-row");
+            if (iconsRow) iconsRow.style.display = errCritico ? "none" : "flex";
+            if (rebootRow) rebootRow.style.display = errCritico ? "flex" : "none";
+
+            const SVG_MAP = {
+                tdp: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/><path d="M7.5 16.5a6.5 6.5 0 1 1 9 0"/></svg>',
+                fan: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 10.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zm0-8.2c2.5 0 4.2 1.8 3.6 4.1-.4 1.5-1.5 2.4-2.5 3 .9.2 1.8.8 2.2 1.7 1.3-.8 2.9-1.1 4.4-.2 2.1 1.2 2.4 3.6.7 5.2-1.1 1-2.6 1.1-3.8.5-.3.9-.9 1.6-1.8 2 .3 1.5-.1 3.1-1.6 3.9-2.1 1.1-4.5.1-5.1-2.1-.4-1.4.1-2.8 1-3.7-.7-.6-1.1-1.5-1.1-2.5-1.5.2-3.1-.4-3.7-2-.9-2.2.4-4.5 2.7-4.8 1.4-.2 2.7.5 3.4 1.5.6-.7 1.5-1.1 2.5-1.1-.1-1.5.6-3.1 2.2-3.6.4-.1.8-.2 1.3-.2z"/></svg>',
+                rgb: '<svg width="13" height="13" viewBox="0 0 24 24"><defs><linearGradient id="allyMiniRgb" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff3b30"/><stop offset="35%" stop-color="#ffcc00"/><stop offset="68%" stop-color="#34c759"/><stop offset="100%" stop-color="#007aff"/></linearGradient></defs><circle cx="12" cy="12" r="9" fill="url(#allyMiniRgb)"/><circle cx="12" cy="12" r="3.2" fill="#1b2838"/></svg>',
+                refresh: '<svg class="ally-hw-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>'
+            };
+
+            popHw.querySelectorAll(".ally-hw-sub-btn").forEach(b => {
+                const sub = b.dataset.sub;
+                const st = estadoSubHw(sub);
+                const esOk = st === "ok";
+                const esErr = st === "error";
+                const esRep = st === "reparando";
+                const tieneFoco = (__allyElFoco === b && st === "alerta");
+
+                b.style.pointerEvents = (st === "alerta" || esRep) ? "auto" : "none";
+                b.style.setProperty("border-color", tieneFoco ? "#66c0f4" : (esOk ? "#22c55e" : (esErr ? "#ef4444" : "#facc15")), "important");
+                b.style.setProperty("color", esOk ? "#22c55e" : (esErr ? "#ef4444" : "#facc15"), "important");
+                b.style.setProperty("background", esOk ? "#163322" : (esErr ? "#3b181c" : (tieneFoco || esRep ? "#5e4c14" : "#382f14")), "important");
+                if (tieneFoco) {
+                    b.style.setProperty("box-shadow", "0 0 0 2px #66c0f4, 0 0 8px rgba(102, 192, 244, 0.85)", "important");
+                } else {
+                    b.style.removeProperty("box-shadow");
+                }
+                b.innerHTML = esRep ? SVG_MAP.refresh : SVG_MAP[sub];
+                const spinSvg = b.querySelector(".ally-hw-spin");
+                if (spinSvg) spinSvg.style.animation = "allySpin 0.75s linear infinite";
+            });
+        }
+
+        if (bloquearUI) return;
 
         const hayJuego = Boolean(estado.juego_activo_id);
         const perfilJuegoOn = hayJuego && Boolean(estado.juego_perfil_activo);
@@ -2953,12 +3148,15 @@ try {
 
     window.__allyNavActivo = false;
     window.__allyResetFocoGlobal = function() {
+        if (hwHayReparacionEnCurso()) return;
         if (typeof __allyDetenerHold === "function") __allyDetenerHold();
         __allySubcardActiva = null;
+        hwMenuAbierto = false;
+        hwSubSeleccionado = "";
         window.__allyNavActivo = false;
         window.__allyEstabaEnUltimoSteam = false;
         window.__allyEditandoGrafica = false;
-        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover", "ally-dl-accion-menu"].forEach(id => {
+        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover", "ally-dl-accion-menu", "ally-hw-popover"].forEach(id => {
             const m = document.getElementById(id);
             if (m) m.style.display = "none";
         });
@@ -3005,8 +3203,14 @@ try {
         if (mP && __allyEsEditable(mP)) return Array.from(mP.querySelectorAll(".ally-perfil-opt")).filter(__allyEsEditable);
         const mSleep = document.getElementById("ally-sleep-popover");
         if (mSleep && __allyEsEditable(mSleep)) return Array.from(mSleep.querySelectorAll("button")).filter(__allyEsEditable);
-
-
+        const mHw = document.getElementById("ally-hw-popover");
+        if (mHw && __allyEsEditable(mHw)) {
+            const activos = Array.from(mHw.querySelectorAll(".ally-hw-sub-btn")).filter(b => {
+                const st = estadoSubHw(b.dataset.sub);
+                return (st === "alerta" || st === "reparando") && __allyEsEditable(b);
+            });
+            if (activos.length > 0) return activos;
+        }
         const mF = document.getElementById("ally-fan-modo-menu");
         if (mF && __allyEsEditable(mF)) return Array.from(mF.querySelectorAll(".ally-fan-modo-opt")).filter(__allyEsEditable);
         const mV = document.getElementById("ally-curva-vista-menu");
@@ -3022,6 +3226,8 @@ try {
         const btnSync = document.getElementById("ally-btn-sync-modos");
         if (grpQuick && __allyEsEditable(grpQuick)) items.push(grpQuick);
         if (btnSync && __allyEsEditable(btnSync)) items.push(btnSync);
+        const btnHwAlerta = document.getElementById("ally-btn-hw-alerta");
+        if (btnHwAlerta && __allyEsEditable(btnHwAlerta)) items.push(btnHwAlerta);
         const gameBar = document.getElementById("ally-game-bar");
         if (gameBar && __allyEsEditable(gameBar)) items.push(gameBar);
 
@@ -3045,6 +3251,16 @@ try {
                 __allyElFoco.style.setProperty("background", "rgba(231, 76, 60, 0.35)", "important");
                 __allyElFoco.style.removeProperty("outline");
                 __allyElFoco.style.removeProperty("box-shadow");
+            }
+            if (__allyElFoco.id === "ally-btn-hw-alerta") {
+                __allyElFoco.style.setProperty("background", hwTieneErrorCritico() ? "#ef4444" : "#facc15", "important");
+                __allyElFoco.style.setProperty("border-color", "#ffffff", "important");
+                __allyElFoco.style.removeProperty("box-shadow");
+            }
+            if (__allyElFoco.classList && __allyElFoco.classList.contains("ally-hw-sub-btn")) {
+                __allyElFoco.style.removeProperty("box-shadow");
+                __allyElFoco.style.setProperty("background", "#382f14", "important");
+                __allyElFoco.style.setProperty("border-color", "#facc15", "important");
             }
             __allyElFoco = null;
         }
@@ -3091,6 +3307,16 @@ try {
             el.style.setProperty("color", "#ffffff", "important");
             el.style.setProperty("outline", "2px solid #ffffff", "important");
             el.style.setProperty("box-shadow", "0 0 10px rgba(231, 76, 60, 0.85)", "important");
+        }
+        if (el.id === "ally-btn-hw-alerta") {
+            el.style.setProperty("background", hwTieneErrorCritico() ? "#ef4444" : "#facc15", "important");
+            el.style.setProperty("border-color", "#66c0f4", "important");
+            el.style.setProperty("box-shadow", "0 0 0 2.5px #66c0f4, 0 0 10px rgba(102, 192, 244, 0.85)", "important");
+        }
+        if (el.classList && el.classList.contains("ally-hw-sub-btn")) {
+            el.style.setProperty("background", "#5e4c14", "important");
+            el.style.setProperty("border-color", "#66c0f4", "important");
+            el.style.setProperty("box-shadow", "0 0 0 2px #66c0f4, 0 0 8px rgba(102, 192, 244, 0.85)", "important");
         }
         try { el.scrollIntoView({ behavior: "instant", block: "nearest" }); } catch (e) {}
     }
@@ -3223,7 +3449,14 @@ try {
         let items = __allyObtenerItemsNivel(__allySubcardActiva);
         if (!items.length && __allySubcardActiva) { __allySubcardActiva = null; items = __allyObtenerItemsNivel(null); }
         if (!items.length) return;
-
+        const mHwNav = document.getElementById("ally-hw-popover");
+        if (mHwNav && __allyEsEditable(mHwNav) && (accion === "LEFT" || accion === "RIGHT")) {
+            const idxHw = (__allyElFoco && items.includes(__allyElFoco)) ? items.indexOf(__allyElFoco) : 0;
+            const sigHw = (idxHw + (accion === "RIGHT" ? 1 : -1) + items.length) % items.length;
+            __allyEnfocarElemento(items[sigHw]);
+            reproducirSfx("nav");
+            return;
+        }
         let idx = (__allyElFoco && items.includes(__allyElFoco)) ? items.indexOf(__allyElFoco) : -1;
         if (idx < 0) {
             const bs = document.getElementById("ally-btn-sync-modos");
@@ -3243,6 +3476,20 @@ try {
             }
             const mSleep = document.getElementById("ally-sleep-popover");
             if (mSleep) mSleep.style.display = "none";
+            const mHw = document.getElementById("ally-hw-popover");
+            if (mHw && __allyEsEditable(mHw)) {
+                hwMenuAbierto = false;
+                hwSubSeleccionado = "";
+                actualizarUI();
+                const bHw = document.getElementById("ally-btn-hw-alerta");
+                if (bHw && __allyEsEditable(bHw)) {
+                    __allyEnfocarElemento(bHw);
+                } else {
+                    __allyEnfocarPrimeroDePestana();
+                }
+                reproducirSfx("back");
+                return;
+            }
             __allyDetenerHold();
             const mP = document.getElementById("ally-perfil-menu");
             if (mP && __allyEsEditable(mP)) { mP.style.display = "none"; const t = document.getElementById("ally-perfil-badge"); if (__allyEsEditable(t)) __allyEnfocarElemento(t); return; }
@@ -3349,6 +3596,10 @@ try {
                     else if (nv.length) __allyEnfocarElemento(nv.at(Math.min(idx, nv.length - 1)));
                     else __allyEnfocarPrimeroDePestana();
                 }, 35);
+                return;
+            }
+            if (act && (act.id === "ally-btn-hw-alerta" || (act.classList && act.classList.contains("ally-hw-sub-btn")))) {
+                act.click();
                 return;
             }
             return;
@@ -3515,6 +3766,32 @@ try {
             const nuevo = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
             const forzarAhora = window.__allyForzarHasta && (Date.now() < window.__allyForzarHasta);
             const editandoReciente = !forzarAhora && window.__allyUltimaEdicion && (Date.now() - window.__allyUltimaEdicion < 2500);
+            ["tdp", "fan", "rgb"].forEach(k => {
+                const prop = "hw_" + k;
+                if (nuevo[prop] === "alerta" && estado[prop] === "reparando") {
+                    delete nuevo[prop];
+                } else if (estado[prop] === "reparando" && nuevo[prop] && nuevo[prop] !== "reparando") {
+                    const transcurrido = Date.now() - (hwInicioGiro[k] || 0);
+                    if (transcurrido < 1200) {
+                        const valorFinal = nuevo[prop];
+                        delete nuevo[prop];
+                        setTimeout(() => {
+                            estado[prop] = valorFinal;
+                            if (valorFinal === "ok") {
+                                hwTimeoutLocal[k] = false;
+                                hwIntentosLocal[k] = 0;
+                            }
+                            actualizarUI();
+                        }, 1200 - transcurrido);
+                    } else if (nuevo[prop] === "ok") {
+                        hwTimeoutLocal[k] = false;
+                        hwIntentosLocal[k] = 0;
+                    }
+                } else if (nuevo[prop] === "ok") {
+                    hwTimeoutLocal[k] = false;
+                    hwIntentosLocal[k] = 0;
+                }
+            });
             if (editandoReciente) {
                 estado.temp = nuevo.temp;
                 estado.watts = nuevo.watts;
@@ -3525,6 +3802,10 @@ try {
                 estado.cpu_rpm = nuevo.cpu_rpm;
                 estado.gpu_rpm = nuevo.gpu_rpm;
                 estado.ac_conectado = nuevo.ac_conectado;
+                if (nuevo.hw_tdp !== undefined) estado.hw_tdp = nuevo.hw_tdp;
+                if (nuevo.hw_fan !== undefined) estado.hw_fan = nuevo.hw_fan;
+                if (nuevo.hw_rgb !== undefined) estado.hw_rgb = nuevo.hw_rgb;
+                if (nuevo.hw_incompatible !== undefined) estado.hw_incompatible = nuevo.hw_incompatible;
                 if (nuevo.soporta_rgb !== undefined) estado.soporta_rgb = nuevo.soporta_rgb;
                 if (nuevo.soporta_vib !== undefined) estado.soporta_vib = nuevo.soporta_vib;
                 if (nuevo.modelo) estado.modelo = nuevo.modelo;
@@ -3763,6 +4044,10 @@ async def manejar_target(ws_url):
                             await ejecutar_ally_async(["modo_descarga", "accion", acc], modo="game")
                         else:
                             await ejecutar_ally_async(["modo_descarga", "off"], modo="game")
+                    elif cmd == "reparar_hw":
+                        sub = str(payload.get("sub", "")).strip()
+                        if sub in ("tdp", "fan", "rgb"):
+                            await ejecutar_ally_async(["reparar_hw", sub], modo="game")
 
 
 

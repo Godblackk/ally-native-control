@@ -195,6 +195,10 @@
 * **⏳ Sleep Timer & Force Close Game:**
   * **Sleep Timer:** Schedule automatic system suspend directly from the QAM after a chosen interval, featuring a live countdown and visual warning before sleeping.
   * **Force Close Game:** Quickly and safely terminate frozen or unresponsive games in Steam without leaving Game Mode.
+* **🩺 Hardware Self-Diagnostics & Hot-Repair (`TDP`, `Fans`, `RGB`):**
+  * Passively monitors the availability of each kernel subsystem (`asus-armoury`, `asus_custom_fan_curve`, and the HID RGB/vibration endpoint) with zero extra battery overhead in both **Desktop Mode** and **Game Mode (QAM)**.
+  * **Non-Intrusive Floating Popover:** If a subsystem stalls after waking from sleep or a system update, a compact status dot appears beside the header (`⚡ Ally X Native Control`), opening an overlay popover with individual subsystem status icons so you can **hot-restart only the affected thread** in one tap without restarting the entire daemon or interrupting thermal control.
+  * **Suspend Guard & Error Escalation:** Suppresses false alerts while entering sleep (`SUSPENDIENDO_SISTEMA`), allows up to **2 recovery attempts** with an `8 s` timeout, and switches to a critical red prompt (**"Restart system"**) if the MCU USB controller requires a full reboot.
 
 ---
 

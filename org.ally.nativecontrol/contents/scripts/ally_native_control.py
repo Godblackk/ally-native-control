@@ -50,6 +50,17 @@ _RGB_LOCK = threading.RLock()
 _HIDRAW_RGB_CACHE = None
 _PREV_RGB_INO = None
 
+
+
+HW_SALUD = {
+    "tdp": "ok",          # "ok" | "alerta" | "reparando" | "error"
+    "fan": "ok",
+    "rgb": "ok",
+}
+HW_INTENTOS = {"tdp": 0, "fan": 0, "rgb": 0}
+_SALUD_LOCK = threading.Lock()
+SUSPENDIENDO_SISTEMA = False
+
 GENERACION_HW = 0
 def aplicar_hardware_async():
     global GENERACION_HW
@@ -72,7 +83,7 @@ COMANDOS_VALIDOS = {
     "rgb", "rgb_live", "rgb_tick", "sync_modos", "aplicar_modo",
     "boot", "vibracion", "ayuda","set_juego_activo", "toggle_perfil_juego",
     "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui","proteccion_termica",
-    "sleep_timer", "forzar_cierre_juego", "modo_descarga"
+    "sleep_timer", "forzar_cierre_juego", "modo_descarga", "reparar_hw"
 
 }
 
@@ -697,6 +708,9 @@ def volcar_estado_vivo_ram():
             "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
             "descarga_accion_fin": DESCARGA_ACCION_FIN,
             "pantalla_apagada": bool(PANTALLA_APAGADA_ACTUAL),
+            "hw_salud": dict(HW_SALUD),
+            "hw_incompatible": all(v != "ok" for v in HW_SALUD.values()),
+
         }
         if datos == _ULTIMO_LIVE_STATE:
             return
@@ -705,6 +719,99 @@ def volcar_estado_vivo_ram():
     except Exception:
         pass
 
+
+
+def verificar_salud_hardware(actualizar_ram=True):
+    global _HIDRAW_RGB_CACHE, _VIBRACION_CACHE
+    if SUSPENDIENDO_SISTEMA:
+        return dict(HW_SALUD)
+
+    # 1. TDP (asus-armoury)
+    tdp_ok = os.path.exists("/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value")
+
+    # 2. Ventiladores (hwmon asus_custom_fan_curve)
+    fan_ok = buscar_hwmon("asus_custom_fan_curve") is not None
+
+    # 3. RGB + Vibración
+    with _RGB_LOCK:
+        _HIDRAW_RGB_CACHE = None
+        rgb_ok = (not soporta_rgb()) or (_obtener_hidraw_rgb() is not None)
+    _VIBRACION_CACHE = None
+    vib_ok = soporta_vibracion() or (len(glob.glob("/sys/bus/hid/devices/*0B05*/vibration_intensity")) > 0)
+    rgb_vib_ok = rgb_ok if soporta_rgb() else vib_ok
+
+    resultados = {"tdp": tdp_ok, "fan": fan_ok, "rgb": rgb_vib_ok}
+
+    with _SALUD_LOCK:
+        for sub, ok in resultados.items():
+            if ok:
+                HW_SALUD[sub] = "ok"
+                HW_INTENTOS[sub] = 0
+            elif HW_SALUD[sub] != "reparando":
+                HW_SALUD[sub] = "error" if HW_INTENTOS[sub] >= 2 else "alerta"
+
+    if actualizar_ram:
+        volcar_estado_vivo_ram()
+    return dict(HW_SALUD)
+
+
+def _hilo_reparar_subsistema(sub):
+    global _HIDRAW_RGB_CACHE, _VIBRACION_CACHE, _PREV_RGB_INO
+    t_inicio = time.monotonic()
+
+    try:
+        if sub == "rgb":
+            with _RGB_LOCK:
+                _HIDRAW_RGB_CACHE = None
+                _PREV_RGB_INO = None
+            _VIBRACION_CACHE = None
+            # Si sigue sin aparecer el hidraw, recargar hid_asus de forma segura
+            if soporta_rgb() and _obtener_hidraw_rgb() is None:
+                subprocess.run(["modprobe", "-r", "hid_asus"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.0, check=False)
+                time.sleep(0.35)
+                subprocess.run(["modprobe", "hid_asus"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.0, check=False)
+                for _ in range(15):
+                    if _obtener_hidraw_rgb() is not None:
+                        break
+                    time.sleep(0.2)
+            with CMD_LOCK:
+                est = cargar_estado_sistema()
+                st = resolver_config_efectiva(est)
+                if soporta_rgb():
+                    rgb_vals = st.get("rgb", [0, 210, 255])
+                    ajustar_rgb(
+                        st.get("rgb_modo", "temp"),
+                        rgb_vals[0], rgb_vals[1], rgb_vals[2],
+                        st.get("rgb_brillo", 80),
+                        st.get("rgb_activo", True),
+                        st.get("rgb_vel", 2),
+                    )
+                ajustar_vibracion(st.get("vib_pct", 100), st.get("vib_activa", True), probar=False)
+
+        elif sub == "fan":
+            _HWMON_CACHE.pop("asus_custom_fan_curve", None)
+            with CMD_LOCK:
+                restaurar_boot()
+
+        elif sub == "tdp":
+            with CMD_LOCK:
+                est = cargar_estado_sistema()
+                st = resolver_config_efectiva(est)
+                if st.get("tdp_manual", False):
+                    ajustar_tdp(st.get("tdp", 17), st.get("tdp_boost", False))
+                else:
+                    ajustar_perfil(st.get("perfil", 1))
+    except Exception:
+        pass
+
+    # Garantizar al menos 1.0s de giro mínimo visual
+    transcurrido = time.monotonic() - t_inicio
+    if transcurrido < 1.0:
+        time.sleep(1.0 - transcurrido)
+
+    with _SALUD_LOCK:
+        HW_SALUD[sub] = "alerta"
+    verificar_salud_hardware(actualizar_ram=True)
 
 
 def guardar_estado_sistema(clave, valor):
@@ -1556,6 +1663,8 @@ def hay_descargas_steam_activas():
 
 
 def preparar_hardware_suspension():
+    global SUSPENDIENDO_SISTEMA
+    SUSPENDIENDO_SISTEMA = True
     # Restaurar hardware a automático al apagar o suspender (evita bloqueos ACPI/EC)
     try:
         hw_fan = buscar_hwmon("asus_custom_fan_curve")
@@ -1590,8 +1699,10 @@ def preparar_hardware_suspension():
 
 
 def _hilo_restaurar_rgb_wake():
-    global _HIDRAW_RGB_CACHE, _prev_firma_mem, _PREV_RGB_INO
-
+    global _HIDRAW_RGB_CACHE, _prev_firma_mem, _PREV_RGB_INO, SUSPENDIENDO_SISTEMA
+    for _k in ("tdp", "fan", "rgb"):
+        if HW_SALUD.get(_k) == "reparando":
+            HW_SALUD[_k] = "alerta"
     # 0. Recargar giroscopios Bosch/TDK (familia ROG Ally) verificando creación del sensor
     modulos_imu = ("bmi323_i2c", "bmi260_i2c", "inv_icm42600_i2c")
     for _ in range(15):
@@ -1621,7 +1732,7 @@ def _hilo_restaurar_rgb_wake():
             except Exception:
                 pass
         time.sleep(0.2)
-
+    SUSPENDIENDO_SISTEMA = False
     if not soporta_rgb():
         return
 
@@ -1642,6 +1753,7 @@ def _hilo_restaurar_rgb_wake():
         time.sleep(0.2)
 
     if not hidraw_listo:
+        verificar_salud_hardware(actualizar_ram=True)
         return
 
     # 2. Disparos escalonados hasta ~8.0s para cubrir despertares rápidos y resets lentos
@@ -1691,6 +1803,7 @@ def _hilo_restaurar_rgb_wake():
             pass
         finally:
             CMD_LOCK.release()
+    verificar_salud_hardware(actualizar_ram=True)
 
 
 def vigilar_hardware():
@@ -2062,6 +2175,7 @@ def iniciar_demonio():
 
 
     try:
+        verificar_salud_hardware(actualizar_ram=False)
         volcar_estado_vivo_ram()
         while DEMONIO_ACTIVO:
             try:
@@ -2404,6 +2518,17 @@ def ejecutar_cli():
                 for aid in a_borrar:
                     perfiles_j.pop(aid, None)
                 escribir_json_atomico(CONFIG_SISTEMA, est)
+            sys.exit(0)
+
+    elif comando == "reparar_hw" and args:
+        sub = args[0].strip()
+        if sub in ("tdp", "fan", "rgb"):
+            with _SALUD_LOCK:
+                if HW_INTENTOS[sub] < 2 and HW_SALUD[sub] != "reparando":
+                    HW_INTENTOS[sub] += 1
+                    HW_SALUD[sub] = "reparando"
+                    volcar_estado_vivo_ram()
+                    threading.Thread(target=_hilo_reparar_subsistema, args=(sub,), daemon=True).start()
         sys.exit(0)
 
     else:

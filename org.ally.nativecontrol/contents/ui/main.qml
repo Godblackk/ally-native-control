@@ -39,6 +39,52 @@ PlasmoidItem {
     property bool socketOk: true
     property bool daemonOk: true
 
+    property string hwTdp: "ok"
+    property string hwFan: "ok"
+    property string hwRgb: "ok"
+    property bool hwIncompatible: false
+    property bool hwMenuAbierto: false
+    property string hwSubSeleccionado: ""
+    property var hwTimeoutLocal: ({ "tdp": false, "fan": false, "rgb": false })
+
+    readonly property bool hwTieneFalloParcial: root.socketOk && !root.hwIncompatible && (root.hwTdp !== "ok" || root.hwFan !== "ok" || root.hwRgb !== "ok")
+    readonly property bool hwTieneErrorCritico: root.hwTdp === "error" || root.hwFan === "error" || root.hwRgb === "error" || root.hwTimeoutLocal.tdp || root.hwTimeoutLocal.fan || root.hwTimeoutLocal.rgb
+
+    function estadoSubHw(sub) {
+        let raw = (sub === "tdp") ? root.hwTdp : ((sub === "fan") ? root.hwFan : root.hwRgb)
+        if (raw === "ok") return "ok"
+        if (raw === "error" || root.hwTimeoutLocal[sub]) return "error"
+        return raw
+    }
+
+    function iniciarReparacionHw(sub) {
+        if (estadoSubHw(sub) !== "alerta") return
+        if (sub === "tdp") root.hwTdp = "reparando"
+        else if (sub === "fan") root.hwFan = "reparando"
+        else if (sub === "rgb") root.hwRgb = "reparando"
+        ejecutarComando("reparar_hw " + sub)
+        timerTimeoutHw.subEnCurso = sub
+        timerTimeoutHw.restart()
+    }
+
+    Timer {
+        id: timerTimeoutHw
+        interval: 8000
+        repeat: false
+        property string subEnCurso: ""
+        onTriggered: {
+            if (!subEnCurso) return
+            let st = root.estadoSubHw(subEnCurso)
+            if (st === "reparando" || st === "alerta") {
+                    let copia = Object.assign({}, root.hwTimeoutLocal)
+                    copia[subEnCurso] = true
+                    root.hwTimeoutLocal = copia
+            }
+            subEnCurso = ""
+        }
+    }
+
+
 
 
 
@@ -165,6 +211,32 @@ PlasmoidItem {
                     let info = JSON.parse(data.stdout)
                     if (info.daemon_ok !== undefined) root.daemonOk = Boolean(info.daemon_ok)
                     if (info.socket_ok !== undefined) root.socketOk = Boolean(info.socket_ok)
+                    if (info.hw_incompatible !== undefined) root.hwIncompatible = Boolean(info.hw_incompatible)
+                    if (info.hw_tdp !== undefined) {
+                        root.hwTdp = info.hw_tdp
+                        if (info.hw_tdp === "ok") {
+                            if (timerTimeoutHw.subEnCurso === "tdp") timerTimeoutHw.stop()
+                            if (root.hwTimeoutLocal.tdp) { let c = Object.assign({}, root.hwTimeoutLocal); c.tdp = false; root.hwTimeoutLocal = c }
+                        }
+                    }
+                    if (info.hw_fan !== undefined) {
+                        root.hwFan = info.hw_fan
+                        if (info.hw_fan === "ok") {
+                            if (timerTimeoutHw.subEnCurso === "fan") timerTimeoutHw.stop()
+                            if (root.hwTimeoutLocal.fan) { let c = Object.assign({}, root.hwTimeoutLocal); c.fan = false; root.hwTimeoutLocal = c }
+                        }
+                    }
+                    if (info.hw_rgb !== undefined) {
+                        root.hwRgb = info.hw_rgb
+                        if (info.hw_rgb === "ok") {
+                            if (timerTimeoutHw.subEnCurso === "rgb") timerTimeoutHw.stop()
+                            if (root.hwTimeoutLocal.rgb) { let c = Object.assign({}, root.hwTimeoutLocal); c.rgb = false; root.hwTimeoutLocal = c }
+                        }
+                    }
+                    if (!root.hwTieneFalloParcial) {
+                        root.hwMenuAbierto = false
+                        root.hwSubSeleccionado = ""
+                    }
                     if (!root.socketOk) {
                         root.cpuMhz = 0
                         root.gpuMhz = 0
@@ -304,7 +376,7 @@ PlasmoidItem {
     }
 
     Timer {
-        interval: root.expanded ? 1000 : (root.cpuTemp >= 80 ? 2500 : 8000)
+        interval: (root.hwTdp === "reparando" || root.hwFan === "reparando" || root.hwRgb === "reparando") ? 400 : (root.expanded ? 1000 : (root.cpuTemp >= 80 ? 2500 : 8000))
         running: (root.visible || root.expanded) && !root.bloqueadoSync
         repeat: true
         triggeredOnStart: true
@@ -312,6 +384,7 @@ PlasmoidItem {
             if (!root.estadoEnCurso) ejecutarComando("estado")
         }
     }
+
 
 
     compactRepresentation: Kirigami.Icon {
@@ -418,6 +491,34 @@ PlasmoidItem {
                         color: root.acConectado ? "#58d68d" : "#f5b041"
                     }
                 }
+                Rectangle {
+                    id: btnAlertaHw
+                    visible: root.hwTieneFalloParcial
+                    width: 16
+                    height: 16
+                    radius: 8
+                    color: root.hwTieneErrorCritico ? "#ef4444" : "#facc15"
+                    border.color: "#ffffff"
+                    border.width: 1
+
+                    SequentialAnimation on opacity {
+                        running: root.hwTieneFalloParcial && !root.hwTieneErrorCritico
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 1.0; to: 0.45; duration: 700 }
+                        NumberAnimation { from: 0.45; to: 1.0; duration: 700 }
+                        onRunningChanged: if (!running) parent.opacity = 1.0
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.hwMenuAbierto = !root.hwMenuAbierto
+                            if (!root.hwMenuAbierto) root.hwSubSeleccionado = ""
+                        }
+                    }
+                }
+
             }
 
             // Tarjeta unificada de telemetría + batería en KDE Plasma
@@ -1716,6 +1817,105 @@ PlasmoidItem {
                 }
             }
             Item { Layout.fillHeight: true }
+        }
+        // Ventanita flotante de diagnóstico HW (3 cuadros si amarillo, aviso de reinicio si rojo)
+        Rectangle {
+            id: ventanaDiagHw
+            visible: root.hwTieneFalloParcial && root.hwMenuAbierto
+            z: 999
+            anchors.top: parent.top
+            anchors.topMargin: 36
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            width: (root.hwTieneErrorCritico ? rowDiagReboot.implicitWidth : rowDiagIcons.implicitWidth) + 14
+            height: 28
+            radius: 7
+            color: Qt.rgba(24/255, 27/255, 32/255, 0.96)
+            border.width: 1.5
+            border.color: root.hwTieneErrorCritico ? "#ef4444" : "#facc15"
+
+            // Modo 1: Amarillo (3 cuadros reparables)
+            RowLayout {
+                id: rowDiagIcons
+                visible: !root.hwTieneErrorCritico
+                anchors.centerIn: parent
+                spacing: 5
+
+                Repeater {
+                    model: [
+                        { key: "tdp", ico: "speedometer", isUrl: false, mask: true },
+                        { key: "fan", ico: "../icons/fan.svg", isUrl: true, mask: true },
+                        { key: "rgb", ico: "color-management", isUrl: false, mask: false }
+                    ]
+                    delegate: Rectangle {
+                        readonly property string st: root.estadoSubHw(modelData.key)
+                        readonly property bool ok: st === "ok"
+                        readonly property bool err: st === "error"
+                        readonly property bool reparando: st === "reparando"
+                        readonly property bool armado: (root.hwSubSeleccionado === modelData.key && st === "alerta") || reparando
+
+                        width: 22; height: 20; radius: 5
+                        color: ok ? Qt.rgba(34/255, 197/255, 94/255, 0.18)
+                        : (err ? Qt.rgba(239/255, 68/255, 68/255, 0.25)
+                        : Qt.rgba(250/255, 204/255, 21/255, armado ? 0.35 : 0.18))
+                        border.width: armado ? 1.5 : 1
+                        border.color: ok ? "#22c55e" : (err ? "#ef4444" : "#facc15")
+
+                        Kirigami.Icon {
+                            id: icoDiagItem
+                            anchors.centerIn: parent
+                            width: 13; height: 13
+                            isMask: armado ? true : modelData.mask
+                            source: armado ? "view-refresh" : (modelData.isUrl ? Qt.resolvedUrl(modelData.ico) : modelData.ico)
+                            color: ok ? "#22c55e" : (err ? "#ef4444" : "#facc15")
+
+                            RotationAnimator on rotation {
+                                from: 0; to: 360
+                                duration: 750
+                                loops: Animation.Infinite
+                                running: reparando
+                                onRunningChanged: if (!running) icoDiagItem.rotation = 0
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: st === "alerta"
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                if (root.hwSubSeleccionado === modelData.key) {
+                                    root.iniciarReparacionHw(modelData.key)
+                                } else {
+                                    root.hwSubSeleccionado = modelData.key
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Modo 2: Rojo (tras 2 intentos fallidos o timeout -> pide reiniciar)
+            RowLayout {
+                id: rowDiagReboot
+                visible: root.hwTieneErrorCritico
+                anchors.centerIn: parent
+                spacing: 5
+
+                Kirigami.Icon {
+                    Layout.preferredWidth: 13
+                    Layout.preferredHeight: 13
+                    isMask: true
+                    source: "system-reboot"
+                    color: "#ef4444"
+                }
+
+                PlasmaComponents.Label {
+                    text: t("hw_reboot_needed")
+                    font.pointSize: 8
+                    font.bold: true
+                    color: "#ef4444"
+                }
+            }
         }
     }
 }

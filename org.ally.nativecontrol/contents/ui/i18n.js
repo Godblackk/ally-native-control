@@ -95,7 +95,10 @@ var STRINGS = {
         reboot_required: "Reinicio requerido",
         reboot_desc: "Los permisos de control se han configurado. Por favor, reinicia el equipo para activar las herramientas.",
         service_inactive: "Servicio inactivo",
-        service_inactive_desc: "El demonio de control no está en ejecución. Actívalo con: sudo systemctl start ally-native-control"
+        service_inactive_desc: "El demonio de control no está en ejecución. Actívalo con: sudo systemctl start ally-native-control",
+        hw_incompatible: "Sistema incompatible",
+        hw_reboot_needed: "Reinicia el sistema",
+        hw_incompatible_desc: "No se detectó hardware compatible de ROG Ally o el kernel cambió las rutas de control."
     },
     en: {
         sync_on: "Sync ON",
@@ -191,7 +194,10 @@ var STRINGS = {
         reboot_required: "Reboot required",
         reboot_desc: "Control permissions have been configured. Please restart your device to enable the tools.",
         service_inactive: "Service inactive",
-        service_inactive_desc: "The control daemon is not running. Start it with: sudo systemctl start ally-native-control"
+        service_inactive_desc: "The control daemon is not running. Start it with: sudo systemctl start ally-native-control",
+        hw_incompatible: "Incompatible system",
+        hw_reboot_needed: "Restart system",
+        hw_incompatible_desc: "Compatible ROG Ally hardware was not detected or the kernel changed control paths."
     },
     pt: {
         sync_on: "Sync ON",
@@ -287,7 +293,10 @@ var STRINGS = {
         reboot_required: "Reinicialização necessária",
         reboot_desc: "As permissões de controle foram configuradas. Por favor, reinicie o dispositivo para ativar as ferramentas.",
         service_inactive: "Serviço inativo",
-        service_inactive_desc: "O daemon de controle não está em execução. Inicie com: sudo systemctl start ally-native-control"
+        service_inactive_desc: "O daemon de controle não está em execução. Inicie com: sudo systemctl start ally-native-control",
+        hw_incompatible: "Sistema incompatível",
+        hw_reboot_needed: "Reinicie o sistema",
+        hw_incompatible_desc: "Hardware compatível do ROG Ally não detectado ou o kernel alterou os caminhos de controle."
     },
     fr: {
         sync_on: "Sync ON",
@@ -383,7 +392,10 @@ var STRINGS = {
         reboot_required: "Redémarrage requis",
         reboot_desc: "Les autorisations de contrôle ont été configurées. Veuillez redémarrer l'appareil pour activer les outils.",
         service_inactive: "Service inactif",
-        service_inactive_desc: "Le démon de contrôle n'est pas en cours d'exécution. Démarrez-le avec : sudo systemctl start ally-native-control"
+        service_inactive_desc: "Le démon de contrôle n'est pas en cours d'exécution. Démarrez-le avec : sudo systemctl start ally-native-control",
+        hw_incompatible: "Système incompatible",
+        hw_reboot_needed: "Redémarrez le système",
+        hw_incompatible_desc: "Matériel ROG Ally compatible non détecté ou chemins de contrôle modifiés par le noyau."
     },
     de: {
         sync_on: "Sync ON",
@@ -479,7 +491,10 @@ var STRINGS = {
         reboot_required: "Neustart erforderlich",
         reboot_desc: "Die Steuerungsberechtigungen wurden eingerichtet. Bitte starte das Gerät neu, um die Werkzeuge zu aktivieren.",
         service_inactive: "Dienst inaktiv",
-        service_inactive_desc: "Der Steuerungsdienst läuft nicht. Starte ihn mit: sudo systemctl start ally-native-control"
+        service_inactive_desc: "Der Steuerungsdienst läuft nicht. Starte ihn mit: sudo systemctl start ally-native-control",
+        hw_incompatible: "Inkompatibles System",
+        hw_reboot_needed: "System neu starten",
+        hw_incompatible_desc: "Kompatible ROG Ally-Hardware nicht erkannt oder Kernel-Steuerungspfade geändert."
     },
     ja: {
         sync_on: "Sync ON",
@@ -575,7 +590,10 @@ var STRINGS = {
         reboot_required: "再起動が必要です",
         reboot_desc: "制御権限が設定されました。ツールを有効にするには本体を再起動してください。",
         service_inactive: "サービス停止中",
-        service_inactive_desc: "制御デーモンが実行されていません。次で起動してください: sudo systemctl start ally-native-control"
+        service_inactive_desc: "制御デーモンが実行されていません。次で起動してください: sudo systemctl start ally-native-control",
+        hw_incompatible: "非対応システム",
+        hw_reboot_needed: "システムを再起動してください",
+        hw_incompatible_desc: "対応するROG Allyハードウェアが検出されないか、カーネルの制御パスが変更されました。"
     },
     zh: {
         sync_on: "Sync ON",
@@ -671,7 +689,10 @@ var STRINGS = {
         reboot_required: "需要重启",
         reboot_desc: "控制权限已配置完成。请重启设备以启用工具。",
         service_inactive: "服务未运行",
-        service_inactive_desc: "控制守护进程未运行。请使用以下命令启动：sudo systemctl start ally-native-control"
+        service_inactive_desc: "控制守护进程未运行。请使用以下命令启动：sudo systemctl start ally-native-control",
+        hw_incompatible: "系统不兼容",
+        hw_reboot_needed: "请重启系统",
+        hw_incompatible_desc: "未检测到兼容的 ROG Ally 硬件，或内核已更改控制路径。"
     }
 };
 

@@ -195,6 +195,10 @@
 * **⏳ Temporizador de Sueño y Cierre Forzado de Juegos:**
   * **Temporizador de Sueño (`Sleep Timer`):** Programa desde el panel rápido (QAM) la suspensión automática de la consola tras el tiempo elegido, con cuenta atrás en tiempo real y aviso visual antes de suspender.
   * **Cerrar Juego Forzadamente:** Permite terminar de forma rápida y segura aquellos juegos que se quedan trabados o congelados en Steam sin salir de Modo Juego.
+* **🩺 Autodiagnóstico de Hardware y Reparación en Caliente (`TDP`, `Ventiladores`, `RGB`):**
+  * Monitoriza de forma pasiva y sin consumo extra de batería la disponibilidad real de cada subsistema del kernel (`asus-armoury`, `asus_custom_fan_curve` y endpoint HID RGB/vibración) tanto en **Modo Escritorio** como en **Modo Juego (QAM)**.
+  * **Indicador Discreto sin Desplazar la Interfaz:** Si un subsistema queda trabado tras despertar de suspensión o por una actualización del sistema, aparece un indicador circular compacto junto al título (`⚡ Ally X Native Control`) que despliega una ventanita flotante con el estado individual de cada componente, permitiendo **reiniciar solo el subsistema afectado** en 1 toque sin reiniciar todo el servicio ni interrumpir el control térmico.
+  * **Protección de Suspensión y Escalado de Errores:** Pausa las alertas mientras la consola entra en reposo (`SUSPENDIENDO_SISTEMA`), soporta hasta **2 intentos de recuperación** con tiempo límite de `8 s` y cambia a aviso rojo (**"Reinicia el sistema"**) si el controlador USB del MCU requiere un reinicio completo.
 
 ---
 

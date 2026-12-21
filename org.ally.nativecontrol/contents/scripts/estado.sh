@@ -328,10 +328,29 @@ if [[ "$raw_daemon" =~ \"descarga_accion_fin\":[[:space:]]*\"([^\"]+)\" ]]; then
     dl_acc="${BASH_REMATCH[1]}"
 fi
 
-sleep_dl_json=", \"sleep_activo\": $slp_act, \"sleep_restante_seg\": $slp_seg, \"modo_descarga\": $dl_act, \"descarga_accion_fin\": \"$dl_acc\""
+hw_tdp="ok"
+if [[ "$raw_daemon" =~ \"tdp\":[[:space:]]*\"([^\"]+)\" ]]; then
+    hw_tdp="${BASH_REMATCH[1]}"
+fi
+
+hw_fan="ok"
+if [[ "$raw_daemon" =~ \"fan\":[[:space:]]*\"([^\"]+)\" ]]; then
+    hw_fan="${BASH_REMATCH[1]}"
+fi
+
+hw_rgb="ok"
+if [[ "$raw_daemon" =~ \"rgb\":[[:space:]]*\"([^\"]+)\" ]]; then
+    hw_rgb="${BASH_REMATCH[1]}"
+fi
+
+hw_incomp="false"
+[[ "$raw_daemon" == *'"hw_incompatible": true'* ]] && hw_incomp="true"
+
+sleep_dl_json=", \"sleep_activo\": $slp_act, \"sleep_restante_seg\": $slp_seg, \"modo_descarga\": $dl_act, \"descarga_accion_fin\": \"$dl_acc\", \"hw_tdp\": \"$hw_tdp\", \"hw_fan\": \"$hw_fan\", \"hw_rgb\": \"$hw_rgb\", \"hw_incompatible\": $hw_incomp"
 
 printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_uso": %d, "gpu_uso": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s%s, "daemon_ok": %s, "socket_ok": %s}\n' \
   "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_uso" "$gpu_uso" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \
   "$extra_json" "$prot_default" "$alerta_json" "$perfil_json" "$tdp_json" "$boost_json" "$bat_json" "$smt_json" "$sleep_dl_json" "$daemon_ok" "$socket_ok"
+
 
 
