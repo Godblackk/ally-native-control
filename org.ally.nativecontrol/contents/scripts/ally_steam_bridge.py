@@ -1548,8 +1548,9 @@ try {
                             <span style="color: #a7f3d0;" data-i18n="on_finish">${t("on_finish")}</span>
                             <span id="ally-dl-susp-badge" style="background: #2ecc71; color: #0b0e14; border-radius: 4px; padding: 3px 9px; font-weight: 700; font-size: 11px;">${t("suspend_action")}</span>
                         </div>
-                        <div id="ally-dl-info" style="display: none; width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 7px; padding: 6px 10px; font-size: 10.5px; line-height: 1.35; color: #cbd5e1;">
-                            <span>⚡ ${t('dl_info_active')}</span>
+                        <div id="ally-dl-info" style="display: none; width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 7px; padding: 8px 10px; font-size: 10.5px; line-height: 1.35; color: #cbd5e1;">
+                            <div id="ally-dl-info-txt" style="display: none;">⚡ ${t('dl_info_active')}</div>
+                            <div id="ally-viaje-info-txt" style="display: none;">🔋 ${t('travel_info_active')}</div>
                         </div>
                     </div>
                 </div>
@@ -3062,9 +3063,19 @@ try {
         }
         const dlInfo = sec.querySelector("#ally-dl-info");
         if (dlInfo) {
-            dlInfo.style.display = estado.modo_descarga ? "block" : "none";
+            const dlAct = Boolean(estado.modo_descarga);
+            const viajeAct = Boolean(estado.modo_viaje);
+            dlInfo.style.display = (dlAct || viajeAct) ? "block" : "none";
+            const dlTxt = dlInfo.querySelector("#ally-dl-info-txt");
+            const viajeTxt = dlInfo.querySelector("#ally-viaje-info-txt");
+            if (dlTxt) dlTxt.style.display = dlAct ? "block" : "none";
+            if (viajeTxt) {
+                viajeTxt.style.display = viajeAct ? "block" : "none";
+                viajeTxt.style.marginTop = (dlAct && viajeAct) ? "6px" : "0";
+                viajeTxt.style.paddingTop = (dlAct && viajeAct) ? "6px" : "0";
+                viajeTxt.style.borderTop = (dlAct && viajeAct) ? "1px solid rgba(255,255,255,0.08)" : "none";
+            }
         }
-
         const dlSuspBadge = sec.querySelector("#ally-dl-susp-badge, #ally-dlsusp-badge");
         const dlOn = Boolean(estado.modo_descarga) && !desactivandoDescargaActivo;
         const dlSuspRow = sec.querySelector("#ally-row-dl-susp");
