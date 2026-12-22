@@ -25,6 +25,7 @@ var STRINGS = {
         tdp_limit: "Límite TDP",
         sppt_fppt_boost: "Impulso SPPT / FPPT",
         battery_care: "Cuidado de Batería (80%)",
+        travel_100: "Carga 100% Temp.",
         mode: "Modo",
         fan_auto_bios: "Automático (BIOS)",
         fan_manual_profiles: "Manual (Perfiles)",
@@ -98,6 +99,8 @@ var STRINGS = {
         service_inactive_desc: "El demonio de control no está en ejecución. Actívalo con: sudo systemctl start ally-native-control",
         hw_incompatible: "Sistema incompatible",
         hw_reboot_needed: "Reinicia el sistema",
+        touchscreen: "Pantalla Táctil",
+        hw_locked_desc: "Este módulo no pudo recuperarse tras 2 intentos y quedó bloqueado. Reinicia el equipo para restablecerlo.",
         hw_incompatible_desc: "No se detectó hardware compatible de ROG Ally o el kernel cambió las rutas de control."
     },
     en: {
@@ -124,6 +127,7 @@ var STRINGS = {
         tdp_limit: "TDP Limit",
         sppt_fppt_boost: "SPPT / FPPT Boost",
         battery_care: "Battery Care (80%)",
+        travel_100: "100% Temp Charge.",
         mode: "Mode",
         fan_auto_bios: "Automatic (BIOS)",
         fan_manual_profiles: "Manual (Profiles)",
@@ -197,6 +201,8 @@ var STRINGS = {
         service_inactive_desc: "The control daemon is not running. Start it with: sudo systemctl start ally-native-control",
         hw_incompatible: "Incompatible system",
         hw_reboot_needed: "Restart system",
+        touchscreen: "Touchscreen",
+        hw_locked_desc: "This module could not recover after 2 attempts and has been locked. Reboot the device to restore it.",
         hw_incompatible_desc: "Compatible ROG Ally hardware was not detected or the kernel changed control paths."
     },
     pt: {
@@ -223,6 +229,7 @@ var STRINGS = {
         tdp_limit: "Limite TDP",
         sppt_fppt_boost: "Impulso SPPT / FPPT",
         battery_care: "Cuidado da Bateria (80%)",
+        travel_100: "Carga 100% Temp.",
         mode: "Modo",
         fan_auto_bios: "Automático (BIOS)",
         fan_manual_profiles: "Manual (Perfis)",
@@ -296,6 +303,8 @@ var STRINGS = {
         service_inactive_desc: "O daemon de controle não está em execução. Inicie com: sudo systemctl start ally-native-control",
         hw_incompatible: "Sistema incompatível",
         hw_reboot_needed: "Reinicie o sistema",
+        touchscreen: "Tela Sensível",
+        hw_locked_desc: "Este módulo não pôde ser recuperado após 2 tentativas e foi bloqueado. Reinicie o sistema para restaurá-lo.",
         hw_incompatible_desc: "Hardware compatível do ROG Ally não detectado ou o kernel alterou os caminhos de controle."
     },
     fr: {
@@ -321,7 +330,8 @@ var STRINGS = {
         manual_tdp_limit: "Limite TDP Manuelle",
         tdp_limit: "Limite TDP",
         sppt_fppt_boost: "Boost SPPT / FPPT",
-        battery_care: "Soin Batterie (80%)",
+        battery_care: "Protection batterie (80%)",
+        travel_100: "Charge 100% Temp.",
         mode: "Mode",
         fan_auto_bios: "Automatique (BIOS)",
         fan_manual_profiles: "Manuel (Profils)",
@@ -395,6 +405,8 @@ var STRINGS = {
         service_inactive_desc: "Le démon de contrôle n'est pas en cours d'exécution. Démarrez-le avec : sudo systemctl start ally-native-control",
         hw_incompatible: "Système incompatible",
         hw_reboot_needed: "Redémarrez le système",
+        touchscreen: "Écran tactile",
+        hw_locked_desc: "Ce module n'a pas pu être restauré après 2 tentatives et a été verrouillé. Redémarrez l'appareil pour le rétablir.",
         hw_incompatible_desc: "Matériel ROG Ally compatible non détecté ou chemins de contrôle modifiés par le noyau."
     },
     de: {
@@ -420,7 +432,8 @@ var STRINGS = {
         manual_tdp_limit: "Manuelles TDP-Limit",
         tdp_limit: "TDP-Limit",
         sppt_fppt_boost: "SPPT / FPPT Boost",
-        battery_care: "Akkuschutz (80%)",
+        battery_care: "Akkuschonung (80%)",
+        travel_100: "100% Temp-Ladung.",
         mode: "Modus",
         fan_auto_bios: "Automatisch (BIOS)",
         fan_manual_profiles: "Manuell (Profile)",
@@ -494,6 +507,8 @@ var STRINGS = {
         service_inactive_desc: "Der Steuerungsdienst läuft nicht. Starte ihn mit: sudo systemctl start ally-native-control",
         hw_incompatible: "Inkompatibles System",
         hw_reboot_needed: "System neu starten",
+        touchscreen: "Touchscreen",
+        hw_locked_desc: "Dieses Modul konnte nach 2 Versuchen nicht wiederhergestellt werden und wurde gesperrt. Starten Sie das Gerät neu, um es zurückzusetzen.",
         hw_incompatible_desc: "Kompatible ROG Ally-Hardware nicht erkannt oder Kernel-Steuerungspfade geändert."
     },
     ja: {
@@ -519,7 +534,8 @@ var STRINGS = {
         manual_tdp_limit: "手動TDP制限",
         tdp_limit: "TDP制限",
         sppt_fppt_boost: "SPPT / FPPT ブースト",
-        battery_care: "バッテリー保護 (80%)",
+        battery_care: "バッテリーケア (80%)",
+        travel_100: "一時100%充電.",
         mode: "モード",
         fan_auto_bios: "自動 (BIOS)",
         fan_manual_profiles: "手動 (プロファイル)",
@@ -593,6 +609,8 @@ var STRINGS = {
         service_inactive_desc: "制御デーモンが実行されていません。次で起動してください: sudo systemctl start ally-native-control",
         hw_incompatible: "非対応システム",
         hw_reboot_needed: "システムを再起動してください",
+        touchscreen: "タッチパネル",
+        hw_locked_desc: "このモジュールは2回の復旧試行後も回復せずロックされました。元に戻すには再起動してください。",
         hw_incompatible_desc: "対応するROG Allyハードウェアが検出されないか、カーネルの制御パスが変更されました。"
     },
     zh: {
@@ -619,6 +637,7 @@ var STRINGS = {
         tdp_limit: "TDP 限制",
         sppt_fppt_boost: "SPPT / FPPT 加速",
         battery_care: "电池养护 (80%)",
+        travel_100: "100% Temp-Ladung.",
         mode: "模式",
         fan_auto_bios: "自动 (BIOS)",
         fan_manual_profiles: "手动 (预设)",
@@ -692,6 +711,8 @@ var STRINGS = {
         service_inactive_desc: "控制守护进程未运行。请使用以下命令启动：sudo systemctl start ally-native-control",
         hw_incompatible: "系统不兼容",
         hw_reboot_needed: "请重启系统",
+        touchscreen: "触控屏幕",
+        hw_locked_desc: "该模块在尝试恢复 2 次后仍失败，现已锁定。请重启设备以恢复正常。",
         hw_incompatible_desc: "未检测到兼容的 ROG Ally 硬件，或内核已更改控制路径。"
     }
 };

@@ -217,12 +217,13 @@ bat_json=""
 bat_path=$(echo /sys/class/power_supply/BAT*/charge_control_end_threshold | awk '{print $1}')
 if [ -r "$bat_path" ]; then
     read -r bat_val < "$bat_path"
-    if [ "$bat_val" -le 85 ] 2>/dev/null; then
+    if [ "$bat_val" -le 85 ] 2>/dev/null || [[ "$raw_daemon" == *'"modo_viaje": true'* ]]; then
         bat_json=', "bateria_80": true'
     else
         bat_json=', "bateria_80": false'
     fi
 fi
+
 
 # 7b. SMT (Multihilo)
 smt_json=', "smt_soporta": false'
@@ -323,6 +324,9 @@ fi
 dl_act="false"
 [[ "$raw_daemon" == *'"modo_descarga": true'* ]] && dl_act="true"
 
+vj_act="false"
+[[ "$raw_daemon" == *'"modo_viaje": true'* ]] && vj_act="true"
+
 dl_acc="suspend"
 if [[ "$raw_daemon" =~ \"descarga_accion_fin\":[[:space:]]*\"([^\"]+)\" ]]; then
     dl_acc="${BASH_REMATCH[1]}"
@@ -346,7 +350,7 @@ fi
 hw_incomp="false"
 [[ "$raw_daemon" == *'"hw_incompatible": true'* ]] && hw_incomp="true"
 
-sleep_dl_json=", \"sleep_activo\": $slp_act, \"sleep_restante_seg\": $slp_seg, \"modo_descarga\": $dl_act, \"descarga_accion_fin\": \"$dl_acc\", \"hw_tdp\": \"$hw_tdp\", \"hw_fan\": \"$hw_fan\", \"hw_rgb\": \"$hw_rgb\", \"hw_incompatible\": $hw_incomp"
+sleep_dl_json=", \"sleep_activo\": $slp_act, \"sleep_restante_seg\": $slp_seg, \"modo_descarga\": $dl_act, \"modo_viaje\": $vj_act, \"descarga_accion_fin\": \"$dl_acc\", \"hw_tdp\": \"$hw_tdp\", \"hw_fan\": \"$hw_fan\", \"hw_rgb\": \"$hw_rgb\", \"hw_incompatible\": $hw_incomp"
 
 printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_uso": %d, "gpu_uso": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s%s, "daemon_ok": %s, "socket_ok": %s}\n' \
   "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_uso" "$gpu_uso" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \

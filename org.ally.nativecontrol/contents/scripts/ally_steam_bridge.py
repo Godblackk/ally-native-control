@@ -245,14 +245,19 @@ def leer_estado_str():
             pj = cfg.get("perfiles_juego", {}).get(jid) if jid else None
             datos["juego_tiene_perfil"] = isinstance(pj, dict)
             datos["juego_perfil_activo"] = bool(pj.get("activo", False)) if isinstance(pj, dict) else False
-
             if datos["juego_perfil_activo"] and isinstance(pj, dict):
                 fuente = dict(fuente)
                 fuente.update(pj)
-
-            for k in ("curva", "tdp_manual", "tdp", "tdp_boost", "perfil", "boost", "bateria_80", "rgb_modo", "rgb", "rgb_brillo", "rgb_vel", "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "smt", "gpu_manual", "gpu_max", "vib_pct", "vib_activa"):
+            datos["tactil"] = True
+            for k in ("curva", "tdp_manual", "tdp", "tdp_boost", "perfil", "boost", "bateria_80", "rgb_modo", "rgb", "rgb_brillo", "rgb_vel", "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "smt", "gpu_manual", "gpu_max", "vib_pct", "vib_activa", "tactil"):
                 if k in fuente:
                     datos[k] = fuente[k]
+            if not jid:
+                datos["tactil"] = True
+            live_st = _leer_live_state()
+            datos["soporta_tactil"] = bool(live_st.get("soporta_tactil", False))
+            if jid and not datos.get("juego_perfil_activo", False) and "tactil" in live_st:
+                datos["tactil"] = bool(live_st["tactil"])
     except Exception:
         pass
     return json.dumps(datos)
@@ -884,7 +889,8 @@ try {
         }
         const cmdsPermitidosEnDescarga = new Set([
             "estado", "sfx", "js_err", "modo_descarga",
-            "bateria", "proteccion_termica", "sync_modos", "sonido_ui", "vibracion"
+            "bateria", "proteccion_termica", "sync_modos", "sonido_ui",
+            "vibracion", "viaje", "tactil"
         ]);
         if (obj && obj.cmd && estado.modo_descarga && !cmdsPermitidosEnDescarga.has(obj.cmd)) {
             iniciarBloqueoDesactivandoDescarga();
@@ -1003,7 +1009,7 @@ try {
                     box-shadow: none !important;
                 }
 
-                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]):not(#ally-row-smt):not(#ally-row-boost):not(#ally-row-descarga):not(#ally-row-bat80):not(#ally-row-dl-susp) {
+                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]):not(#ally-row-smt):not(#ally-row-boost):not(#ally-row-tactil):not(#ally-row-descarga):not(#ally-row-bat80):not(#ally-row-viaje):not(#ally-row-dl-susp) {
                     background-color: rgba(255, 255, 255, 0.14) !important;
                     outline: 1.5px solid rgba(255, 255, 255, 0.75) !important;
                     box-shadow: none !important;
@@ -1209,15 +1215,6 @@ try {
                     filter: brightness(1.1);
                     box-shadow: 0 0 8px rgba(255, 255, 255, 0.65) !important;
                 }
-                #ally-center-qam-section #ally-grid-power .ally-dl-opt.ally-gp-focus {
-                    background-color: rgba(255, 255, 255, 0.16) !important;
-                    outline: 1.5px solid rgba(255, 255, 255, 0.85) !important;
-                    outline-offset: -1.5px;
-                    box-shadow: none !important;
-                    filter: none !important;
-                }
-
-
                 #ally-center-qam-section #ally-game-icon-wrap.ally-gp-focus {
                     outline: 2px solid #ef4444 !important;
                     box-shadow: 0 0 8px rgba(239, 68, 68, 0.75) !important;
@@ -1234,6 +1231,40 @@ try {
                     background: #5e4c14 !important;
                     border-color: #66c0f4 !important;
                     box-shadow: 0 0 0 2px #66c0f4, 0 0 8px rgba(102, 192, 244, 0.85) !important;
+                }
+                #ally-center-qam-section #ally-pane-tdp.ally-pane-locked > div:not(.ally-pane-lock-banner),
+                #ally-center-qam-section #ally-pane-fan.ally-pane-locked > div:not(.ally-pane-lock-banner),
+                #ally-center-qam-section #ally-pane-rgb.ally-pane-locked > div:not(.ally-pane-lock-banner),
+                #ally-center-qam-section #ally-pane-tdp.ally-pane-locked > div:not(.ally-pane-lock-banner) *,
+                #ally-center-qam-section #ally-pane-fan.ally-pane-locked > div:not(.ally-pane-lock-banner) *,
+                #ally-center-qam-section #ally-pane-rgb.ally-pane-locked > div:not(.ally-pane-lock-banner) * {
+                    pointer-events: none !important;
+                }
+                #ally-center-qam-section #ally-pane-tdp.ally-pane-locked > div:not(.ally-pane-lock-banner),
+                #ally-center-qam-section #ally-pane-fan.ally-pane-locked > div:not(.ally-pane-lock-banner),
+                #ally-center-qam-section #ally-pane-rgb.ally-pane-locked > div:not(.ally-pane-lock-banner) {
+                    opacity: 0.32 !important;
+                    filter: grayscale(0.75) !important;
+                }
+                #ally-center-qam-section .ally-pane-lock-banner {
+                    display: none;
+                    background: rgba(239, 68, 68, 0.14);
+                    border: 1px solid #ef4444;
+                    border-radius: 6px;
+                    padding: 8px;
+                    margin-bottom: 8px;
+                    text-align: center;
+                }
+                #ally-center-qam-section .ally-pane-lock-banner-title {
+                    font-size: 11.5px;
+                    font-weight: 700;
+                    color: #fca5a5;
+                    margin-bottom: 3px;
+                }
+                #ally-center-qam-section .ally-pane-lock-banner-desc {
+                    font-size: 10.5px;
+                    color: #e2e8f0;
+                    line-height: 1.3;
                 }
 
             </style>
@@ -1353,7 +1384,11 @@ try {
                 <span class="ally-bumper-hint">RB</span>
             </div>
 
-            <div id="ally-pane-tdp" style="background: #1b2838; border-radius: 8px; padding: 10px; color: #fff; ">
+            <div id="ally-pane-tdp" style="background: #1e293b; border-radius: 8px; padding: 10px; color: #fff;">
+                <div class="ally-pane-lock-banner">
+                    <div class="ally-pane-lock-banner-title">${t("reboot_required")}</div>
+                    <div class="ally-pane-lock-banner-desc">${t("hw_locked_desc")}</div>
+                </div>
                 <div id="ally-perfil-wrapper" style="position: relative; margin-bottom: 10px;">
                     <div id="ally-row-perfil" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer;">
                         <span>${t("power_profile")}</span>
@@ -1386,27 +1421,42 @@ try {
                         <span id="ally-tdp-boost-badge" style="background: #2a475e; color: #fff; border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px;">OFF</span>
                     </div>
                 </div>
+
+
+
+
                 <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
                     <div id="ally-grid-power" data-subcard="1" style="background: rgba(14, 20, 27, 0.55); outline: none; border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 7px; margin: 6px 0; display: flex; flex-direction: column; gap: 7px;">
                         <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; row-gap: 8px; width: 100%;">
-                            <div id="ally-row-smt" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #66c0f4; color: #0e141b; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
-                                <span id="ally-lbl-smt" data-i18n="smt_threads" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('smt_threads')}</span>
+
+                            <div id="ally-row-smt" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                                <span id="ally-lbl-smt" data-i18n="smt_threads" style="font-size: 9.5px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('smt_threads')}</span>
                                 <span id="ally-smt-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
                             </div>
 
                             <div id="ally-row-boost" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
-                                <span id="ally-lbl-boost" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">CPU Boost</span>
+                                <span id="ally-lbl-boost" style="font-size: 9.5px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">CPU Boost</span>
                                 <span id="ally-boost-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
                             </div>
 
+                            <div id="ally-row-tactil" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                                <span id="ally-lbl-tactil" data-i18n="touchscreen" style="font-size: 9.5px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('touchscreen')}</span>
+                                <span id="ally-tactil-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
+                            </div>
+
+
                             <div id="ally-row-descarga" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
-                                <span id="ally-lbl-descarga" data-i18n="download_mode" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('download_mode')}</span>
+                                <span id="ally-lbl-descarga" data-i18n="download_mode" style="font-size: 9.5px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('download_mode')}</span>
                                 <span id="ally-descarga-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
                             </div>
 
-                            <div id="ally-row-bat80" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #66c0f4; color: #0e141b; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
-                                <span id="ally-lbl-bateria" data-i18n="battery_care_short" style="font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('battery_care_short')}</span>
+                            <div id="ally-row-bat80" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                                <span id="ally-lbl-bateria" data-i18n="battery_care_short" style="font-size: 9.5px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('battery_care_short')}</span>
                                 <span id="ally-bat80-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.85;">ON</span>
+                            </div>
+                            <div id="ally-row-viaje" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 40px; background: #2a475e; color: #ffffff; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 6px 8px; box-sizing: border-box; cursor: pointer; transition: all 0.15s;">
+                                <span id="ally-lbl-viaje" data-i18n="travel_100" style="font-size: 9.5px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">${t('travel_100')}</span>
+                                <span id="ally-viaje-badge" style="font-size: 9px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75;">OFF</span>
                             </div>
                         </div>
                         <div id="ally-row-dl-susp" style="display: none; justify-content: space-between; align-items: center; width: 100%; box-sizing: border-box; margin: 0 !important; background: rgba(46, 204, 113, 0.12); border: 1px solid rgba(46, 204, 113, 0.4); border-radius: 7px; padding: 6px 10px; font-size: 11px; cursor: pointer;">
@@ -1418,6 +1468,13 @@ try {
                         </div>
                     </div>
                 </div>
+
+
+
+
+
+
+
                 <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
                     <div id="ally-gpu-box" style="opacity: 0.4; pointer-events: none; transition: opacity 0.15s; margin-bottom: 8px;">
                         <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;">
@@ -1433,7 +1490,11 @@ try {
                     </div>
                 </div>
             </div>
-            <div id="ally-pane-fan" style="display: none; background: #1b2838; border-radius: 8px; padding: 10px; min-height: 155px; color: #fff;">
+            <div id="ally-pane-fan" style="display: none; background: #1e293b; border-radius: 8px; padding: 10px; min-height: 155px; color: #fff;">
+                <div class="ally-pane-lock-banner">
+                    <div class="ally-pane-lock-banner-title">${t("reboot_required")}</div>
+                    <div class="ally-pane-lock-banner-desc">${t("hw_locked_desc")}</div>
+                </div>
                 <div style="position: relative; margin-bottom: 10px;">
                     <div id="ally-row-fan-modo" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer;">
                         <span>${t("mode")}</span>
@@ -1524,7 +1585,11 @@ try {
                 </div>
             </div>
 
-            <div id="ally-pane-rgb" style="display: none; background: #1b2838; border-radius: 8px; padding: 10px; color: #fff;">
+            <div id="ally-pane-rgb" style="display: none; background: #1e293b; border-radius: 8px; padding: 10px; color: #fff;">
+                <div class="ally-pane-lock-banner">
+                    <div class="ally-pane-lock-banner-title">${t("reboot_required")}</div>
+                    <div class="ally-pane-lock-banner-desc">${t("hw_locked_desc")}</div>
+                </div>
                 <div id="ally-row-rgb-activo" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 10px; cursor: pointer; padding: 2px 0;">
                     <span id="ally-lbl-rgb" style="font-weight: 600;">${t("led_lighting")}</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -1615,6 +1680,12 @@ try {
                 </div>
             </div>
         `;
+
+
+
+
+
+
 
         const activarPestana = (tab) => {
             if (tab === "rgb" && estado.soporta_rgb === false && estado.soporta_vib === false) tab = "tdp";
@@ -1719,13 +1790,29 @@ try {
             actualizarUI();
             enviarComando({ cmd: "bateria", val: estado.bateria_80 ? 1 : 0 });
         };
-
+        const btnTactil = box.querySelector("#ally-row-tactil");
+        if (btnTactil) {
+            btnTactil.onclick = () => {
+            if (!estado.juego_activo_id) return;
+            estado.tactil = !(estado.tactil !== false);
+            actualizarUI();
+            enviarComando({ cmd: "tactil", val: estado.tactil ? 1 : 0 });
+            };
+        }
+        const btnViaje = box.querySelector("#ally-row-viaje");
+        if (btnViaje) {
+            btnViaje.onclick = () => {
+            if (!estado.bateria_80 || !estado.ac_conectado) return;
+            estado.modo_viaje = !Boolean(estado.modo_viaje);
+            actualizarUI();
+            enviarComando({ cmd: "viaje", val: estado.modo_viaje ? 1 : 0 });
+            };
+        }
         box.querySelector("#ally-row-smt").onclick = () => {
             estado.smt = !estado.smt;
             actualizarUI();
             enviarComando({ cmd: "smt", val: estado.smt ? 1 : 0 });
         };
-
         box.querySelector("#ally-row-gpu-manual").onclick = () => {
             estado.gpu_manual = !estado.gpu_manual;
             actualizarUI();
@@ -2320,7 +2407,7 @@ try {
             }
             window.__allyNavActivo = true;
             box.classList.add("ally-gp-active");
-            const selAll = "#ally-btn-sync-modos, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-vincular, #ally-row-descarga, #ally-row-dl-susp, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-dl-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
+            const selAll = "#ally-btn-sync-modos, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-viaje, #ally-row-vincular, #ally-row-tactil, #ally-row-descarga, #ally-row-dl-susp, #ally-row-rgb-activa, #ally-row-vib-activa, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-dl-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
             const el = ev.target.closest(selAll);
             const sub = ev.target.closest("[data-subcard='1']");
             if (el && el !== sub && __allyEsEditable(el)) {
@@ -2544,6 +2631,15 @@ try {
         }
 
         if (bloquearUI) return;
+
+        [["#ally-pane-tdp", "tdp"], ["#ally-pane-fan", "fan"], ["#ally-pane-rgb", "rgb"]].forEach(([sel, sub]) => {
+            const pane = sec.querySelector(sel);
+            if (!pane) return;
+            const bloqueado = estadoSubHw(sub) === "error";
+            pane.classList.toggle("ally-pane-locked", bloqueado);
+            const banner = pane.querySelector(".ally-pane-lock-banner");
+            if (banner) banner.style.display = bloqueado ? "block" : "none";
+        });
 
         const hayJuego = Boolean(estado.juego_activo_id);
         const perfilJuegoOn = hayJuego && Boolean(estado.juego_perfil_activo);
@@ -2835,12 +2931,35 @@ try {
             r.style.color = activo ? "#0e141b" : "#ffffff";
             r.style.borderColor = activo ? "#66c0f4" : "rgba(255,255,255,0.12)";
         };
-
+        const tactilRow = sec.querySelector("#ally-row-tactil");
+        if (tactilRow) {
+        tactilRow.style.display = "flex";
+        const soportaTactil = estado.soporta_tactil !== false;
+        const hayJuego = Boolean(estado.juego_activo_id);
+        const tactilHabilitado = soportaTactil && hayJuego;
+        const tactilOn = tactilHabilitado ? (estado.tactil !== false) : true;
+        aplicarEstiloTile("#ally-row-tactil", "#ally-tactil-badge", tactilOn);
+        tactilRow.style.opacity = tactilHabilitado ? "1" : "0.4";
+        tactilRow.style.pointerEvents = tactilHabilitado ? "auto" : "none";
+        }
+        const viajeActivo = Boolean(estado.modo_viaje);
+        const bat80Activo = Boolean(estado.bateria_80);
+        aplicarEstiloTile("#ally-row-bat80", "#ally-bat80-badge", bat80Activo);
+        const bat80Row = sec.querySelector("#ally-row-bat80");
+        if (bat80Row) {
+            bat80Row.style.opacity = viajeActivo ? "0.45" : "1";
+            bat80Row.style.pointerEvents = viajeActivo ? "none" : "auto";
+        }
+        const viajeHabilitado = bat80Activo && Boolean(estado.ac_conectado);
+        aplicarEstiloTile("#ally-row-viaje", "#ally-viaje-badge", viajeActivo);
+        const viajeRow = sec.querySelector("#ally-row-viaje");
+        if (viajeRow) {
+            viajeRow.style.opacity = viajeHabilitado ? "1" : "0.4";
+            viajeRow.style.pointerEvents = viajeHabilitado ? "auto" : "none";
+        }
         aplicarEstiloTile("#ally-row-smt", "#ally-smt-badge", Boolean(estado.smt));
         aplicarEstiloTile("#ally-row-boost", "#ally-boost-badge", Boolean(estado.boost));
-        aplicarEstiloTile("#ally-row-bat80", "#ally-bat80-badge", Boolean(estado.bateria_80));
         aplicarEstiloTile("#ally-row-descarga", "#ally-descarga-badge", Boolean(estado.modo_descarga));
-
         const dlRow = sec.querySelector("#ally-row-descarga");
         const dlBadge = sec.querySelector("#ally-descarga-badge");
         if (dlRow) {
@@ -3217,7 +3336,7 @@ try {
         if (mV && __allyEsEditable(mV)) return Array.from(mV.querySelectorAll(".ally-curva-vista-opt")).filter(__allyEsEditable);
         const sel = "[data-subcard='1'], #ally-perfil-badge, #ally-row-fan-modo, #ally-row-manual, #ally-row-tdp-boost, #ally-row-vincular, #ally-row-rgb-activo, #ally-row-vib-activo, #ally-row-gpu-manual, .ally-rgb-swatch, button, input[type='range']";
         if (subcard && __allyEsEditable(subcard)) {
-            return Array.from(subcard.querySelectorAll('button, [role="button"], #ally-wrap-game-toggle, #ally-game-icon-wrap, #ally-row-smt, #ally-row-boost, #ally-row-descarga, #ally-row-bat80, #ally-row-dl-susp, input[type="range"], #ally-row-curva-vista')).filter(__allyEsEditable);
+            return Array.from(subcard.querySelectorAll("button, [role='button'], #ally-wrap-game-toggle, #ally-game-icon-wrap, #ally-row-smt, #ally-row-boost, #ally-row-tactil, #ally-row-descarga, #ally-row-bat80, #ally-row-viaje, #ally-row-dl-susp, input[type='range'], #ally-row-curva-vista")).filter(__allyEsEditable);
         }
 
 
@@ -3677,28 +3796,32 @@ try {
 
     if (!window.__allySteamLockInstalled) {
         window.__allySteamLockInstalled = true;
-        ["vgp_onbuttondown", "vgp_onbuttonup", "vgp_direction", "keydown", "keyup", "keypress"].forEach(evName => {
+            ["vgp_onbuttondown", "vgp_onbuttonup", "vgp_direction", "keydown", "keyup", "keypress"].forEach(evName => {
             window.addEventListener(evName, (e) => {
+                // 27 = Boton Steam / Guia | 28 = Boton QAM (Ally y mandos externos)
+                if (e.detail && (e.detail.button === 27 || e.detail.button === 28)) {
+                    if (evName === "vgp_onbuttondown" && typeof enviarComando === "function") {
+                        enviarComando({ cmd: "tactil", val: "overlay_on" });
+                    }
+                    const sec = document.getElementById("ally-center-qam-section");
+                    if (window.__allyNavActivo && sec && __allyEsEditable(sec)) {
+                        if (evName === "vgp_onbuttondown") {
+                            __allyDetenerHold();
+                            const mP = document.getElementById("ally-perfil-menu");
+                            if (mP) mP.style.display = "none";
+                            const mF = document.getElementById("ally-fan-modo-menu");
+                            if (mF) mF.style.display = "none";
+                            __allySubcardActiva = null;
+                            window.__allyNavActivo = false;
+                            window.__allyEstabaEnUltimoSteam = false;
+                            __allyLimpiarFoco();
+                            sec.classList.remove("ally-gp-active");
+                        }
+                        return;
+                    }
+                }
                 const sec = document.getElementById("ally-center-qam-section");
                 if (!window.__allyNavActivo || !sec || !__allyEsEditable(sec)) return;
-
-                // 27 = Boton Steam / Guia | 28 = Boton QAM (···) (Ally y mandos externos)
-                if (e.detail && (e.detail.button === 27 || e.detail.button === 28)) {
-                    if (evName === "vgp_onbuttondown") {
-                        __allyDetenerHold();
-                        const mP = document.getElementById("ally-perfil-menu");
-                        if (mP) mP.style.display = "none";
-                        const mF = document.getElementById("ally-fan-modo-menu");
-                        if (mF) mF.style.display = "none";
-                        __allySubcardActiva = null;
-                        window.__allyNavActivo = false;
-                        window.__allyEstabaEnUltimoSteam = false;
-                        __allyLimpiarFoco();
-                        sec.classList.remove("ally-gp-active");
-                    }
-                    return;
-                }
-
                 e.stopImmediatePropagation();
                 e.preventDefault();
             }, true);
@@ -3920,8 +4043,9 @@ async def manejar_target(ws_url):
                 msg = json.loads(raw)
                 if msg.get("method") == "Runtime.bindingCalled" and msg.get("params", {}).get("name") == "allyBridgeSend":
                     payload = json.loads(msg["params"]["payload"])
+                    if isinstance(payload, str):
+                        continue
                     cmd = payload.get("cmd")
-
                     if cmd == "estado":
                         st_raw = await asyncio.to_thread(leer_estado_str)
                         if st_raw:
@@ -4048,6 +4172,13 @@ async def manejar_target(ws_url):
                         sub = str(payload.get("sub", "")).strip()
                         if sub in ("tdp", "fan", "rgb"):
                             await ejecutar_ally_async(["reparar_hw", sub], modo="game")
+                    elif cmd == "viaje":
+                        await ejecutar_ally_async(["viaje", str(payload.get("val", 0))], modo="game")
+                    elif cmd == "tactil":
+                        val_t = str(payload.get("val", "1")).strip()
+                        if val_t in ("0", "1", "overlay_on", "overlay_off"):
+                            await ejecutar_ally_async(["tactil", val_t], modo="game")
+
 
 
 
@@ -4159,6 +4290,28 @@ async def sincronizar_cortina_steam(targets):
     if hubo_toque:
         await asyncio.to_thread(enviar_socket_rapido, ["modo_descarga", "vistazo"])
 
+
+_tactil_overlay_previo = None
+async def sincronizar_tactil_overlay(targets):
+    global _tactil_overlay_previo
+    live_st = _leer_live_state()
+    if not live_st.get("soporta_tactil", False):
+        return
+    overlay_abierto = False
+    js_vis = "(() => { try { return document.visibilityState === 'visible' && !document.hidden; } catch(e) { return false; } })()"
+    for t in targets:
+        title = t.get("title", "")
+        ws_url = t.get("webSocketDebuggerUrl", "")
+        if not ws_url:
+            continue
+        if any(k in title for k in ("QuickAccess", "MainMenu")):
+            res = await _enviar_js_cortina(ws_url, js_vis)
+            if res and res.get("result", {}).get("result", {}).get("value") is True:
+                overlay_abierto = True
+                break
+    if overlay_abierto != _tactil_overlay_previo:
+        _tactil_overlay_previo = overlay_abierto
+        await ejecutar_ally_async(["tactil", "overlay_on" if overlay_abierto else "overlay_off"])
 
 _live_state_mtime = 0
 _live_state_cache = {}
@@ -4654,6 +4807,7 @@ async def bucle_principal():
 
             targets = await asyncio.to_thread(obtener_targets)
             await sincronizar_cortina_steam(targets)
+            await sincronizar_tactil_overlay(targets)
             await sincronizar_alertas(targets, gamescope_actual)
 
             urls_actuales = set()

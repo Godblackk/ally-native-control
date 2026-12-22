@@ -37,7 +37,6 @@ SEGUNDOS_SOBRE_90 = 0
 ESPERAR_ENFRIAMIENTO_MANUAL = False
 SNAPSHOT_PRE_ALERTA = {}
 SLEEP_FIN_MONOTONIC = None
-
 MODO_DESCARGA_ACTIVO = False
 DESCARGA_ACCION_FIN = "suspend"
 PANTALLA_APAGADA_ACTUAL = False
@@ -45,11 +44,19 @@ ULTIMO_VISTAZO_TS = 0.0
 BACKLIGHT_PREVIO = {}
 INHIBIT_DESCARGA_PROC = None
 DESCARGA_CONTEO_VACIO = 0
-
+MODO_VIAJE_ACTIVO = False
+_VIAJE_DESCONECTADO_CONTEO = 0
 _RGB_LOCK = threading.RLock()
 _HIDRAW_RGB_CACHE = None
 _PREV_RGB_INO = None
-
+_TACTIL_ID_CACHE = None
+_TACTIL_BUSCADO = False
+TACTIL_JUEGO_RAM = None
+TACTIL_OVERLAY_STEAM = False
+_HWMON_CACHE = {}
+_VIBRACION_CACHE = None
+_NODO_GPU_CACHE = None
+_RUTA_CARGADOR_CACHE = None
 
 
 HW_SALUD = {
@@ -78,14 +85,14 @@ def aplicar_hardware_async():
     threading.Thread(target=_worker, daemon=True).start()
 
 COMANDOS_VALIDOS = {
-    "estado", "perfil", "tdp", "boost", "bateria", "smt", "gpu",
+    "estado", "perfil", "tdp", "boost", "bateria", "viaje", "smt", "gpu",
     "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan",
     "rgb", "rgb_live", "rgb_tick", "sync_modos", "aplicar_modo",
-    "boot", "vibracion", "ayuda","set_juego_activo", "toggle_perfil_juego",
-    "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui","proteccion_termica",
+    "boot", "vibracion", "tactil", "ayuda", "set_juego_activo", "toggle_perfil_juego",
+    "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui", "proteccion_termica",
     "sleep_timer", "forzar_cierre_juego", "modo_descarga", "reparar_hw"
-
 }
+
 
 CLAVES_PERFIL = (
     "tdp_manual", "tdp", "tdp_boost", "perfil", "boost",
@@ -99,8 +106,9 @@ CLAVES_JUEGO = (
     "tdp_manual", "tdp", "tdp_boost", "perfil", "boost",
     "smt", "gpu_manual", "gpu_max",
     "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "curva",
-    "vib_pct", "vib_activa"
+    "vib_pct", "vib_activa", "tactil"
 )
+
 
 
 def detectar_hardware():
@@ -142,6 +150,88 @@ def soporta_vibracion():
             return True
     _VIBRACION_CACHE = False
     return False
+
+def detectar_dispositivo_tactil():
+    global _TACTIL_ID_CACHE, _TACTIL_BUSCADO
+    if _TACTIL_BUSCADO:
+        return _TACTIL_ID_CACHE
+    _TACTIL_BUSCADO = True
+    drv_dir = "/sys/bus/i2c/drivers/i2c_hid_acpi"
+    if not os.path.isdir(drv_dir):
+        return None
+    for entry in sorted(os.listdir(drv_dir)):
+        if not entry.startswith("i2c-"):
+            continue
+        dev_path = os.path.join(drv_dir, entry)
+        if not os.path.isdir(dev_path):
+            continue
+        # Verificar que tenga un nodo input con capacidades multitouch (ABS_MT_POSITION_X -> bit 0x35)
+        for inp in glob.glob(os.path.join(dev_path, "*", "input", "input*")):
+            abs_cap = leer_texto(os.path.join(inp, "capabilities", "abs"))
+            nombre = leer_texto(os.path.join(inp, "name")).lower()
+            if abs_cap and ("touch" in nombre or "elan" in nombre or "nvtk" in nombre or "goodix" in nombre):
+                _TACTIL_ID_CACHE = entry
+                return entry
+    return None
+
+def soporta_tactil():
+    return detectar_dispositivo_tactil() is not None
+
+def tactil_hardware_activo():
+    dev_id = detectar_dispositivo_tactil()
+    if not dev_id:
+        return True
+    return os.path.exists(os.path.join("/sys/bus/i2c/drivers/i2c_hid_acpi", dev_id))
+
+def _aplicar_tactil_hw(habilitar):
+    dev_id = detectar_dispositivo_tactil()
+    if not dev_id:
+        return
+    drv_dir = "/sys/bus/i2c/drivers/i2c_hid_acpi"
+    enlazado = os.path.exists(os.path.join(drv_dir, dev_id))
+    if habilitar and not enlazado:
+        try:
+            with open(os.path.join(drv_dir, "bind"), "w") as f:
+                f.write(dev_id)
+        except Exception:
+            pass
+    elif not habilitar and enlazado:
+        try:
+            with open(os.path.join(drv_dir, "unbind"), "w") as f:
+                f.write(dev_id)
+        except Exception:
+            pass
+
+
+def sincronizar_tactil_efectivo(est=None):
+    if not soporta_tactil():
+        return
+    # Reglas de seguridad: SIEMPRE activo en desktop, suspension, sin juego o con overlay Steam abierto
+    if MODO_ACTUAL != "game" or SUSPENDIENDO_SISTEMA or not JUEGO_ACTIVO_ID or TACTIL_OVERLAY_STEAM:
+        _aplicar_tactil_hw(True)
+        return
+    st = resolver_config_efectiva(est)
+    _aplicar_tactil_hw(bool(st.get("tactil", True)))
+
+def ajustar_tactil(valor):
+    global TACTIL_JUEGO_RAM
+    habilitar = str(valor).strip() == "1"
+    # No permitir apagar el tactil fuera de Game Mode o sin juego activo
+    if not habilitar and (MODO_ACTUAL != "game" or not JUEGO_ACTIVO_ID):
+        habilitar = True
+    est = cargar_estado_sistema()
+    pj = obtener_perfil_juego_activo(est)
+    if pj is not None and JUEGO_ACTIVO_ID:
+        pj["tactil"] = habilitar
+        pj["ultimo_uso"] = int(time.time())
+        escribir_json_atomico(CONFIG_SISTEMA, est)
+    elif JUEGO_ACTIVO_ID:
+        TACTIL_JUEGO_RAM = habilitar
+    else:
+        TACTIL_JUEGO_RAM = None
+    sincronizar_tactil_efectivo(est)
+    volcar_estado_vivo_ram()
+
 
 def leer_texto(ruta):
     try:
@@ -255,10 +345,7 @@ def ajustar_vibracion(pct, activa=True, probar=""):
         threading.Thread(target=emitir_pulso_vibracion, args=(pct,), daemon=True).start()
 
 
-_HWMON_CACHE = {}
-_VIBRACION_CACHE = None
-_NODO_GPU_CACHE = None
-_RUTA_CARGADOR_CACHE = None
+
 
 def buscar_hwmon(nombre_objetivo):
     ruta_cache = _HWMON_CACHE.get(nombre_objetivo)
@@ -399,6 +486,7 @@ def leer_estado():
             datos["sleep_activo"] = bool(SLEEP_FIN_MONOTONIC is not None and rem_sleep > 0)
             datos["sleep_restante_seg"] = rem_sleep
             datos["modo_descarga"] = bool(MODO_DESCARGA_ACTIVO)
+            datos["modo_viaje"] = bool(MODO_VIAJE_ACTIVO)
             datos["descarga_accion_fin"] = str(DESCARGA_ACCION_FIN)
             datos["juego_activo_id"] = JUEGO_ACTIVO_ID or ""
             pj = cfg.get("perfiles_juego", {}).get(JUEGO_ACTIVO_ID) if JUEGO_ACTIVO_ID else None
@@ -536,6 +624,9 @@ def ajustar_boost(activo):
 
 
 def ajustar_bateria(limite_80):
+    global MODO_VIAJE_ACTIVO, _VIAJE_DESCONECTADO_CONTEO
+    MODO_VIAJE_ACTIVO = False
+    _VIAJE_DESCONECTADO_CONTEO = 0
     ruta = "/sys/class/power_supply/BAT0/charge_control_end_threshold"
     if os.path.exists(ruta):
         try:
@@ -544,6 +635,38 @@ def ajustar_bateria(limite_80):
         except Exception:
             pass
     guardar_estado_sistema("bateria_80", limite_80 == "1")
+    volcar_estado_vivo_ram()
+
+def ajustar_modo_viaje(activo):
+    global MODO_VIAJE_ACTIVO, _VIAJE_DESCONECTADO_CONTEO
+    est = cargar_estado_sistema()
+    if not est.get("bateria_80", True) or (activo == "1" and not cargador_conectado()):
+        MODO_VIAJE_ACTIVO = False
+        _VIAJE_DESCONECTADO_CONTEO = 0
+        volcar_estado_vivo_ram()
+        return
+    activar = activo == "1"
+    ruta = "/sys/class/power_supply/BAT0/charge_control_end_threshold"
+    if activar:
+        MODO_VIAJE_ACTIVO = True
+        _VIAJE_DESCONECTADO_CONTEO = 0
+        if os.path.exists(ruta):
+            try:
+                with open(ruta, "w") as f:
+                    f.write("100")
+            except Exception:
+                pass
+    else:
+        MODO_VIAJE_ACTIVO = False
+        _VIAJE_DESCONECTADO_CONTEO = 0
+        if os.path.exists(ruta):
+            try:
+                with open(ruta, "w") as f:
+                    f.write("80")
+            except Exception:
+                pass
+    volcar_estado_vivo_ram()
+
 
 
 def leer_rango_gpu():
@@ -710,6 +833,10 @@ def volcar_estado_vivo_ram():
             "pantalla_apagada": bool(PANTALLA_APAGADA_ACTUAL),
             "hw_salud": dict(HW_SALUD),
             "hw_incompatible": all(v != "ok" for v in HW_SALUD.values()),
+            "modo_viaje": bool(MODO_VIAJE_ACTIVO),
+            "soporta_tactil": bool(soporta_tactil()),
+            "tactil": bool(resolver_config_efectiva().get("tactil", True)),
+            "tactil_hw": bool(tactil_hardware_activo()),
 
         }
         if datos == _ULTIMO_LIVE_STATE:
@@ -1073,59 +1200,73 @@ def restaurar_boot():
     if not estado:
         return
 
-    if estado.get("tdp_manual") and "tdp" in estado:
-        ajustar_tdp(estado["tdp"], estado.get("tdp_boost", False))
-        time.sleep(0.5)
-    else:
-        if "perfil" in estado:
-            ajustar_perfil(estado["perfil"])
-        time.sleep(0.5)
 
-    if "boost" in estado:
-        ajustar_boost("1" if estado["boost"] else "0")
-    if "bateria_80" in estado:
+    with _SALUD_LOCK:
+        _est_tdp = HW_SALUD.get("tdp")
+        _est_fan = HW_SALUD.get("fan")
+        _est_rgb = HW_SALUD.get("rgb")
+
+
+    if MODO_VIAJE_ACTIVO:
+        ajustar_modo_viaje("1")
+    elif "bateria_80" in estado:
         ajustar_bateria("1" if estado["bateria_80"] else "0")
-    if "smt" in estado:
-        ajustar_smt("1" if estado["smt"] else "0")
-    if estado.get("gpu_manual"):
-        ajustar_gpu(True, estado.get("gpu_max"))
-    else:
-        ajustar_gpu(False, estado.get("gpu_max"))
+
+    if _est_tdp != "error":
+        if estado.get("tdp_manual") and "tdp" in estado:
+            ajustar_tdp(estado["tdp"], estado.get("tdp_boost", False))
+            time.sleep(0.5)
+        else:
+            if "perfil" in estado:
+                ajustar_perfil(estado["perfil"])
+                time.sleep(0.5)
+
+        if "boost" in estado:
+            ajustar_boost("1" if estado["boost"] else "0")
+        if "smt" in estado:
+            ajustar_smt("1" if estado["smt"] else "0")
+        if estado.get("gpu_manual"):
+            ajustar_gpu(True, estado.get("gpu_max"))
+        else:
+            ajustar_gpu(False, estado.get("gpu_max"))
 
 
-    carpeta_curva = buscar_hwmon("asus_custom_fan_curve")
-    if carpeta_curva:
-        modo_fan = estado.get("modo_fan", "auto")
-        if modo_fan == "auto":
-            cambiar_modo(carpeta_curva, "auto")
-        elif modo_fan == "manual":
-            if estado.get("vincular_fans", True):
-                pct = max(25, min(100, int(estado.get("fan_pct", 50))))
-                aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), [pct] * 8)
-            else:
-                cpu_pct = max(25, min(100, int(estado.get("cpu_pct", estado.get("fan_pct", 50)))))
-                gpu_pct = max(25, min(100, int(estado.get("gpu_pct", estado.get("fan_pct", 50)))))
-                aplicar_puntos_separados(carpeta_curva, [cpu_pct] * 8, [gpu_pct] * 8)
-        elif modo_fan == "curva" and "curva" in estado:
-            puntos = estado["curva"]
-            if len(puntos) == 8:
-                aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), puntos)
+    if _est_fan != "error":
+        carpeta_curva = buscar_hwmon("asus_custom_fan_curve")
+        if carpeta_curva:
+            modo_fan = estado.get("modo_fan", "auto")
+            if modo_fan == "auto":
+                cambiar_modo(carpeta_curva, "auto")
+            elif modo_fan == "manual":
+                if estado.get("vincular_fans", True):
+                    pct = max(25, min(100, int(estado.get("fan_pct", 50))))
+                    aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), [pct] * 8)
+                else:
+                    cpu_pct = max(25, min(100, int(estado.get("cpu_pct", estado.get("fan_pct", 50)))))
+                    gpu_pct = max(25, min(100, int(estado.get("gpu_pct", estado.get("fan_pct", 50)))))
+                    aplicar_puntos_separados(carpeta_curva, [cpu_pct] * 8, [gpu_pct] * 8)
+            elif modo_fan == "curva" and "curva" in estado:
+                puntos = estado["curva"]
+                if len(puntos) == 8:
+                    aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), puntos)
 
-    if soporta_rgb():
-        modo_rgb = estado.get("rgb_modo", "fijo")
-        rgb_vals = estado.get("rgb", [255, 0, 0])
-        brillo_rgb = estado.get("rgb_brillo", 80)
-        activo_rgb = estado.get("rgb_activo", True)
-        vel_rgb = estado.get("rgb_vel", 2)
-        rc, gc, bc = calcular_color_dinamico(modo_rgb, *rgb_vals)
-        m_hw, v_hw = resolver_modo_vel(modo_rgb, vel_rgb)
-        escribir_led_rgb(rc, gc, bc, brillo_rgb if activo_rgb else 0, modo_hw=m_hw if activo_rgb else 0, vel=v_hw)
+    if _est_rgb != "error":
+        if soporta_rgb():
+            modo_rgb = estado.get("rgb_modo", "fijo")
+            rgb_vals = estado.get("rgb", [255, 0, 0])
+            brillo_rgb = estado.get("rgb_brillo", 80)
+            activo_rgb = estado.get("rgb_activo", True)
+            vel_rgb = estado.get("rgb_vel", 2)
+            rc, gc, bc = calcular_color_dinamico(modo_rgb, *rgb_vals)
+            m_hw, v_hw = resolver_modo_vel(modo_rgb, vel_rgb)
+            escribir_led_rgb(rc, gc, bc, brillo_rgb if activo_rgb else 0, modo_hw=m_hw if activo_rgb else 0, vel=v_hw)
 
-    if soporta_vibracion():
-        ajustar_vibracion(
-            estado.get("vib_pct", estado.get("vib_izq", 100)),
-            estado.get("vib_activa", True),
-        )
+        if soporta_vibracion():
+            ajustar_vibracion(
+                estado.get("vib_pct", estado.get("vib_izq", 100)),
+                estado.get("vib_activa", True),
+            )
+    sincronizar_tactil_efectivo(estado)
 
 
 def registrar_actividad_manual():
@@ -1154,6 +1295,7 @@ def resolver_config_efectiva(est=None):
     if est is None:
         est = cargar_estado_sistema()
     base = dict(est if est.get("sync_modos", True) else est["perfiles_modo"].get(MODO_ACTUAL, est))
+    base["tactil"] = True
     for k in CLAVES_PERFIL:
         if k not in base and k in est:
             base[k] = est[k]
@@ -1162,6 +1304,8 @@ def resolver_config_efectiva(est=None):
         for k in CLAVES_JUEGO:
             if k in pj:
                 base[k] = pj[k]
+    elif JUEGO_ACTIVO_ID and TACTIL_JUEGO_RAM is not None:
+        base["tactil"] = bool(TACTIL_JUEGO_RAM)
     return base
 
 
@@ -1665,6 +1809,18 @@ def hay_descargas_steam_activas():
 def preparar_hardware_suspension():
     global SUSPENDIENDO_SISTEMA
     SUSPENDIENDO_SISTEMA = True
+    _aplicar_tactil_hw(True)
+
+    # Reactivar SMT y todos los nucleos CPU antes de s2idle (evita cuelgues del kernel)
+    try:
+        if os.path.exists("/sys/devices/system/cpu/smt/control"):
+            with open("/sys/devices/system/cpu/smt/control", "w") as f:
+                f.write("on")
+        for cpu_on in sorted(glob.glob("/sys/devices/system/cpu/cpu[0-9]*/online")):
+            with open(cpu_on, "w") as f:
+                f.write("1")
+    except Exception:
+        pass
     # Restaurar hardware a automático al apagar o suspender (evita bloqueos ACPI/EC)
     try:
         hw_fan = buscar_hwmon("asus_custom_fan_curve")
@@ -1732,7 +1888,13 @@ def _hilo_restaurar_rgb_wake():
             except Exception:
                 pass
         time.sleep(0.2)
+
     SUSPENDIENDO_SISTEMA = False
+    try:
+        time.sleep(0.25)
+        restaurar_boot()
+    except Exception:
+        pass
     if not soporta_rgb():
         return
 
@@ -1768,7 +1930,7 @@ def _hilo_restaurar_rgb_wake():
         try:
             with _RGB_LOCK:
                 _HIDRAW_RGB_CACHE = None
-                est = estado_sistema()
+                est = cargar_estado_sistema()
                 st = resolver_config_efectiva(est)
                 if not st:
                     continue
@@ -1803,12 +1965,17 @@ def _hilo_restaurar_rgb_wake():
             pass
         finally:
             CMD_LOCK.release()
+    try:
+        restaurar_boot()
+    except Exception:
+        pass
     verificar_salud_hardware(actualizar_ram=True)
+
 
 
 def vigilar_hardware():
     global ALERTA_TERMICA_ACTIVA, SLEEP_FIN_MONOTONIC, SEGUNDOS_SOBRE_90, ESPERAR_ENFRIAMIENTO_MANUAL
-    global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, ULTIMO_VISTAZO_TS, _PREV_RGB_INO
+    global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, ULTIMO_VISTAZO_TS, _PREV_RGB_INO, MODO_VIAJE_ACTIVO, _VIAJE_DESCONECTADO_CONTEO
 
     _cache_cfg_mtime = -1.0
     _cache_cfg_data = None
@@ -1920,6 +2087,13 @@ def vigilar_hardware():
 
             st = resolver_config_efectiva(est)
             ac_actual = cargador_conectado()
+            if MODO_VIAJE_ACTIVO:
+                if ac_actual:
+                    _VIAJE_DESCONECTADO_CONTEO = 0
+                else:
+                    _VIAJE_DESCONECTADO_CONTEO += 1
+                    if _VIAJE_DESCONECTADO_CONTEO >= 2:
+                        ajustar_modo_viaje("0")
             prot_activa = bool(est.get("proteccion_termica", True))
 
             if MODO_ACTUAL != "game" or not prot_activa:
@@ -1942,8 +2116,14 @@ def vigilar_hardware():
                             activar_alerta_termica(st)
                     else:
                         SEGUNDOS_SOBRE_90 = 0
+
+            with _SALUD_LOCK:
+                _est_tdp = HW_SALUD.get("tdp")
+                _est_fan = HW_SALUD.get("fan")
+                _est_rgb = HW_SALUD.get("rgb")
+
             # Detector dinámico de re-enumeración USB del MCU RGB (cubre resets lentos de 3s-15s)
-            if not ALERTA_TERMICA_ACTIVA and not MODO_DESCARGA_ACTIVO and soporta_rgb():
+            if _est_rgb != "error" and not ALERTA_TERMICA_ACTIVA and not MODO_DESCARGA_ACTIVO and soporta_rgb():
                 ruta_led_sys = "/sys/class/leds/ally:rgb:joystick_rings"
                 try:
                     ino_actual = os.stat(ruta_led_sys).st_ino
@@ -1978,7 +2158,7 @@ def vigilar_hardware():
                 # Actualización periódica de modos dinámicos por sensor (bateria, temp, hora)
                 m = st.get("rgb_modo", "fijo")
                 br = int(st.get("rgb_brillo", 80))
-                if st.get("rgb_activo", True) and m in ("bateria", "temp", "hora") and br > 0:
+                if _est_rgb != "error" and st.get("rgb_activo", True) and m in ("bateria", "temp", "hora") and br > 0:
                     rgb_b = st.get("rgb", [0, 210, 255])
                     rc, gc, bc = calcular_color_dinamico(m, rgb_b[0], rgb_b[1], rgb_b[2])
                     m_hw, v_hw = resolver_modo_vel(m, st.get("rgb_vel", 2))
@@ -1992,43 +2172,47 @@ def vigilar_hardware():
                                 with open(CACHE_TICK_FILE, "w") as cf:
                                     cf.write(firma)
 
-            ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
-            ruta_acpi = "/sys/firmware/acpi/platform_profile"
-            mapa_acpi = {0: "low-power", 1: "balanced", 2: "performance"}
+
             necesita_restaurar = False
 
-            if st.get("tdp_manual") and os.path.exists(ruta_spl):
-                w_cfg = int(st.get("tdp", 15))
-                ruta_max = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/max_value"
-                try:
-                    with open(ruta_max, "r") as f:
-                        max_hw = int(f.read().strip())
-                except Exception:
-                    max_hw = 30 if ac_actual else 25
-                w_esp = max(7, min(max_hw, w_cfg))
-                with open(ruta_spl, "r") as f:
-                    if int(f.read().strip()) != w_esp:
-                        necesita_restaurar = True
-            elif not st.get("tdp_manual") and os.path.exists(ruta_acpi):
-                idx_p = int(st.get("perfil", 1))
-                p_esp = mapa_acpi.get(idx_p, "balanced")
-                with open(ruta_acpi, "r") as f:
-                    if f.read().strip() != p_esp:
-                        necesita_restaurar = True
-                if not necesita_restaurar and os.path.exists(ruta_spl):
-                    w_perfil = 13 if idx_p == 0 else (17 if idx_p == 1 else (30 if ac_actual else 25))
-                    with open(ruta_spl, "r") as f:
-                        if int(f.read().strip()) != w_perfil:
-                            necesita_restaurar = True
+            if _est_tdp != "error":
+                ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
+                ruta_acpi = "/sys/firmware/acpi/platform_profile"
+                mapa_acpi = {0: "low-power", 1: "balanced", 2: "performance"}
 
-            if _hw_fan_cache is None or not os.path.exists(_hw_fan_cache):
-                _hw_fan_cache = buscar_hwmon("asus_custom_fan_curve")
-            if not ALERTA_TERMICA_ACTIVA and _hw_fan_cache and os.path.exists(os.path.join(_hw_fan_cache, "pwm1_enable")):
-                mf = st.get("modo_fan", "auto")
-                with open(os.path.join(_hw_fan_cache, "pwm1_enable"), "r") as f:
-                    en1 = f.read().strip()
-                if (mf == "auto" and en1 != "2") or (mf in ("manual", "curva") and en1 != "1"):
-                    necesita_restaurar = True
+
+                if st.get("tdp_manual") and os.path.exists(ruta_spl):
+                    w_cfg = int(st.get("tdp", 15))
+                    ruta_max = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/max_value"
+                    try:
+                        with open(ruta_max, "r") as f:
+                            max_hw = int(f.read().strip())
+                    except Exception:
+                        max_hw = 30 if ac_actual else 25
+                    w_esp = max(7, min(max_hw, w_cfg))
+                    with open(ruta_spl, "r") as f:
+                        if int(f.read().strip()) != w_esp:
+                            necesita_restaurar = True
+                elif not st.get("tdp_manual") and os.path.exists(ruta_acpi):
+                    idx_p = int(st.get("perfil", 1))
+                    p_esp = mapa_acpi.get(idx_p, "balanced")
+                    with open(ruta_acpi, "r") as f:
+                        if f.read().strip() != p_esp:
+                            necesita_restaurar = True
+                    if not necesita_restaurar and os.path.exists(ruta_spl):
+                        w_perfil = 13 if idx_p == 0 else (17 if idx_p == 1 else (30 if ac_actual else 25))
+                        with open(ruta_spl, "r") as f:
+                            if int(f.read().strip()) != w_perfil:
+                                necesita_restaurar = True
+            if _est_fan != "error":
+                if _hw_fan_cache is None or not os.path.exists(_hw_fan_cache):
+                    _hw_fan_cache = buscar_hwmon("asus_custom_fan_curve")
+                if not ALERTA_TERMICA_ACTIVA and _hw_fan_cache and os.path.exists(os.path.join(_hw_fan_cache, "pwm1_enable")):
+                    mf = st.get("modo_fan", "auto")
+                    with open(os.path.join(_hw_fan_cache, "pwm1_enable"), "r") as f:
+                        en1 = f.read().strip()
+                    if (mf == "auto" and en1 != "2") or (mf in ("manual", "curva") and en1 != "1"):
+                        necesita_restaurar = True
 
             if necesita_restaurar and (time.monotonic() - ULTIMA_ACCION_MANUAL >= GRACIA_MANUAL_SEG):
                 restaurar_boot()
@@ -2240,10 +2424,22 @@ def ejecutar_cli():
 
     comando = args.pop(0)
 
+    with _SALUD_LOCK:
+        _est_tdp = HW_SALUD.get("tdp")
+        _est_fan = HW_SALUD.get("fan")
+        _est_rgb = HW_SALUD.get("rgb")
+
+    if comando in ("tdp", "perfil", "boost", "smt", "gpu") and _est_tdp == "error":
+        sys.exit(0)
+    if comando in ("guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan") and _est_fan == "error":
+        sys.exit(0)
+    if comando in ("rgb", "rgb_live", "rgb_tick", "vibracion") and _est_rgb == "error":
+        sys.exit(0)
+
     if comando not in ("estado", "rgb_tick", "boot", "ayuda"):
         registrar_actividad_manual()
 
-    if comando in ("tdp", "perfil", "boost", "bateria", "smt", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "vibracion"):
+    if comando in ("tdp", "perfil", "boost", "bateria", "viaje", "smt", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "vibracion"):
         global GENERACION_HW
         GENERACION_HW += 1
 
@@ -2261,13 +2457,13 @@ def ejecutar_cli():
             cancelar_alerta_termica(restaurar=True)
         elif comando in ("aplicar_modo", "set_juego_activo", "toggle_perfil_juego", "borrar_perfil_juego"):
             cancelar_alerta_termica(restaurar=False)
-        elif comando in ("tdp", "perfil", "boost", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "rgb", "rgb_live", "vibracion", "smt", "bateria"):
+        elif comando in ("tdp", "perfil", "boost", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "rgb", "rgb_live", "vibracion", "smt", "bateria", "viaje"):
             cancelar_alerta_termica(restaurar=False, esperar_enfriamiento=True)
 
     if MODO_DESCARGA_ACTIVO:
         if comando == "sync_modos":
             sys.exit(0)
-        elif comando in ("tdp", "perfil", "boost", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "rgb", "rgb_live", "smt", "bateria"):
+        elif comando in ("tdp", "perfil", "boost", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "rgb", "rgb_live", "smt", "bateria", "viaje"):
             desactivar_modo_descarga(restaurar=True)
 
     if comando == "estado":
@@ -2363,6 +2559,9 @@ def ejecutar_cli():
     elif comando == "bateria" and args:
         ajustar_bateria(args.pop(0))
         sys.exit(0)
+    elif comando == "viaje" and args:
+        ajustar_modo_viaje(args.pop(0))
+        sys.exit(0)
     elif comando == "smt" and args:
         ajustar_smt(args.pop(0))
         sys.exit(0)
@@ -2396,6 +2595,20 @@ def ejecutar_cli():
         ajustar_vibracion(pct_v, act_v, probar_v)
         sys.exit(0)
 
+    elif comando == "tactil" and args:
+        global TACTIL_OVERLAY_STEAM
+        sub_t = str(args.pop(0)).strip()
+        if sub_t == "overlay_on":
+            TACTIL_OVERLAY_STEAM = True
+            sincronizar_tactil_efectivo()
+            volcar_estado_vivo_ram()
+        elif sub_t == "overlay_off":
+            TACTIL_OVERLAY_STEAM = False
+            sincronizar_tactil_efectivo()
+            volcar_estado_vivo_ram()
+        else:
+            ajustar_tactil(sub_t)
+        sys.exit(0)
 
     elif comando == "rgb_tick":
         if soporta_rgb() and not MODO_DESCARGA_ACTIVO:
@@ -2454,12 +2667,15 @@ def ejecutar_cli():
             aplicar_puntos_separados(carpeta_curva, [c_pct] * 8, [g_pct] * 8)
 
     elif comando == "set_juego_activo" and args:
+        global TACTIL_JUEGO_RAM
         raw_id = str(args.pop(0)).strip()
+        TACTIL_JUEGO_RAM = None
         if raw_id == "none" or not raw_id.isdigit() or len(raw_id) > 20:
             JUEGO_ACTIVO_ID = None
         else:
             JUEGO_ACTIVO_ID = raw_id
         aplicar_hardware_async()
+        volcar_estado_vivo_ram()
         sys.exit(0)
 
     elif comando == "toggle_perfil_juego" and len(args) >= 2:

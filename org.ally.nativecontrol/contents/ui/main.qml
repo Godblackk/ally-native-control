@@ -30,6 +30,7 @@ PlasmoidItem {
     property int gpuMinHw: 800
     property int gpuMaxHw: 2700
     property bool cuidadoBateria: Plasmoid.configuration.cuidadoBateria
+    property bool modoViaje: false
     property string apuWatts: "0.0"
     property bool bloqueadoSync: false
     property bool syncModos: true
@@ -280,6 +281,7 @@ PlasmoidItem {
                         if (info.tdp_boost !== undefined) root.tdpBoost = info.tdp_boost
                         if (info.boost !== undefined) root.cpuBoost = info.boost
                         if (info.bateria_80 !== undefined) root.cuidadoBateria = info.bateria_80
+                        if (info.modo_viaje !== undefined) root.modoViaje = info.modo_viaje
                         if (info.curva && info.curva.length === 8) {
                             root.curvaPuntos = info.curva.slice()
                             root.curvaActualizada()
@@ -593,7 +595,7 @@ PlasmoidItem {
                         PlasmaComponents.Label {
                             property real wBatNum: parseFloat(root.batWatts) || 0
                             text: root.acConectado
-                            ? (wBatNum < 0.5 ? ("🔋 " + t("battery") + ": " + (root.cuidadoBateria ? t("limit_80") : t("full"))) : ("⚡ " + t("charging") + ": " + root.batWatts + " W"))
+                            ? (wBatNum < 0.5 ? ("🔋 " + t("battery") + ": " + (root.modoViaje ? t("travel_100") : (root.cuidadoBateria ? t("limit_80") : t("full")))) : ("⚡ " + t("charging") + ": " + root.batWatts + " W"))
                             : ("🔋 " + t("consumption") + ": " + root.batWatts + " W")
                             font.pointSize: 8
                             opacity: 0.85
@@ -708,16 +710,63 @@ PlasmoidItem {
 
                 ColumnLayout {
                     id: contenidoTabs
+                    property bool tabBloqueada: (root.tabActual === 0 && (root.hwTdp === "error" || Boolean(root.hwTimeoutLocal && root.hwTimeoutLocal.tdp)))
+                    || (root.tabActual === 1 && (root.hwFan === "error" || Boolean(root.hwTimeoutLocal && root.hwTimeoutLocal.fan)))
+                    || (root.tabActual === 2 && (root.hwRgb === "error" || Boolean(root.hwTimeoutLocal && root.hwTimeoutLocal.rgb)))
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.margins: 8
                     spacing: Kirigami.Units.smallSpacing
+
+                    Rectangle {
+                        visible: contenidoTabs.tabBloqueada
+                        Layout.fillWidth: true
+                        implicitHeight: avisoTabCol.implicitHeight + 16
+                        radius: 6
+                        color: Qt.rgba(239/255, 68/255, 68/255, 0.14)
+                        border.width: 1
+                        border.color: "#ef4444"
+
+                        ColumnLayout {
+                            id: avisoTabCol
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 4
+
+                            RowLayout {
+                                Layout.alignment: Qt.AlignHCenter
+                                spacing: 6
+                                Kirigami.Icon {
+                                    source: "dialog-error"
+                                    Layout.preferredWidth: 16
+                                    Layout.preferredHeight: 16
+                                    color: "#f87171"
+                                }
+                                PlasmaComponents.Label {
+                                    text: t("reboot_required")
+                                    font.pointSize: 9
+                                    font.bold: true
+                                    color: "#fca5a5"
+                                }
+                            }
+                            PlasmaComponents.Label {
+                                text: t("hw_locked_desc")
+                                font.pointSize: 8
+                                opacity: 0.9
+                                wrapMode: Text.WordWrap
+                                horizontalAlignment: Text.AlignHCenter
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
                     // SECCION ENERGIA
                     // PESTAÑA 0: TDP Y ENERGÍA
                     ColumnLayout {
                         Layout.fillWidth: true
                         visible: root.tabActual === 0
+                        enabled: !(root.hwTdp === "error" || Boolean(root.hwTimeoutLocal && root.hwTimeoutLocal.tdp))
+                        opacity: enabled ? 1.0 : 0.35
                         spacing: Kirigami.Units.smallSpacing
 
                         RowLayout {
@@ -888,11 +937,26 @@ PlasmoidItem {
                             text: t("battery_care")
                             font.pointSize: 9
                             checked: root.cuidadoBateria
+                            enabled: !root.modoViaje
+                            opacity: enabled ? 1.0 : 0.45
                             onToggled: {
                                 pausarSync()
                                 root.cuidadoBateria = checked
                                 guardarConfig()
                                 ejecutarComando("bateria " + (checked ? "1" : "0"))
+                            }
+                        }
+
+                        PlasmaComponents.Switch {
+                            text: t("travel_100")
+                            font.pointSize: 9
+                            checked: root.modoViaje
+                            enabled: root.cuidadoBateria && root.acConectado
+                            opacity: enabled ? 1.0 : 0.45
+                            onToggled: {
+                                pausarSync()
+                                root.modoViaje = checked
+                                ejecutarComando("viaje " + (checked ? "1" : "0"))
                             }
                         }
 
@@ -978,8 +1042,8 @@ PlasmoidItem {
                     ColumnLayout {
                         Layout.fillWidth: true
                         visible: root.tabActual === 1
-                        spacing: Kirigami.Units.smallSpacing
-
+                        enabled: !(root.hwFan === "error" || Boolean(root.hwTimeoutLocal && root.hwTimeoutLocal.fan))
+                        opacity: enabled ? 1.0 : 0.35
                         RowLayout {
                             Layout.fillWidth: true
                             PlasmaComponents.Label { text: t("mode"); font.pointSize: 9; Layout.fillWidth: true }
@@ -1488,10 +1552,12 @@ PlasmoidItem {
                         }
                     }
 
-                    // PESTAÑA 3: ILUMINACIÓN RGB (oculta automáticamente en ROG Xbox Ally)
+                    // PESTAÑA 3: ILUMINACION RGB (oculta automáticamente en ROG Xbox Ally)
                     ColumnLayout {
                         Layout.fillWidth: true
                         visible: root.tabActual === 2 && (root.soportaRgb || root.soportaVib)
+                        enabled: !(root.hwRgb === "error" || Boolean(root.hwTimeoutLocal && root.hwTimeoutLocal.rgb))
+                        opacity: enabled ? 1.0 : 0.35
                         spacing: Kirigami.Units.smallSpacing
                         ColumnLayout {
                             Layout.fillWidth: true
