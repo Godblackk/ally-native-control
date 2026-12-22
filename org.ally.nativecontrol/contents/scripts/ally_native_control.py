@@ -320,12 +320,13 @@ def emitir_pulso_vibracion(pct=100):
                 _detener_y_cerrar_ff()
 
 
-def ajustar_vibracion(pct, activa=True, probar=""):
+def ajustar_vibracion(pct, activa=True, probar="", guardar=True):
     pct = max(10, min(100, int(pct)))
     activa = bool(activa)
 
-    guardar_estado_sistema("vib_pct", pct)
-    guardar_estado_sistema("vib_activa", activa)
+    if guardar:
+        guardar_estado_sistema("vib_pct", pct)
+        guardar_estado_sistema("vib_activa", activa)
 
     hw_val = 0 if not activa else round(pct * 64 / 100)
 
@@ -1261,11 +1262,12 @@ def restaurar_boot():
             m_hw, v_hw = resolver_modo_vel(modo_rgb, vel_rgb)
             escribir_led_rgb(rc, gc, bc, brillo_rgb if activo_rgb else 0, modo_hw=m_hw if activo_rgb else 0, vel=v_hw)
 
-        if soporta_vibracion():
-            ajustar_vibracion(
-                estado.get("vib_pct", estado.get("vib_izq", 100)),
-                estado.get("vib_activa", True),
-            )
+        ajustar_vibracion(
+            estado.get("vib_pct", estado.get("vib_izq", 100)),
+            estado.get("vib_activa", True),
+            guardar=False,
+        )
+
     sincronizar_tactil_efectivo(estado)
 
 

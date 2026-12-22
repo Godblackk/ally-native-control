@@ -941,7 +941,7 @@ try {
         };
         ws.onclose = () => {
           if (window.__allyWsLocal === ws) {
-            setTimeout(__allyConectarWsLocal, 800);
+            setTimeout(__allyConectarWsLocal, 150);
           }
         };
         ws.onerror = () => {
@@ -1023,30 +1023,38 @@ try {
 
 
     function reproducirSfx(tipo) {
-        if (!SFX_DISPONIBLE || sfxMute || !tipo) return;
-        const ahora = Date.now();
-        const esSlider = (tipo === "slider_up" || tipo === "slider_down");
-        if (esSlider && (ahora - __allyUltimoSfxTs) < 95) return;
-        __allyUltimoSfxTs = ahora;
+      if (!SFX_DISPONIBLE || sfxMute || !tipo) return;
+      const ahora = Date.now();
+      const esSlider = (tipo === "slider_up" || tipo === "slider_down");
+      if (esSlider && (ahora - __allyUltimoSfxTs) < 95) return;
+      __allyUltimoSfxTs = ahora;
 
-        if (!__allyAudioCtx) __allyInitAudio();
-        if (__allyAudioCtx && __allyAudioCtx.state === "suspended") {
-            __allyAudioCtx.resume().catch(() => {});
-        }
-        const buf = __allyAudioBuffers[tipo];
-        if (!buf || !__allyAudioCtx) return;
+      if (!__allyAudioCtx) {
+        __allyInitAudio().then(() => reproducirSfx(tipo));
+        return;
+      }
+      const buf = __allyAudioBuffers[tipo];
+      if (!buf) return;
+
+      const disparar = () => {
         try {
-            if (esSlider && __allyAudioSourceActual) {
-                try { __allyAudioSourceActual.stop(); } catch (e) {}
-            }
-            const src = __allyAudioCtx.createBufferSource();
-            src.buffer = buf;
-            src.connect(__allyAudioCtx.destination);
-            src.start(0);
-            if (esSlider) __allyAudioSourceActual = src;
+          if (esSlider && __allyAudioSourceActual) {
+            try { __allyAudioSourceActual.stop(); } catch (e) {}
+          }
+          const src = __allyAudioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(__allyAudioCtx.destination);
+          src.start(0);
+          if (esSlider) __allyAudioSourceActual = src;
         } catch (e) {}
-    }
+      };
 
+      if (__allyAudioCtx.state === "suspended") {
+        __allyAudioCtx.resume().then(disparar).catch(() => {});
+      } else {
+        disparar();
+      }
+    }
 
 
     function tdpPorPerfil(perfil, ac) {
@@ -3713,11 +3721,18 @@ try {
 
             window.__allyNavActivo = false;
             sec.classList.remove("ally-gp-active");
-            window.__allyEstabaEnUltimoSteam = false;
             __allyLimpiarFoco();
-            const sc = __allyObtenerScroller(sec); if (sc) sc.scrollTo({ top: 0, behavior: "smooth" });
-            const nativos = Array.from(document.querySelectorAll("[tabindex], button, input")).filter(el => !sec.contains(el) && __allyEsEditable(el));
-            if (nativos.length) nativos.at(-1).focus();
+            const sc = __allyObtenerScroller(sec);
+            const raiz = sc || document;
+            const nativos = Array.from(raiz.querySelectorAll("[tabindex], button, input")).filter(el => !sec.contains(el) && __allyEsEditable(el));
+            if (nativos.length) {
+                const destino = nativos.at(-1);
+                destino.focus({ preventScroll: true });
+                destino.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                window.__allyEstabaEnUltimoSteam = true;
+            } else {
+                window.__allyEstabaEnUltimoSteam = false;
+            }
             reproducirSfx("back");
             return;
         }
@@ -3962,9 +3977,26 @@ try {
         });
     }
 
+    try {
+        const cacheRaw = localStorage.getItem("ally_estado_cache");
+        if (cacheRaw) {
+        const cacheObj = JSON.parse(cacheRaw);
+        if (cacheObj && typeof cacheObj === "object") {
+            Object.assign(estado, cacheObj);
+        }
+        }
+    } catch (e) {}
+
     window.__allyActualizarEstado = (jsonStr) => {
         try {
             const nuevo = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
+            try {
+            if (nuevo && typeof nuevo === "object" && nuevo.temp !== undefined) {
+                const copiaCache = Object.assign({}, nuevo);
+                delete copiaCache.juego_icono_b64;
+                localStorage.setItem("ally_estado_cache", JSON.stringify(copiaCache));
+            }
+            } catch (e) {}
             const forzarAhora = window.__allyForzarHasta && (Date.now() < window.__allyForzarHasta);
             const editandoReciente = !forzarAhora && window.__allyUltimaEdicion && (Date.now() - window.__allyUltimaEdicion < 2500);
             ["tdp", "fan", "rgb"].forEach(k => {
@@ -4139,6 +4171,10 @@ async def manejar_cliente_ws_local(ws):
                 await ws.send(json.dumps({"tipo": "estado", "data": obj}))
             except Exception:
                 pass
+
+        st_init = await asyncio.to_thread(leer_estado_str)
+        if st_init:
+            await responder_fn(st_init)
 
         async for raw in ws:
             payload = json.loads(raw)
@@ -4879,7 +4915,7 @@ async def bucle_principal():
                     continue
                 if any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
                     ids_actuales.add(tid)
-                    necesita_inyectar = (tid not in TARGETS_INYECTADOS) or (not CLIENTES_WS_LOCAL and (ahora_iny - _ultimo_intento_inyect) >= 1.0)
+                    necesita_inyectar = (tid not in TARGETS_INYECTADOS) or (not CLIENTES_WS_LOCAL and (ahora_iny - _ultimo_intento_inyect) >= 0.25)
                     if necesita_inyectar:
                         if tid not in tareas_activas or tareas_activas[tid].done():
                             _ultimo_intento_inyect = ahora_iny
@@ -4908,10 +4944,12 @@ async def bucle_principal():
             if juego_actual != juego_anterior:
                 juego_anterior = juego_actual
                 JUEGO_ACTUAL_ID = juego_actual
-                JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, juego_actual) if juego_actual else ""
                 await ejecutar_ally_async(["set_juego_activo", juego_actual or "none"], entorno_actual)
+                st_juego = await asyncio.to_thread(leer_estado_str)
+                if st_juego:
+                    await empujar_estado_ws_local(json.loads(st_juego))
+                JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, juego_actual) if juego_actual else ""
                 await empujar_estado_ws_local({"juego_activo_id": juego_actual, "juego_icono_b64": JUEGO_ICONO_B64})
-
 
             for tid in list(tareas_activas.keys()):
                 if tid not in ids_actuales or tareas_activas[tid].done():
