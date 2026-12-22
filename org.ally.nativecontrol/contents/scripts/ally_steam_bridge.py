@@ -4337,7 +4337,8 @@ async def _enviar_js_cortina(ws_url, js_code):
         return None
 
 
-
+CORTINA_ULTIMO_ESTADO = None
+_tactil_overlay_previo = None
 OVERLAY_VISIBLE_POR_TARGET = {}
 async def sincronizar_tactil_overlay_ws():
     global _tactil_overlay_previo
@@ -4838,7 +4839,7 @@ async def bucle_principal():
     global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64
     prev_wall = time.time()
     prev_mono = time.monotonic()
-
+    _ultimo_intento_inyect = 0.0
 
     while True:
         try:
@@ -4867,6 +4868,8 @@ async def bucle_principal():
             await sincronizar_cortina_ws()
 
             await sincronizar_alertas(targets, gamescope_actual)
+
+            ahora_iny = time.monotonic()
             ids_actuales = set()
             for t in targets:
                 title = t.get("title", "")
@@ -4876,8 +4879,10 @@ async def bucle_principal():
                     continue
                 if any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
                     ids_actuales.add(tid)
-                    if tid not in TARGETS_INYECTADOS:
+                    necesita_inyectar = (tid not in TARGETS_INYECTADOS) or (not CLIENTES_WS_LOCAL and (ahora_iny - _ultimo_intento_inyect) >= 1.0)
+                    if necesita_inyectar:
                         if tid not in tareas_activas or tareas_activas[tid].done():
+                            _ultimo_intento_inyect = ahora_iny
                             tareas_activas[tid] = asyncio.create_task(inyectar_target_oneshot(tid, ws_url))
 
             entorno_actual = "game" if (ids_actuales or gamescope_actual) else "desktop"
@@ -4906,7 +4911,6 @@ async def bucle_principal():
                 JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, juego_actual) if juego_actual else ""
                 await ejecutar_ally_async(["set_juego_activo", juego_actual or "none"], entorno_actual)
                 await empujar_estado_ws_local({"juego_activo_id": juego_actual, "juego_icono_b64": JUEGO_ICONO_B64})
-
 
 
             for tid in list(tareas_activas.keys()):
