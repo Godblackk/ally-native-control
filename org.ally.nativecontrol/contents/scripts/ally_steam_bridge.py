@@ -3978,12 +3978,10 @@ try {
     }
 
     try {
-        const cacheRaw = localStorage.getItem("ally_estado_cache");
-        if (cacheRaw) {
-        const cacheObj = JSON.parse(cacheRaw);
-        if (cacheObj && typeof cacheObj === "object") {
-            Object.assign(estado, cacheObj);
-        }
+        const iniObj = __ALLY_ESTADO_INICIAL__;
+        if (iniObj && typeof iniObj === "object" && iniObj.temp !== undefined) {
+            Object.assign(estado, iniObj);
+            if (typeof actualizarUI === "function") actualizarUI();
         }
     } catch (e) {}
 
@@ -4076,8 +4074,8 @@ try {
             if (window.__allyNavActivo && typeof window.__allyResetFocoGlobal === 'function') {
                 window.__allyResetFocoGlobal();
             }
-            return;
         }
+
         const wifiEl = Array.from(document.querySelectorAll("div, span, label")).find(el => {
             const txt = (el.textContent || "").trim();
             return ["Wi-Fi", "WLAN", "Modo avión", "Airplane Mode", "Modo Avião", "Mode avion", "Flugmodus", "機内モード", "飞行模式", "无线局域网"].includes(txt);
@@ -4115,19 +4113,22 @@ try {
         enviarComando({ cmd: "estado" });
     }
     if (window.__allyMountTimer) clearInterval(window.__allyMountTimer);
-    window.__allyMountTimer = setInterval(intentarMontarEnConfigRapida, 400);
+    window.__allyMountTimer = setInterval(intentarMontarEnConfigRapida, 200);
 
-    let __allyObsTimer = null;
+    let _allyObsTimer = null;
     window.__allyObs = new MutationObserver(() => {
-        if (document.hidden) return;
-        clearTimeout(__allyObsTimer);
-        __allyObsTimer = setTimeout(intentarMontarEnConfigRapida, 150);
+        if (_allyObsTimer) return;
+        _allyObsTimer = setTimeout(() => {
+            _allyObsTimer = null;
+            intentarMontarEnConfigRapida();
+        }, 30);
     });
     window.__allyObs.observe(document.documentElement, { childList: true, subtree: true });
 
+
     intentarMontarEnConfigRapida();
+    setTimeout(() => { if (!document.getElementById("ally-center-qam-section")) intentarMontarEnConfigRapida(); }, 50);
     setTimeout(() => { if (!document.getElementById("ally-center-qam-section")) intentarMontarEnConfigRapida(); }, 150);
-    setTimeout(() => { if (!document.getElementById("ally-center-qam-section")) intentarMontarEnConfigRapida(); }, 500);
 
 
 }catch (errAlly) {
@@ -4311,11 +4312,17 @@ async def procesar_comando_bridge(payload, responder_fn):
 
 
 def construir_js_inyectable():
+    try:
+        st_ini_obj = json.loads(leer_estado_str() or "{}")
+    except Exception:
+        st_ini_obj = {}
     return (
         JS_INJECT
         .replace("__ALLY_WS_PORT__", str(PUERTO_WS_LOCAL))
         .replace("__ALLY_WS_TOKEN__", json.dumps(TOKEN_WS_LOCAL))
+        .replace("__ALLY_ESTADO_INICIAL__", json.dumps(st_ini_obj))
     )
+
 
 async def inyectar_target_oneshot(target_id, ws_url):
     if not ws_url.startswith(("ws://127.0.0.1:", "ws://localhost:")):
@@ -4323,20 +4330,12 @@ async def inyectar_target_oneshot(target_id, ws_url):
     try:
         script_final = construir_js_inyectable()
         async with websockets.connect(ws_url, max_size=None, open_timeout=1.5) as ws:
-            await ws.send(json.dumps({"id": 1, "method": "Page.enable"}))
             await ws.send(json.dumps({
-                "id": 2,
-                "method": "Page.addScriptToEvaluateOnNewDocument",
-                "params": {"source": script_final}
-            }))
-            await ws.send(json.dumps({
-                "id": 3,
+                "id": 1,
                 "method": "Runtime.evaluate",
                 "params": {"expression": script_final}
             }))
-            # Esperar confirmacion minima de los 3 comandos antes de cerrar 8080
-            for _ in range(3):
-                await asyncio.wait_for(ws.recv(), timeout=1.0)
+            await asyncio.wait_for(ws.recv(), timeout=1.5)
         TARGETS_INYECTADOS.add(target_id)
     except Exception as e:
         print("ERR_INJECT_ONESHOT:", e, flush=True)
@@ -4915,7 +4914,7 @@ async def bucle_principal():
                     continue
                 if any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
                     ids_actuales.add(tid)
-                    necesita_inyectar = (tid not in TARGETS_INYECTADOS) or (not CLIENTES_WS_LOCAL and (ahora_iny - _ultimo_intento_inyect) >= 0.25)
+                    necesita_inyectar = (tid not in TARGETS_INYECTADOS) or (not CLIENTES_WS_LOCAL and (ahora_iny - _ultimo_intento_inyect) >= 4)
                     if necesita_inyectar:
                         if tid not in tareas_activas or tareas_activas[tid].done():
                             _ultimo_intento_inyect = ahora_iny
@@ -4934,11 +4933,11 @@ async def bucle_principal():
                     await asyncio.sleep(1.8)
                     await ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual)
                 else:
-                    await ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual)
+                    asyncio.create_task(ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual))
                     asyncio.create_task(_sincronizar_huerfanos_bg())
 
             if entorno_actual == "game":
-                await asyncio.to_thread(sincronizar_mangohud_n2)
+                asyncio.create_task(asyncio.to_thread(sincronizar_mangohud_n2))
 
             juego_actual = await asyncio.to_thread(detectar_appid_en_proc) if entorno_actual == "game" else ""
             if juego_actual != juego_anterior:
@@ -4960,7 +4959,7 @@ async def bucle_principal():
         except Exception as e:
             print(f"[ALLY-BRIDGE ERROR] {e}", flush=True)
 
-        await asyncio.sleep(0.35 if entorno_actual == "game" else 2.0)
+        await asyncio.sleep(0.35 if entorno_actual == "game" else 0.5)
 
 
 if __name__ == "__main__":
