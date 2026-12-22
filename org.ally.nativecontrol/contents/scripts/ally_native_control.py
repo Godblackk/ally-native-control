@@ -2238,9 +2238,50 @@ def obtener_gid_socket():
             return 0
 
 
+def validar_credenciales_peer(conn):
+    try:
+        raw_cred = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        pid, uid, gid = struct.unpack("3i", raw_cred)
+        if pid <= 0:
+            return False, "PID invalido"
+        if uid == 0:
+            return True, f"root (pid={pid})"
+        gid_ally = obtener_gid_socket()
+        autorizado_grupo = (gid_ally == 0) or (gid == gid_ally)
+        if not autorizado_grupo:
+            try:
+                with open(f"/proc/{pid}/status", "r", encoding="utf-8", errors="ignore") as f:
+                    for linea in f:
+                        if linea.startswith("Groups:"):
+                            grps = {int(x) for x in linea.split()[1:] if x.isdigit()}
+                            if gid_ally in grps:
+                                autorizado_grupo = True
+                            break
+            except Exception:
+                pass
+        if not autorizado_grupo:
+            return False, f"UID/GID no autorizado (pid={pid}, uid={uid}, gid={gid})"
+
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            cmdline = f.read().replace(b"\x00", b" ").decode("utf-8", errors="ignore").strip()
+        if not cmdline:
+            return False, f"cmdline vacio (pid={pid})"
+
+        permitidos = ("ally_native_control.py", "ally_steam_bridge.py", "plasmashell")
+        if not any(p in cmdline for p in permitidos):
+            return False, f"Proceso no autorizado (pid={pid}, cmd={cmdline[:80]})"
+        return True, f"ok (pid={pid}, uid={uid})"
+    except Exception as e:
+        return False, f"Error SO_PEERCRED: {e}"
+
+
 def atender_cliente(conn):
     try:
         conn.settimeout(2.0)
+        ok_peer, detalle_peer = validar_credenciales_peer(conn)
+        if not ok_peer:
+            print(f"SEGURIDAD_SOCKET RECHAZADO: {detalle_peer}", flush=True)
+            return
         data = b""
         while b"\n" not in data and len(data) < 4096:
             chunk = conn.recv(1024)

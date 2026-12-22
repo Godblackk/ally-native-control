@@ -17,7 +17,7 @@ import ctypes
 import locale
 import struct
 import zlib
-
+import secrets
 
 SCRIPT_ALLY = "/etc/ally-native-control/ally_native_control.py"
 SCRIPT_ESTADO = os.path.expanduser("~/.local/share/plasma/plasmoids/org.ally.nativecontrol/contents/scripts/estado.sh")
@@ -402,7 +402,6 @@ def obtener_juegos_steam_instalados():
 
 _ULTIMO_PID_JUEGO = ""
 _ULTIMO_PID_GAMESCOPE = None
-_WS_CORTINA_POOL = {}
 
 
 def _leer_appid_pid(pid):
@@ -881,6 +880,79 @@ try {
     }
 
 
+    const ALLY_WS_PORT = "__ALLY_WS_PORT__";
+    const ALLY_WS_TOKEN = __ALLY_WS_TOKEN__;
+    let __allyColaPendiente = [];
+
+    function __allyConectarWsLocal() {
+      if (!ALLY_WS_PORT || ALLY_WS_PORT === "0") return;
+      if (window.__allyWsLocal) {
+        try { window.__allyWsLocal.close(); } catch (e) {}
+      }
+      try {
+        const ws = new WebSocket("ws://127.0.0.1:" + ALLY_WS_PORT);
+        window.__allyWsLocal = ws;
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ token: ALLY_WS_TOKEN }));
+          ws.send(JSON.stringify({ cmd: "visibilidad_overlay", target: document.title || "overlay", visible: !document.hidden }));
+          const pendientes = __allyColaPendiente.splice(0, __allyColaPendiente.length);
+          for (const item of pendientes) {
+            try { ws.send(item); } catch (e) {}
+          }
+        };
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg && msg.tipo === "estado" && msg.data && typeof window.__allyActualizarEstado === "function") {
+              window.__allyActualizarEstado(msg.data);
+            }
+            if (msg && msg.tipo === "cortina") {
+                let c = document.getElementById("ally-cortina-global");
+                if (!msg.mostrar) {
+                if (c) c.style.display = "none";
+                return;
+                }
+                if (!c) {
+                c = document.createElement("div");
+                c.id = "ally-cortina-global";
+                c.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;background:#000000;z-index:2147483647;cursor:none;";
+                const despertar = (e) => {
+                    if (e && e.preventDefault) e.preventDefault();
+                    if (e && e.stopPropagation) e.stopPropagation();
+                    if (c.style.display !== "none") {
+                    c.style.display = "none";
+                    enviarComando({ cmd: "modo_descarga", val: "vistazo" });
+                    }
+                };
+                c.addEventListener("pointerdown", despertar, true);
+                c.addEventListener("touchstart", despertar, true);
+                c.addEventListener("mousedown", despertar, true);
+                c.addEventListener("click", despertar, true);
+                if (window.SteamClient && SteamClient.Input && SteamClient.Input.RegisterForControllerInputMessages) {
+                    SteamClient.Input.RegisterForControllerInputMessages((n, s, p) => {
+                    if (p && c.style.display !== "none") despertar();
+                    });
+                }
+                document.body.appendChild(c);
+                }
+                c.style.display = "block";
+            }
+          } catch (e) {}
+        };
+        ws.onclose = () => {
+          if (window.__allyWsLocal === ws) {
+            setTimeout(__allyConectarWsLocal, 800);
+          }
+        };
+        ws.onerror = () => {
+          try { ws.close(); } catch (e) {}
+        };
+      } catch (e) {}
+    }
+    __allyConectarWsLocal();
+
+
+
     function enviarComando(obj) {
         if (estado.socket_ok === false && obj && obj.cmd !== "estado" && obj.cmd !== "sfx") return;
         if (estado.alerta_termica_activa && obj && obj.cmd && obj.cmd !== "sfx" && obj.cmd !== "estado") {
@@ -898,8 +970,13 @@ try {
         if (obj.cmd !== "estado") {
             window.__allyUltimaEdicion = Date.now();
         }
-        if (typeof window.allyBridgeSend === "function") {
-            window.allyBridgeSend(JSON.stringify(obj));
+        const payloadStr = JSON.stringify(obj);
+        if (window.__allyWsLocal && window.__allyWsLocal.readyState === 1) {
+            window.__allyWsLocal.send(payloadStr);
+        } else if (window.__allyWsLocal && window.__allyWsLocal.readyState === 0) {
+            if (__allyColaPendiente.length < 25) __allyColaPendiente.push(payloadStr);
+        } else if (typeof window.allyBridgeSend === "function") {
+            window.allyBridgeSend(payloadStr);
         }
     }
 
@@ -3838,6 +3915,7 @@ try {
     if (!window.__allyVisibilityHooked) {
         window.__allyVisibilityHooked = true;
         document.addEventListener("visibilitychange", () => {
+            enviarComando({ cmd: "visibilidad_overlay", target: document.title || "overlay", visible: !document.hidden });
             if (document.hidden && window.__allyNavActivo) {
                 __allyDetenerHold();
                 const mP = document.getElementById("ally-perfil-menu");
@@ -4028,164 +4106,205 @@ try {
 })();""".replace("__JS_STRINGS_I18N__", JS_STRINGS_I18N).replace("__LANG_UI__", LANG_UI).replace("__SFX_AVAILABLE__", SFX_AVAILABLE).replace("__SFX_B64_JSON__", SFX_B64_JSON)
 
 SOCKETS_ACTIVOS = {}
-async def manejar_target(ws_url):
+PUERTO_WS_LOCAL = 0
+TOKEN_WS_LOCAL = secrets.token_hex(24)
+CLIENTES_WS_LOCAL = set()
+TARGETS_INYECTADOS = set()
+
+async def empujar_estado_ws_local(data_dict):
+    if not CLIENTES_WS_LOCAL:
+        return
+    msg = json.dumps({"tipo": "estado", "data": data_dict})
+    for cli in list(CLIENTES_WS_LOCAL):
+        try:
+            await cli.send(msg)
+        except Exception:
+            CLIENTES_WS_LOCAL.discard(cli)
+
+async def manejar_cliente_ws_local(ws):
+    autenticado = False
+    try:
+        primer_msg = await asyncio.wait_for(ws.recv(), timeout=2.5)
+        auth_data = json.loads(primer_msg)
+        if isinstance(auth_data, dict) and secrets.compare_digest(str(auth_data.get("token", "")), TOKEN_WS_LOCAL):
+            autenticado = True
+            CLIENTES_WS_LOCAL.add(ws)
+        else:
+            await ws.close(code=4001, reason="Unauthorized")
+            return
+
+        async def responder_fn(st_str):
+            try:
+                obj = json.loads(st_str) if isinstance(st_str, str) else st_str
+                await ws.send(json.dumps({"tipo": "estado", "data": obj}))
+            except Exception:
+                pass
+
+        async for raw in ws:
+            payload = json.loads(raw)
+            if isinstance(payload, str):
+                continue
+            await procesar_comando_bridge(payload, responder_fn)
+    except Exception:
+        pass
+    finally:
+        if autenticado:
+            CLIENTES_WS_LOCAL.discard(ws)
+            if not CLIENTES_WS_LOCAL:
+                OVERLAY_VISIBLE_POR_TARGET.clear()
+                await sincronizar_tactil_overlay_ws()
+
+
+async def procesar_comando_bridge(payload, responder_fn):
     global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64
+    cmd = payload.get("cmd")
+    if cmd == "estado":
+        st_raw = await asyncio.to_thread(leer_estado_str)
+        if st_raw:
+            await responder_fn(st_raw)
+    elif cmd == "perfil":
+        await ejecutar_ally_async(["perfil", str(payload.get("val", 1))])
+    elif cmd == "tdp":
+        await ejecutar_ally_async(["tdp", str(payload.get("val", 17)), str(payload.get("boost_pico", 0))])
+    elif cmd == "cpu_boost":
+        await ejecutar_ally_async(["boost", str(payload.get("val", 0))])
+    elif cmd == "bateria":
+        await ejecutar_ally_async(["bateria", str(payload.get("val", 1))])
+    elif cmd == "smt":
+        await ejecutar_ally_async(["smt", str(payload.get("val", 1))])
+    elif cmd == "gpu":
+        if payload.get("modo") == "auto":
+            await ejecutar_ally_async(["gpu", "auto"])
+        else:
+            await ejecutar_ally_async(["gpu", "manual", str(int(payload.get("val", 1800)))])
+    elif cmd == "guardar_curva":
+        pts_csv = ",".join(str(int(x)) for x in payload.get("val", []))
+        await ejecutar_ally_async(["guardar_curva", pts_csv])
+    elif cmd == "fan_auto":
+        await ejecutar_ally_async(["auto"])
+    elif cmd == "fan_ambos":
+        await ejecutar_ally_async(["ambos", str(int(payload.get("val", 50))), "guardar"])
+    elif cmd == "fan_sep":
+        await ejecutar_ally_async(["cpu_fan", str(int(payload.get("cpu", 50)))])
+        await ejecutar_ally_async(["gpu_fan", str(int(payload.get("gpu", 50)))])
+    elif cmd == "rgb":
+        modo = str(payload.get("modo", "fijo"))
+        rgb_val = payload.get("rgb") or [0, 210, 255]
+        r, g, b = [str(int(c)) for c in rgb_val]
+        br = str(int(payload.get("brillo", 80)))
+        vel = str(int(payload.get("vel", 2)))
+        await ejecutar_ally_async(["rgb", modo, r, g, b, br, "1", vel])
+    elif cmd == "vibracion":
+        val_v = str(max(10, min(100, int(payload.get("val", 100)))))
+        act_v = "1" if payload.get("activa", True) else "0"
+        prob_v = str(payload.get("probar", ""))
+        cmd_args = ["vibracion", val_v, act_v]
+        if prob_v in ("ambos", "izq", "der"):
+            cmd_args.append(prob_v)
+        await ejecutar_ally_async(cmd_args)
+    elif cmd == "sync_modos":
+        await ejecutar_ally_async(["sync_modos", str(payload.get("val", "1"))], modo="game")
+    elif cmd == "sonido_ui":
+        await ejecutar_ally_async(["sonido_ui", str(payload.get("val", "1"))], modo="game")
+    elif cmd == "proteccion_termica":
+        await ejecutar_ally_async(["proteccion_termica", str(payload.get("val", "1"))], modo="game")
+    elif cmd == "set_juego_activo":
+        aid = str(payload.get("app_id", "")).strip()
+        if aid:
+            JUEGO_ACTUAL_ID = aid
+            JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, aid)
+            await ejecutar_ally_async(["set_juego_activo", aid], modo="game")
+        else:
+            JUEGO_ACTUAL_ID = ""
+            JUEGO_ICONO_B64 = ""
+            await ejecutar_ally_async(["set_juego_activo", "none"], modo="game")
+        await responder_fn({"juego_activo_id": JUEGO_ACTUAL_ID, "juego_icono_b64": JUEGO_ICONO_B64})
+    elif cmd == "toggle_perfil_juego":
+        aid = str(payload.get("app_id", "")).strip()
+        val = "1" if payload.get("val") else "0"
+        if aid:
+            JUEGO_ACTUAL_ID = aid
+            await ejecutar_ally_async(["toggle_perfil_juego", aid, val], modo="game")
+            st_str = await asyncio.to_thread(leer_estado_str)
+            await responder_fn(st_str)
+    elif cmd == "borrar_perfil_juego":
+        aid = str(payload.get("app_id", "")).strip()
+        if aid:
+            JUEGO_ACTUAL_ID = aid
+            await ejecutar_ally_async(["borrar_perfil_juego", aid], modo="game")
+            st_str = await asyncio.to_thread(leer_estado_str)
+            await responder_fn(st_str)
+    elif cmd == "forzar_cierre_juego":
+        aid = str(payload.get("app_id", "")).strip() or JUEGO_ACTUAL_ID
+        await ejecutar_ally_async(["forzar_cierre_juego", aid], modo="game")
+    elif cmd == "sleep_timer":
+        accion = str(payload.get("accion", "set"))
+        if accion == "cancel":
+            await ejecutar_ally_async(["sleep_timer", "cancel"], modo="game")
+        else:
+            minutos = int(payload.get("minutos", 30))
+            await ejecutar_ally_async(["sleep_timer", "set", str(minutos)], modo="game")
+    elif cmd == "modo_descarga":
+        val = str(payload.get("val", "off"))
+        if val == "vistazo":
+            await asyncio.to_thread(enviar_socket_rapido, ["modo_descarga", "vistazo"])
+        elif val == "on":
+            acc = str(payload.get("accion", "suspend"))
+            await ejecutar_ally_async(["modo_descarga", "on", acc], modo="game")
+        elif val == "accion":
+            acc = str(payload.get("accion", "suspend"))
+            await ejecutar_ally_async(["modo_descarga", "accion", acc], modo="game")
+        else:
+            await ejecutar_ally_async(["modo_descarga", "off"], modo="game")
+    elif cmd == "visibilidad_overlay":
+        tgt = str(payload.get("target", "overlay")).strip()
+        vis = bool(payload.get("visible", False))
+        if any(k in tgt for k in ("QuickAccess", "MainMenu")):
+            OVERLAY_VISIBLE_POR_TARGET[tgt] = vis
+            await sincronizar_tactil_overlay_ws()
+    elif cmd == "reparar_hw":
+        sub = str(payload.get("sub", "")).strip()
+        if sub in ("tdp", "fan", "rgb"):
+            await ejecutar_ally_async(["reparar_hw", sub], modo="game")
+    elif cmd == "viaje":
+        await ejecutar_ally_async(["viaje", str(payload.get("val", 0))], modo="game")
+    elif cmd == "tactil":
+        val_t = str(payload.get("val", "1")).strip()
+        if val_t in ("0", "1", "overlay_on", "overlay_off"):
+            await ejecutar_ally_async(["tactil", val_t], modo="game")
+
+
+def construir_js_inyectable():
+    return (
+        JS_INJECT
+        .replace("__ALLY_WS_PORT__", str(PUERTO_WS_LOCAL))
+        .replace("__ALLY_WS_TOKEN__", json.dumps(TOKEN_WS_LOCAL))
+    )
+
+async def inyectar_target_oneshot(target_id, ws_url):
     if not ws_url.startswith(("ws://127.0.0.1:", "ws://localhost:")):
         return
     try:
-        async with websockets.connect(ws_url, max_size=None) as ws:
-            SOCKETS_ACTIVOS[ws_url] = ws
-            await ws.send(json.dumps({"id": 1, "method": "Runtime.enable"}))
-            await ws.send(json.dumps({"id": 2, "method": "Runtime.addBinding", "params": {"name": "allyBridgeSend"}}))
-            await ws.send(json.dumps({"id": 3, "method": "Runtime.evaluate", "params": {"expression": JS_INJECT}}))
-            asyncio.create_task(asyncio.to_thread(sincronizar_mangohud_n2))
-            async for raw in ws:
-                msg = json.loads(raw)
-                if msg.get("method") == "Runtime.bindingCalled" and msg.get("params", {}).get("name") == "allyBridgeSend":
-                    payload = json.loads(msg["params"]["payload"])
-                    if isinstance(payload, str):
-                        continue
-                    cmd = payload.get("cmd")
-                    if cmd == "estado":
-                        st_raw = await asyncio.to_thread(leer_estado_str)
-                        if st_raw:
-                            try:
-                                st_obj = json.loads(st_raw)
-                                st = json.dumps(st_obj)
-                            except Exception:
-                                st = st_raw
-                            await ws.send(json.dumps({
-                                "id": 10,
-                                "method": "Runtime.evaluate",
-                                "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(st)})"}
-                            }))
-                    elif cmd == "perfil":
-                        await ejecutar_ally_async(["perfil", str(payload.get("val", 1))])
-                    elif cmd == "tdp":
-                        await ejecutar_ally_async(["tdp", str(payload.get("val", 17)), str(payload.get("boost_pico", 0))])
-                    elif cmd == "cpu_boost":
-                        await ejecutar_ally_async(["boost", str(payload.get("val", 0))])
-                    elif cmd == "bateria":
-                        await ejecutar_ally_async(["bateria", str(payload.get("val", 1))])
-                    elif cmd == "smt":
-                        await ejecutar_ally_async(["smt", str(payload.get("val", 1))])
-                    elif cmd == "gpu":
-                        if payload.get("modo") == "auto":
-                            await ejecutar_ally_async(["gpu", "auto"])
-                        else:
-                            await ejecutar_ally_async(["gpu", "manual", str(int(payload.get("val", 1800)))])
-                    elif cmd == "guardar_curva":
-                        pts_csv = ",".join(str(int(x)) for x in payload.get("val", ()))
-                        await ejecutar_ally_async(["guardar_curva", pts_csv])
-                    elif cmd == "fan_auto":
-                        await ejecutar_ally_async(["auto"])
-                    elif cmd == "fan_ambos":
-                        await ejecutar_ally_async(["ambos", str(int(payload.get("val", 50))), "guardar"])
-                    elif cmd == "fan_sep":
-                        await ejecutar_ally_async(["cpu_fan", str(int(payload.get("cpu", 50)))])
-                        await ejecutar_ally_async(["gpu_fan", str(int(payload.get("gpu", 50)))])
-                    elif cmd == "rgb":
-                        modo = str(payload.get("modo", "fijo"))
-                        rgb_val = payload.get("rgb") or (0, 210, 255)
-                        r, g, b = [str(int(c)) for c in rgb_val]
-                        br = str(int(payload.get("brillo", 80)))
-                        vel = str(int(payload.get("vel", 2)))
-                        await ejecutar_ally_async(["rgb", modo, r, g, b, br, "1", vel])
-                    elif cmd == "vibracion":
-                        val_v = str(max(10, min(100, int(payload.get("val", 100)))))
-                        act_v = "1" if int(payload.get("activa", 1)) else "0"
-                        prob_v = str(payload.get("probar", ""))
-                        cmd_args = ["vibracion", val_v, act_v]
-                        if prob_v in ("ambos", "izq", "der"):
-                            cmd_args.append(prob_v)
-                        await ejecutar_ally_async(cmd_args)
-                    elif cmd == "sync_modos":
-                        await ejecutar_ally_async(["sync_modos", str(payload.get("val", "1"))], modo="game")
-                    elif cmd == "sonido_ui":
-                        await ejecutar_ally_async(["sonido_ui", str(payload.get("val", "1"))], modo="game")
-                    elif cmd == "proteccion_termica":
-                        await ejecutar_ally_async(["proteccion_termica", str(payload.get("val", "1"))], modo="game")
-                    elif cmd == "set_juego_activo":
-                        aid = str(payload.get("app_id", "")).strip()
-                        if aid:
-                            JUEGO_ACTUAL_ID = aid
-                            JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, aid)
-                            await ejecutar_ally_async(["set_juego_activo", aid], modo="game")
-                        else:
-                            JUEGO_ACTUAL_ID = ""
-                            JUEGO_ICONO_B64 = ""
-                            await ejecutar_ally_async(["set_juego_activo", "none"], modo="game")
-                        await ws.send(json.dumps({
-                            "id": 11,
-                            "method": "Runtime.evaluate",
-                            "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps({'juego_activo_id': JUEGO_ACTUAL_ID, 'juego_icono_b64': JUEGO_ICONO_B64})})"}
-                        }))
-
-                    elif cmd == "toggle_perfil_juego":
-                        aid = str(payload.get("app_id", "")).strip()
-                        val = "1" if payload.get("val") else "0"
-                        if aid:
-                            print("TOGGLE_OK:", aid, val, flush=True)
-                            JUEGO_ACTUAL_ID = aid
-                            await ejecutar_ally_async(["toggle_perfil_juego", aid, val], modo="game")
-                            st_str = await asyncio.to_thread(leer_estado_str)
-                            await ws.send(json.dumps({
-                                "id": 60,
-                                "method": "Runtime.evaluate",
-                                "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(st_str)})"}
-                            }))
-
-                    elif cmd == "borrar_perfil_juego":
-                        aid = str(payload.get("app_id", "")).strip()
-                        if aid:
-                            JUEGO_ACTUAL_ID = aid
-                            await ejecutar_ally_async(["borrar_perfil_juego", aid], modo="game")
-                            st_str = await asyncio.to_thread(leer_estado_str)
-                            await ws.send(json.dumps({
-                                "id": 61,
-                                "method": "Runtime.evaluate",
-                                "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(st_str)})"}
-                            }))
-
-                    elif cmd == "forzar_cierre_juego":
-                        aid = str(payload.get("app_id", "")).strip() or JUEGO_ACTUAL_ID
-                        await ejecutar_ally_async(["forzar_cierre_juego", aid], modo="game")
-
-                    elif cmd == "sleep_timer":
-                        accion = str(payload.get("accion", "set"))
-                        if accion == "cancel":
-                            await ejecutar_ally_async(["sleep_timer", "cancel"], modo="game")
-                        else:
-                            minutos = int(payload.get("minutos", 30))
-                            await ejecutar_ally_async(["sleep_timer", "set", str(minutos)], modo="game")
-                    elif cmd == "modo_descarga":
-                        val = str(payload.get("val", "off"))
-                        if val == "on":
-                            acc = str(payload.get("accion", "suspend"))
-                            await ejecutar_ally_async(["modo_descarga", "on", acc], modo="game")
-                        elif val == "accion":
-                            acc = str(payload.get("accion", "suspend"))
-                            await ejecutar_ally_async(["modo_descarga", "accion", acc], modo="game")
-                        else:
-                            await ejecutar_ally_async(["modo_descarga", "off"], modo="game")
-                    elif cmd == "reparar_hw":
-                        sub = str(payload.get("sub", "")).strip()
-                        if sub in ("tdp", "fan", "rgb"):
-                            await ejecutar_ally_async(["reparar_hw", sub], modo="game")
-                    elif cmd == "viaje":
-                        await ejecutar_ally_async(["viaje", str(payload.get("val", 0))], modo="game")
-                    elif cmd == "tactil":
-                        val_t = str(payload.get("val", "1")).strip()
-                        if val_t in ("0", "1", "overlay_on", "overlay_off"):
-                            await ejecutar_ally_async(["tactil", val_t], modo="game")
-
-
-
-
+        script_final = construir_js_inyectable()
+        async with websockets.connect(ws_url, max_size=None, open_timeout=1.5) as ws:
+            await ws.send(json.dumps({"id": 1, "method": "Page.enable"}))
+            await ws.send(json.dumps({
+                "id": 2,
+                "method": "Page.addScriptToEvaluateOnNewDocument",
+                "params": {"source": script_final}
+            }))
+            await ws.send(json.dumps({
+                "id": 3,
+                "method": "Runtime.evaluate",
+                "params": {"expression": script_final}
+            }))
+            # Esperar confirmacion minima de los 3 comandos antes de cerrar 8080
+            for _ in range(3):
+                await asyncio.wait_for(ws.recv(), timeout=1.0)
+        TARGETS_INYECTADOS.add(target_id)
     except Exception as e:
-        print("ERR_WS:", e, flush=True)
-    finally:
-        SOCKETS_ACTIVOS.pop(ws_url, None)
+        print("ERR_INJECT_ONESHOT:", e, flush=True)
+
 
 
 async def _sincronizar_huerfanos_bg():
@@ -4209,109 +4328,44 @@ def enviar_socket_rapido(args):
         pass
 
 
-_CORTINA_ULTIMO_ESTADO = False
 
 async def _enviar_js_cortina(ws_url, js_code):
-    ws = _WS_CORTINA_POOL.get(ws_url)
     try:
-        cerrado = ws is None or getattr(ws, "closed", False) or (getattr(ws, "state", None) is not None and ws.state.name != "OPEN")
-        if cerrado:
-            ws = await asyncio.wait_for(websockets.connect(ws_url), timeout=1.0)
-            _WS_CORTINA_POOL[ws_url] = ws
-        return await _cdp_eval(ws, js_code)
+        async with websockets.connect(ws_url, open_timeout=1.0) as ws:
+            return await _cdp_eval(ws, js_code)
     except Exception:
-        _WS_CORTINA_POOL.pop(ws_url, None)
-        if ws is not None:
-            try:
-                await ws.close()
-            except Exception:
-                pass
         return None
 
 
 
-async def sincronizar_cortina_steam(targets):
-    global _CORTINA_ULTIMO_ESTADO
-    mostrar = False
-    try:
-        ruta_vivo = "/run/ally-native-control/live_state.json"
-        if os.path.exists(ruta_vivo):
-            with open(ruta_vivo, "r") as f:
-                st = json.load(f)
-            mostrar = bool(st.get("modo_descarga")) and bool(st.get("pantalla_apagada"))
-    except Exception:
-        mostrar = False
-
-    if not mostrar and not _CORTINA_ULTIMO_ESTADO:
-        return
-    _CORTINA_ULTIMO_ESTADO = mostrar
-
-
-    js_cortina = (
-        "(() => {"
-        "let c = document.getElementById('ally-cortina-global');"
-        f"if ({'true' if mostrar else 'false'}) {{"
-        "if (!c) {"
-        "  c = document.createElement('div'); c.id = 'ally-cortina-global';"
-        "  c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;background:#000000;z-index:2147483647;cursor:none;';"
-        "  const despertar = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } if (c.style.display !== 'none') { c.style.display = 'none'; window.__allyVistazoPendiente = true; } };"
-        "  c.addEventListener('pointerdown', despertar, true);"
-        "  c.addEventListener('touchstart', despertar, true);"
-        "  c.addEventListener('mousedown', despertar, true);"
-        "  c.addEventListener('click', despertar, true);"
-        "  if (window.SteamClient && SteamClient.Input && SteamClient.Input.RegisterForControllerInputMessages) {"
-        "    SteamClient.Input.RegisterForControllerInputMessages((n, b, p) => { if (p && c.style.display !== 'none') despertar(); });"
-        "  }"
-        "  document.body.appendChild(c);"
-        "}"
-        "if (!window.__allyVistazoPendiente) c.style.display = 'block';"
-        "} else {"
-        "  window.__allyVistazoPendiente = false;"
-        "  if (c) c.style.display = 'none';"
-        "}"
-        "const pend = !!window.__allyVistazoPendiente;"
-        "if (pend) window.__allyVistazoPendiente = false;"
-        "return pend;"
-        "})();"
-    )
-
-    hubo_toque = False
-    for t in targets:
-        title = t.get("title", "")
-        ws_url = t.get("webSocketDebuggerUrl", "")
-        if not ws_url:
-            continue
-
-        if any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
-            res = await _enviar_js_cortina(ws_url, js_cortina)
-            if res and res.get("result", {}).get("result", {}).get("value") is True:
-                hubo_toque = True
-
-    if hubo_toque:
-        await asyncio.to_thread(enviar_socket_rapido, ["modo_descarga", "vistazo"])
-
-
-_tactil_overlay_previo = None
-async def sincronizar_tactil_overlay(targets):
+OVERLAY_VISIBLE_POR_TARGET = {}
+async def sincronizar_tactil_overlay_ws():
     global _tactil_overlay_previo
     live_st = _leer_live_state()
     if not live_st.get("soporta_tactil", False):
         return
-    overlay_abierto = False
-    js_vis = "(() => { try { return document.visibilityState === 'visible' && !document.hidden; } catch(e) { return false; } })()"
-    for t in targets:
-        title = t.get("title", "")
-        ws_url = t.get("webSocketDebuggerUrl", "")
-        if not ws_url:
-            continue
-        if any(k in title for k in ("QuickAccess", "MainMenu")):
-            res = await _enviar_js_cortina(ws_url, js_vis)
-            if res and res.get("result", {}).get("result", {}).get("value") is True:
-                overlay_abierto = True
-                break
+    overlay_abierto = any(OVERLAY_VISIBLE_POR_TARGET.values())
     if overlay_abierto != _tactil_overlay_previo:
         _tactil_overlay_previo = overlay_abierto
         await ejecutar_ally_async(["tactil", "overlay_on" if overlay_abierto else "overlay_off"])
+
+async def sincronizar_cortina_ws():
+    global CORTINA_ULTIMO_ESTADO
+    live_st = _leer_live_state()
+    mostrar = bool(live_st.get("modo_descarga")) and bool(live_st.get("pantalla_apagada"))
+    if mostrar == CORTINA_ULTIMO_ESTADO:
+        return
+    CORTINA_ULTIMO_ESTADO = mostrar
+    if not CLIENTES_WS_LOCAL:
+        return
+    msg = json.dumps({"tipo": "cortina", "mostrar": mostrar})
+    for cli in list(CLIENTES_WS_LOCAL):
+        try:
+            await cli.send(msg)
+        except Exception:
+            CLIENTES_WS_LOCAL.discard(cli)
+
+
 
 _live_state_mtime = 0
 _live_state_cache = {}
@@ -4773,6 +4827,10 @@ def detectar_gamescope_activo():
 
 async def bucle_principal():
     tareas_activas = {}
+    global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64, PUERTO_WS_LOCAL
+    servidor_ws_local = await websockets.serve(manejar_cliente_ws_local, "127.0.0.1", 0, max_size=None)
+    PUERTO_WS_LOCAL = servidor_ws_local.sockets[0].getsockname()[1]
+    print(f"ALLY-BRIDGE WS PRIVADO LISTO EN 127.0.0.1:{PUERTO_WS_LOCAL}", flush=True)
     entorno_anterior = None
     entorno_actual = "desktop"
     juego_anterior = ""
@@ -4806,23 +4864,23 @@ async def bucle_principal():
             gamescope_actual = detectar_gamescope_activo() if not en_sesion_kde else False
 
             targets = await asyncio.to_thread(obtener_targets)
-            await sincronizar_cortina_steam(targets)
-            await sincronizar_tactil_overlay(targets)
-            await sincronizar_alertas(targets, gamescope_actual)
+            await sincronizar_cortina_ws()
 
-            urls_actuales = set()
+            await sincronizar_alertas(targets, gamescope_actual)
+            ids_actuales = set()
             for t in targets:
                 title = t.get("title", "")
-                ws_url = t.get("webSocketDebuggerUrl")
-                if not ws_url:
+                ws_url = t.get("webSocketDebuggerUrl", "")
+                tid = t.get("id", "")
+                if not ws_url or not tid:
                     continue
                 if any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
-                    urls_actuales.add(ws_url)
-                    if ws_url not in tareas_activas or tareas_activas[ws_url].done():
-                        tareas_activas[ws_url] = asyncio.create_task(manejar_target(ws_url))
+                    ids_actuales.add(tid)
+                    if tid not in TARGETS_INYECTADOS:
+                        if tid not in tareas_activas or tareas_activas[tid].done():
+                            tareas_activas[tid] = asyncio.create_task(inyectar_target_oneshot(tid, ws_url))
 
-            entorno_actual = "game" if (urls_actuales or gamescope_actual) else "desktop"
-
+            entorno_actual = "game" if (ids_actuales or gamescope_actual) else "desktop"
 
             # Se dispara si cambió el entorno O si acaba de cerrarse la sesión de gamescope
             if entorno_actual != entorno_anterior or (gamescope_anterior is True and not gamescope_actual):
@@ -4830,6 +4888,8 @@ async def bucle_principal():
 
                 if entorno_actual == "desktop":
                     await ejecutar_ally_async(["set_juego_activo", "none"], "desktop")
+                    OVERLAY_VISIBLE_POR_TARGET.clear()
+                    await sincronizar_tactil_overlay_ws()
                     await asyncio.sleep(1.8)
                     await ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual)
                 else:
@@ -4845,22 +4905,14 @@ async def bucle_principal():
                 JUEGO_ACTUAL_ID = juego_actual
                 JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, juego_actual) if juego_actual else ""
                 await ejecutar_ally_async(["set_juego_activo", juego_actual or "none"], entorno_actual)
-                for ws_url in list(tareas_activas.keys()):
-                    ws = SOCKETS_ACTIVOS.get(ws_url)
-                    if ws:
-                        try:
-                            await ws.send(json.dumps({
-                                "id": 99,
-                                "method": "Runtime.evaluate",
-                                "params": {"expression": f"window.__allyActualizarEstado && window.__allyActualizarEstado({json.dumps(json.dumps({'juego_activo_id': juego_actual, 'juego_icono_b64': JUEGO_ICONO_B64}))})"}
-                            }))
-                        except Exception:
-                            pass
+                await empujar_estado_ws_local({"juego_activo_id": juego_actual, "juego_icono_b64": JUEGO_ICONO_B64})
 
 
-            for url in list(tareas_activas.keys()):
-                if url not in urls_actuales or tareas_activas.get(url).done():
-                    tareas_activas.pop(url, None)
+
+            for tid in list(tareas_activas.keys()):
+                if tid not in ids_actuales or tareas_activas[tid].done():
+                    tareas_activas.pop(tid, None)
+            TARGETS_INYECTADOS.intersection_update(ids_actuales)
 
             gamescope_anterior = gamescope_actual
         except Exception as e:
