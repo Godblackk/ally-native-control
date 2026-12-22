@@ -4908,17 +4908,9 @@ async def bucle_principal():
             ids_actuales = set()
             for t in targets:
                 title = t.get("title", "")
-                ws_url = t.get("webSocketDebuggerUrl", "")
                 tid = t.get("id", "")
-                if not ws_url or not tid:
-                    continue
-                if any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
+                if tid and any(k in title for k in ("QuickAccess", "MainMenu", "Big Picture")):
                     ids_actuales.add(tid)
-                    necesita_inyectar = (tid not in TARGETS_INYECTADOS) or (not CLIENTES_WS_LOCAL and (ahora_iny - _ultimo_intento_inyect) >= 4)
-                    if necesita_inyectar:
-                        if tid not in tareas_activas or tareas_activas[tid].done():
-                            _ultimo_intento_inyect = ahora_iny
-                            tareas_activas[tid] = asyncio.create_task(inyectar_target_oneshot(tid, ws_url))
 
             entorno_actual = "game" if (ids_actuales or gamescope_actual) else "desktop"
 
@@ -4938,6 +4930,21 @@ async def bucle_principal():
 
             if entorno_actual == "game":
                 asyncio.create_task(asyncio.to_thread(sincronizar_mangohud_n2))
+
+            for t in targets:
+                title = t.get("title", "")
+                ws_url = t.get("webSocketDebuggerUrl", "")
+                tid = t.get("id", "")
+                if not ws_url or not tid:
+                    continue
+                if tid in ids_actuales:
+                    necesita_inyectar = (tid not in TARGETS_INYECTADOS) or (not CLIENTES_WS_LOCAL and (ahora_iny - _ultimo_intento_inyect) >= 4.0)
+                    if necesita_inyectar:
+                        if tid not in tareas_activas or tareas_activas[tid].done():
+                            _ultimo_intento_inyect = ahora_iny
+                            tareas_activas[tid] = asyncio.create_task(inyectar_target_oneshot(tid, ws_url))
+
+
 
             juego_actual = await asyncio.to_thread(detectar_appid_en_proc) if entorno_actual == "game" else ""
             if juego_actual != juego_anterior:
