@@ -183,7 +183,7 @@
 * **🌐 Automatic Multi-Language Support:**
   * Automatically detects your system language and adapts both the Desktop and Game Mode interfaces into **Spanish, English, Portuguese, French, German, Japanese, and Simplified Chinese** *(defaulting to **English** for any other language)*.
 * **🔒 `sudo`-less Background Daemon & Smart Protection:**
-  * **Instant Response (`Unix Domain Socket`):** Direct in-memory IPC (`< 1 ms`) via a dedicated `allycontrol` group without spawning `sudo` processes on every slider change.
+  * **Instant Response & `SO_PEERCRED` Hardening (`Unix Domain Socket`):** Direct in-memory IPC (`< 1 ms`) via a dedicated `allycontrol` group with kernel peer credential validation (`PID`, `UID`, `GID`, and process command line), without spawning `sudo` on every slider change.
   * **AC Charger & System Profile Persistence:** Automatically detects AC plug/unplug events or external ACPI profile overrides and immediately restores both your **TDP limit** and **custom fan curve/speed**.
 * **Hardened `s2idle` Suspend, Shutdown (`SIGTERM`) & Adaptive Boot:** 
   * Safely unloads gyroscope modules (`bmi323_i2c` / `bmi260_i2c` / `inv_icm42600_i2c`) prior to suspend to prevent I2C bus lockups when moving the device, dynamically detects RGB USB re-enumerations upon wakeup (`_PREV_RGB_INO`), and resets manual GPU caps and fans on shutdown (`Before=shutdown.target`).
