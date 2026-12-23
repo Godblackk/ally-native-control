@@ -212,20 +212,8 @@ if [ -r /sys/devices/system/cpu/cpufreq/boost ]; then
     fi
 fi
 
-# 7. Cuidado de Batería (80%)
-bat_json=""
-bat_path=$(echo /sys/class/power_supply/BAT*/charge_control_end_threshold | awk '{print $1}')
-if [ -r "$bat_path" ]; then
-    read -r bat_val < "$bat_path"
-    if [ "$bat_val" -le 85 ] 2>/dev/null || [[ "$raw_daemon" == *'"modo_viaje": true'* ]]; then
-        bat_json=', "bateria_80": true'
-    else
-        bat_json=', "bateria_80": false'
-    fi
-fi
 
-
-# 7b. SMT (Multihilo)
+# 7. SMT (Multihilo)
 smt_json=', "smt_soporta": false'
 if [ -r /sys/devices/system/cpu/smt/control ]; then
     read -r smt_val < /sys/devices/system/cpu/smt/control
@@ -312,6 +300,18 @@ fi
 
 # 10. Salida JSON completa (hardware en vivo + configuración guardada)
 raw_daemon=$(</run/ally-native-control/live_state.json) 2>/dev/null || raw_daemon="{}"
+
+# 11. Cuidado de Batería (80%)
+bat_json=""
+bat_path=$(echo /sys/class/power_supply/BAT*/charge_control_end_threshold | awk '{print $1}')
+if [ -r "$bat_path" ]; then
+    read -r bat_val < "$bat_path"
+    if [ "$bat_val" -le 85 ] 2>/dev/null || [[ "$raw_daemon" == *'"modo_viaje": true'* ]]; then
+        bat_json=', "bateria_80": true'
+    else
+        bat_json=', "bateria_80": false'
+    fi
+fi
 
 slp_act="false"
 [[ "$raw_daemon" == *'"sleep_activo": true'* ]] && slp_act="true"

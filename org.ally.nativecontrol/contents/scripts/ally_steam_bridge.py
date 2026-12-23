@@ -2061,6 +2061,8 @@ try {
         };
 
         let nodoSeleccionado = 0;
+        let nodoArrastrado = -1;
+
 
         function dibujarGraficaCurva() {
             if (!svgCurva) return;
@@ -2069,7 +2071,9 @@ try {
             const ancho = x1 - x0, alto = y1 - y0;
             const coordX = (i) => x0 + (ancho * i) / 7;
             const coordY = (pct) => y1 - (alto * Math.max(0, Math.min(100, pct))) / 100;
-            const tieneFoco = Boolean(window.__allyEditandoGrafica);
+            const tieneFoco = Boolean(window.__allyEditandoGrafica) || nodoArrastrado !== -1;
+
+
 
             let svg = "";
             for (let p = 0; p <= 100; p += 20) {
@@ -2193,7 +2197,6 @@ try {
         }
 
         if (svgCurva) {
-            let nodoArrastrado = -1;
             const aplicarDesdePuntero = (ev) => {
                 const rect = svgCurva.getBoundingClientRect();
                 const relX = ((ev.clientX - rect.left) / rect.width) * 300;
@@ -2214,12 +2217,21 @@ try {
             };
             svgCurva.onpointerdown = (ev) => {
                 nodoArrastrado = -1;
+                window.__allyUltimaEdicion = Date.now();
                 svgCurva.setPointerCapture(ev.pointerId);
                 aplicarDesdePuntero(ev);
             };
+            svgCurva.onpointerdown = (ev) => {
+                nodoArrastrado = -1;
+                window.__allyUltimaEdicion = Date.now();
+                svgCurva.setPointerCapture(ev.pointerId);
+                aplicarDesdePuntero(ev);
+                dibujarGraficaCurva();
+            };
             svgCurva.onpointermove = (ev) => { if (nodoArrastrado !== -1) aplicarDesdePuntero(ev); };
-            svgCurva.onpointerup = () => { nodoArrastrado = -1; };
-            svgCurva.onpointercancel = () => { nodoArrastrado = -1; };
+            svgCurva.onpointerup = () => { if (nodoArrastrado !== -1) { nodoArrastrado = -1; window.__allyUltimaEdicion = Date.now(); dibujarGraficaCurva(); } };
+            svgCurva.onpointercancel = () => { if (nodoArrastrado !== -1) { nodoArrastrado = -1; window.__allyUltimaEdicion = Date.now(); dibujarGraficaCurva(); } };
+
         }
 
         const slidersFan = Array.from(box.querySelectorAll(".ally-pt"));
@@ -2580,7 +2592,19 @@ try {
             };
         }
 
-
+        // Protección global anti-rebote para todos los sliders (<input type="range">) en Gamescope
+        ["pointerdown", "input", "pointerup", "pointercancel"].forEach((evt) => {
+            box.addEventListener(evt, (ev) => {
+            if (ev.target && ev.target.matches && ev.target.matches('input[type="range"]')) {
+                window.__allyUltimaEdicion = Date.now();
+            }
+            }, true);
+        });
+        box.addEventListener("pointermove", (ev) => {
+            if (ev.buttons > 0 && ev.target && ev.target.matches && ev.target.matches('input[type="range"]')) {
+            window.__allyUltimaEdicion = Date.now();
+            }
+        }, true);
 
         return box;
     }

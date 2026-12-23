@@ -185,8 +185,7 @@
 * **🔒 `sudo`-less Background Daemon & Smart Protection:**
   * **Instant Response & `SO_PEERCRED` Hardening (`Unix Domain Socket`):** Direct in-memory IPC (`< 1 ms`) via a dedicated `allycontrol` group with kernel peer credential validation (`PID`, `UID`, `GID`, and process command line), without spawning `sudo` on every slider change.
   * **AC Charger & System Profile Persistence:** Automatically detects AC plug/unplug events or external ACPI profile overrides and immediately restores both your **TDP limit** and **custom fan curve/speed**.
-* **Hardened `s2idle` Suspend, Shutdown (`SIGTERM`) & Adaptive Boot:** 
-  * Safely unloads gyroscope modules (`bmi323_i2c` / `bmi260_i2c` / `inv_icm42600_i2c`) prior to suspend to prevent I2C bus lockups when moving the device, dynamically detects RGB USB re-enumerations upon wakeup (`_PREV_RGB_INO`), and resets manual GPU caps and fans on shutdown (`Before=shutdown.target`).
+  * **Hardened `s2idle` Suspend, Shutdown (`SIGTERM`) & Adaptive Boot:** Safely unloads gyroscope modules (`bmi323_i2c` / `bmi260_i2c` / `inv_icm42600_i2c`) prior to suspend to prevent I2C bus lockups when moving the device, dynamically detects RGB USB re-enumerations upon wakeup (`_PREV_RGB_INO`), and resets manual GPU caps and fans on shutdown (`Before=shutdown.target`).
 * **🛡️ Active Thermal Protection (`≥ 90 °C`):** 
   * Dedicated global toggle in the Game Mode QAM (grouped alongside the UI sound control) that monitors APU temperature in real time. If temperature reaches or exceeds **90 °C** for 3 seconds, it triggers **2 short haptic pulses**, flashes the **shield icon in red**, temporarily sets active joystick RGB rings to **fast red breathing**, **disables CPU Boost**, and switches the active profile (per-game, general, or both when *Synced*) to the **Turbo fan curve**, restoring RGB lighting once cooled to **≤ 83 °C** or yielding control immediately (`0 ms`) upon any manual adjustment.
 * **📥 Download Mode (Game Mode):**

@@ -39,7 +39,7 @@ PlasmoidItem {
     property int vibPct: 100
     property bool socketOk: true
     property bool daemonOk: true
-
+    property bool arrastrandoControl: false
     property string hwTdp: "ok"
     property string hwFan: "ok"
     property string hwRgb: "ok"
@@ -270,7 +270,7 @@ PlasmoidItem {
                     if (info.bat_pct !== undefined) root.batPct = info.bat_pct
                     if (info.bat_watts !== undefined) root.batWatts = info.bat_watts
                     if (info.bat_tiempo !== undefined) root.batTiempo = info.bat_tiempo
-                    if (!root.bloqueadoSync) {
+                    if (!root.bloqueadoSync && !root.arrastrandoControl) {
                         if (info.tdp !== undefined) root.tdpWatts = info.tdp
                         if (info.tdp_manual !== undefined) root.tdpManual = info.tdp_manual
                         if (info.perfil !== undefined) {
@@ -379,7 +379,7 @@ PlasmoidItem {
 
     Timer {
         interval: (root.hwTdp === "reparando" || root.hwFan === "reparando" || root.hwRgb === "reparando") ? 400 : (root.expanded ? 1000 : (root.cpuTemp >= 80 ? 2500 : 8000))
-        running: (root.visible || root.expanded) && !root.bloqueadoSync
+        running: (root.visible || root.expanded) && !root.bloqueadoSync && !root.arrastrandoControl
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -863,8 +863,12 @@ PlasmoidItem {
                                     root.tdpWatts = Math.round(value)
                                     if (root.tdpWatts < 25) root.tdpBoost = false
                                 }
-                                onPressedChanged: if (!pressed) {
-                                    root.aplicarTodoEnergia()
+                                onPressedChanged: {
+                                    root.arrastrandoControl = pressed
+                                    root.pausarSync()
+                                    if (!pressed) {
+                                        root.aplicarTdpEnergia()
+                                    }
                                 }
                             }
                             RowLayout {
@@ -989,9 +993,12 @@ PlasmoidItem {
                                     pausarSync()
                                     root.gpuMaxMhz = Math.round(value / 100) * 100
                                 }
-                                onPressedChanged: if (!pressed) {
+                                onPressedChanged: {
+                                    root.arrastrandoControl = pressed
                                     pausarSync()
-                                    ejecutarComando("gpu manual " + root.gpuMaxMhz)
+                                    if (!pressed) {
+                                        ejecutarComando("gpu_manual " + root.gpuMaxMhz)
+                                    }
                                 }
                             }
                             Item {
@@ -1158,11 +1165,15 @@ PlasmoidItem {
                                 PlasmaComponents.Slider {
                                     Layout.fillWidth: true
                                     from: 0; to: 100; stepSize: 5
-                                    value: root.velAmbos
+                                    value: pressed ? value : root.velAmbos
                                     onMoved: { pausarSync(); root.velAmbos = value }
-                                    onPressedChanged: if (!pressed) {
-                                        guardarConfig()
-                                        ejecutarComando("ambos " + root.velAmbos + " guardar")
+                                    onPressedChanged: {
+                                        root.arrastrandoControl = pressed
+                                        pausarSync()
+                                        if (!pressed) {
+                                            guardarConfig()
+                                            ejecutarComando("ambos " + root.velAmbos + " guardar")
+                                        }
                                     }
                                 }
                             }
@@ -1179,11 +1190,14 @@ PlasmoidItem {
                                 PlasmaComponents.Slider {
                                     Layout.fillWidth: true
                                     from: 0; to: 100; stepSize: 5
-                                    value: root.velCpu
+                                    value: pressed ? value : root.velCpu
                                     onMoved: { pausarSync(); root.velCpu = value }
-                                    onPressedChanged: if (!pressed) ejecutarComando("cpu_fan " + root.velCpu)
+                                    onPressedChanged: {
+                                        root.arrastrandoControl = pressed
+                                        pausarSync()
+                                        if (!pressed) ejecutarComando("cpu_fan " + root.velCpu)
+                                    }
                                 }
-
                                 RowLayout {
                                     Layout.fillWidth: true
                                     PlasmaComponents.Label { text: "GPU Fan"; font.pointSize: 9; Layout.fillWidth: true }
@@ -1192,9 +1206,13 @@ PlasmoidItem {
                                 PlasmaComponents.Slider {
                                     Layout.fillWidth: true
                                     from: 0; to: 100; stepSize: 5
-                                    value: root.velGpu
-                                    onMoved:  { pausarSync(); root.velGpu = value }
-                                    onPressedChanged: if (!pressed) ejecutarComando("gpu_fan " + root.velGpu)
+                                    value: pressed ? value : root.velGpu
+                                    onMoved: { pausarSync(); root.velGpu = value }
+                                    onPressedChanged: {
+                                        root.arrastrandoControl = pressed
+                                        pausarSync()
+                                        if (!pressed) ejecutarComando("gpu_fan " + root.velGpu)
+                                    }
                                 }
                             }
                         }
@@ -1443,9 +1461,15 @@ PlasmoidItem {
                                                             if (!nodoSlider.pressed) nodoSlider.value = root.curvaPuntos[index]
                                                         }
                                                     }
-                                                    onMoved: root.actualizarPuntoCurva(index, value)
-                                                    onPressedChanged: if (!pressed) root.aplicarCurva()
-
+                                                    onMoved: {
+                                                        root.pausarSync()
+                                                        root.actualizarPuntoCurva(index, value)
+                                                    }
+                                                    onPressedChanged: {
+                                                        root.arrastrandoControl = pressed
+                                                        root.pausarSync()
+                                                        if (!pressed) root.aplicarCurva()
+                                                    }
                                                     Rectangle {
                                                         anchors.horizontalCenter: parent.horizontalCenter
                                                         y: 7
@@ -1482,7 +1506,7 @@ PlasmoidItem {
                                                             color: "#3daee9"
                                                             PlasmaComponents.Label {
                                                                 anchors.centerIn: parent
-                                                                text: root.curvaPuntos[index] + "%"
+                                                                text: Math.round(nodoSlider.value) + "%"
                                                                 font.pointSize: 7
                                                                 font.bold: true
                                                                 color: "#ffffff"
@@ -1538,7 +1562,11 @@ PlasmoidItem {
                                                 root.pausarSync()
                                                 root.actualizarPuntoCurva(index, value)
                                             }
-                                            onPressedChanged: if (!pressed) root.aplicarCurva()
+                                            onPressedChanged: {
+                                                root.arrastrandoControl = pressed
+                                                root.pausarSync()
+                                                if (!pressed) root.aplicarCurva()
+                                            }
                                         }
                                         PlasmaComponents.Label {
                                             text: root.curvaPuntos[index] + "%"
@@ -1691,15 +1719,20 @@ PlasmoidItem {
                                 PlasmaComponents.Slider {
                                     Layout.fillWidth: true
                                     from: 5; to: 100; stepSize: 5
-                                    value: Math.max(5, root.rgbBrillo)
+                                    value: pressed ? value : Math.max(5, root.rgbBrillo)
                                     onMoved: {
+                                        root.pausarSync()
                                         root.rgbBrillo = value
                                         root.aplicarRgbEnVivo()
                                     }
-                                    onPressedChanged: if (!pressed) {
-                                        timerRgbLive.stop()
-                                        root.rgbBrilloPrevio = root.rgbBrillo
-                                        root.aplicarRgb()
+                                    onPressedChanged: {
+                                        root.arrastrandoControl = pressed
+                                        root.pausarSync()
+                                        if (!pressed) {
+                                            timerRgbLive.stop()
+                                            root.rgbBrilloPrevio = root.rgbBrillo
+                                            root.aplicarRgb()
+                                        }
                                     }
                                 }
                             }
@@ -1721,9 +1754,16 @@ PlasmoidItem {
                                 PlasmaComponents.Slider {
                                     Layout.fillWidth: true
                                     from: 1; to: 3; stepSize: 1
-                                    value: root.rgbVel
-                                    onMoved: root.rgbVel = value
-                                    onPressedChanged: if (!pressed) root.aplicarRgb()
+                                    value: pressed ? value : root.rgbVel
+                                    onMoved: {
+                                        root.pausarSync()
+                                        root.rgbVel = value
+                                    }
+                                    onPressedChanged: {
+                                        root.arrastrandoControl = pressed
+                                        root.pausarSync()
+                                        if (!pressed) root.aplicarRgb()
+                                    }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -1785,12 +1825,17 @@ PlasmoidItem {
                                         PlasmaComponents.Slider {
                                             Layout.fillWidth: true; Layout.preferredHeight: 18
                                             from: 0; to: 255; stepSize: 5
-                                            value: root[modelData.prop]
+                                            value: pressed ? value : root[modelData.prop]
                                             onMoved: {
+                                                root.pausarSync()
                                                 root[modelData.prop] = value
                                                 root.aplicarRgbEnVivo()
                                             }
-                                            onPressedChanged: if (!pressed) root.aplicarRgb()
+                                            onPressedChanged: {
+                                                root.arrastrandoControl = pressed
+                                                root.pausarSync()
+                                                if (!pressed) root.aplicarRgb()
+                                            }
                                         }
                                         PlasmaComponents.Label { text: root[modelData.prop]; font.pointSize: 8; Layout.preferredWidth: 24; horizontalAlignment: Text.AlignRight }
                                     }
@@ -1834,7 +1879,7 @@ PlasmoidItem {
                                 enabled: root.vibActiva
                                 opacity: root.vibActiva ? 1.0 : 0.45
                                 from: 10; to: 100; stepSize: 5
-                                value: Math.max(10, root.vibPct)
+                                value: pressed ? value : Math.max(10, root.vibPct)
 
                                 property int valorAlEmpezar: Math.max(10, root.vibPct)
                                 property bool movidoPorTecla: false
@@ -1868,13 +1913,15 @@ PlasmoidItem {
                                 }
 
                                 onPressedChanged: {
+                                    root.arrastrandoControl = pressed
+                                    pausarSync()
                                     if (pressed) {
                                         if (!movidoPorTecla) valorAlEmpezar = value
                                     } else {
                                         if (movidoPorTecla) return
-                                        if (value !== valorAlEmpezar) {
-                                            root.aplicarVibracion("ambos")
-                                        }
+                                            if (value !== valorAlEmpezar) {
+                                                root.aplicarVibracion("ambos")
+                                            }
                                     }
                                 }
                             }

@@ -16,6 +16,7 @@ import time
 import struct
 import select
 import re
+import copy
 
 
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
@@ -788,14 +789,14 @@ def cargar_estado_sistema():
     try:
         mtime = os.stat(CONFIG_SISTEMA).st_mtime_ns
         if _CFG_CACHE is not None and mtime == _CFG_MTIME_NS:
-            datos = json.loads(json.dumps(_CFG_CACHE))
+            datos = copy.deepcopy(_CFG_CACHE)
         else:
             with open(CONFIG_SISTEMA, "r", encoding="utf-8") as f:
                 leido = json.load(f)
                 if isinstance(leido, dict):
-                    _CFG_CACHE = json.loads(json.dumps(leido))
+                    _CFG_CACHE = copy.deepcopy(leido)
                     _CFG_MTIME_NS = mtime
-                    datos = json.loads(json.dumps(leido))
+                    datos = copy.deepcopy(leido)
     except Exception:
         datos = {}
 
@@ -1987,7 +1988,22 @@ def vigilar_hardware():
 
     while DEMONIO_ACTIVO:
         t_wall_antes = time.time()
-        intervalo_tick = 1.0 if (MODO_DESCARGA_ACTIVO or SLEEP_FIN_MONOTONIC is not None or ALERTA_TERMICA_ACTIVA) else 2.0
+        rgb_dinamico = (
+            _cache_cfg_data is not None
+            and _cache_cfg_data.get("rgb_activo", True)
+            and _cache_cfg_data.get("rgb_modo") in ("bateria", "temp", "hora")
+            and int(_cache_cfg_data.get("rgb_brillo", 80)) > 0
+        )
+        en_juego_prot = (
+            MODO_ACTUAL == "game"
+            and (_cache_cfg_data is None or bool(_cache_cfg_data.get("proteccion_termica", True)))
+        )
+        if MODO_DESCARGA_ACTIVO or SLEEP_FIN_MONOTONIC is not None or ALERTA_TERMICA_ACTIVA or en_juego_prot:
+            intervalo_tick = 1.0
+        elif rgb_dinamico or MODO_VIAJE_ACTIVO:
+            intervalo_tick = 2.0
+        else:
+            intervalo_tick = 4.0
         time.sleep(intervalo_tick)
         if time.time() - t_wall_antes > 6.0:
             SLEEP_FIN_MONOTONIC = None
@@ -2113,7 +2129,7 @@ def vigilar_hardware():
                         cancelar_alerta_termica(restaurar=True)
                 elif not ESPERAR_ENFRIAMIENTO_MANUAL:
                     if temp_actual >= 90:
-                        SEGUNDOS_SOBRE_90 += int(intervalo_tick)
+                        SEGUNDOS_SOBRE_90 += intervalo_tick
                         if SEGUNDOS_SOBRE_90 >= 3:
                             activar_alerta_termica(st)
                     else:
