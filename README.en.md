@@ -166,7 +166,7 @@
   * Full controller navigation using either the built-in handheld controls or external gamepads.
   * **Instant QAM Mounting (`0 ms`) & Zero-Flicker Telemetry:** Background pre-mounting inside the QAM with single-shot injection, an authenticated ephemeral local WebSocket, and embedded initial hardware state from the very first frame.
 * **🎮 Isolated Per-Game Profiles (`perfiles_juegos`):**
-  * Automatically detects the active Steam title (ignoring helper launchers such as Rockstar, EA, or Ubisoft) and stores independent TDP, CPU, GPU, fan curve, RGB, vibration, and **per-game touchscreen lock (`i2c_hid_acpi`)** settings per game.
+  * Automatically detects the active Steam title (ignoring helper launchers such as Rockstar, EA, or Ubisoft) and stores independent TDP, CPU, GPU, fan curve, RGB, vibration, and **per-game touchscreen lock (`i2c_hid_acpi`)** settings right from game launch, with automatic touch unlock whenever the Steam overlay, **Virtual Keyboard**, or modal text-input dialogs are open.
   * Safe QAM sub-section (`A` lands directly on the `ON/OFF` toggle, `B` exits) with a dynamic `Applying...` indicator tied to real hardware confirmation plus a `1 s` anti-spam guard.
 * **🔊 Native UI Sound Effects (Steam Deck UI):**
     * Instantly plays official Steam Big Picture sound effects when navigating, switching tabs, adjusting sliders, or reaching limits, featuring a quick persistent global mute button (`sonido_ui`) that survives reboots, shutdowns, and suspend cycles, powered by a new native audio engine without external processes for instant feedback.
@@ -193,7 +193,7 @@
   * Dims the display after **15 seconds** of inactivity (when no external monitors are connected) and wakes immediately on touch or button press so you can check progress.
   * Automatically detects when Steam finishes downloading (with a 60-second grace period), protects battery life by suspending at **15%** when unplugged, and lets you choose the final action: **Suspend**, **Shut Down**, or **Do Nothing**.
 * **⏳ Sleep Timer & Force Close Game:**
-  * **Sleep Timer:** Schedule automatic system suspend directly from the QAM after a chosen interval, featuring a live countdown and visual warning before sleeping.
+  * **Sleep / Power-Off Timer:** Schedule either automatic system **suspend** or **power off** directly from the QAM via a two-step popover (`30m / 60m / 90m` → `Suspend` / `Power Off`), featuring a blue/red color-coded countdown, a 1-minute visual warning, and automatic mutual cancellation with Download Mode.
   * **Force Close Game:** Quickly and safely terminate frozen or unresponsive games in Steam without leaving Game Mode.
 * **🩺 Hardware Self-Diagnostics & Hot-Repair (`TDP`, `Fans`, `RGB`):**
   * Passively monitors the availability of each kernel subsystem (`asus-armoury`, `asus_custom_fan_curve`, and the HID RGB/vibration endpoint) with zero extra battery overhead in both **Desktop Mode** and **Game Mode (QAM)**.

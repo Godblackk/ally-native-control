@@ -609,6 +609,8 @@ def _obtener_textos_alertas():
                 "thermal_body": _clave("toast_thermal_body"),
                 "sleep_title": _clave("toast_sleep_title"),
                 "sleep_body": _clave("toast_sleep_body"),
+                "poweroff_title": _clave("toast_poweroff_title"),
+                "poweroff_body": _clave("toast_poweroff_body"),
             }
     return {
         "thermal_title": "toast_thermal_title",
@@ -1366,9 +1368,19 @@ try {
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
                     </button>
                     <div id="ally-sleep-popover">
-                        <button class="ally-sleep-opt" data-min="30" style="background: #233447; border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer;">30m</button>
-                        <button class="ally-sleep-opt" data-min="60" style="background: #233447; border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer;">60m</button>
-                        <button class="ally-sleep-opt" data-min="90" style="background: #233447; border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer;">90m</button>
+                        <div id="ally-sleep-step-mins" style="display:flex; gap:4px; width:100%;">
+                            <button class="ally-sleep-opt" data-min="30" style="flex:1; background:#233447; border:1px solid rgba(255,255,255,0.15); color:#fff; border-radius:4px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer;">30m</button>
+                            <button class="ally-sleep-opt" data-min="60" style="flex:1; background:#233447; border:1px solid rgba(255,255,255,0.15); color:#fff; border-radius:4px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer;">60m</button>
+                            <button class="ally-sleep-opt" data-min="90" style="flex:1; background:#233447; border:1px solid rgba(255,255,255,0.15); color:#fff; border-radius:4px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer;">90m</button>
+                        </div>
+                        <div id="ally-sleep-step-act" style="display:none; gap:4px; width:100%;">
+                            <button class="ally-sleep-act" data-act="suspend" title="Suspender" style="flex:1; display:flex; align-items:center; justify-content:center; background:rgba(102,192,244,0.20); border:1px solid #66c0f4; color:#66c0f4; border-radius:4px; padding:4px 8px; height:24px; cursor:pointer;">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                            </button>
+                            <button class="ally-sleep-act" data-act="poweroff" title="Apagar" style="flex:1; display:flex; align-items:center; justify-content:center; background:rgba(239,68,68,0.18); border:1px solid rgba(239,68,68,0.55); color:#f87171; border-radius:4px; padding:4px 8px; height:24px; cursor:pointer;">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                            </button>
+                        </div>
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px;">
@@ -2359,27 +2371,54 @@ try {
 
         const btnSleepEl = box.querySelector("#ally-btn-sleep");
         const sleepPopEl = box.querySelector("#ally-sleep-popover");
+        const sleepStepMinsEl = box.querySelector("#ally-sleep-step-mins");
+        const sleepStepActEl = box.querySelector("#ally-sleep-step-act");
+        if (window._allySleepMinSel === undefined) window._allySleepMinSel = 30;
+
+        const mostrarPasoSleepMins = () => {
+            if (sleepStepActEl) sleepStepActEl.style.display = "none";
+            if (sleepStepMinsEl) sleepStepMinsEl.style.display = "flex";
+        };
+
+        const mostrarPasoSleepAct = () => {
+            if (sleepStepMinsEl) sleepStepMinsEl.style.display = "none";
+            if (sleepStepActEl) sleepStepActEl.style.display = "flex";
+        };
 
         if (btnSleepEl && sleepPopEl) {
             btnSleepEl.onclick = () => {
                 if (sleepAplicando) return;
                 if (estado.sleep_activo) {
                     sleepPopEl.style.display = "none";
+                    window._allySleepMinSel = 30;
+                    mostrarPasoSleepMins();
                     iniciarTransicionSleep(false);
                     enviarComando({ cmd: "sleep_timer", accion: "cancel" });
                 } else {
-                    sleepPopEl.style.display = (sleepPopEl.style.display === "flex") ? "none" : "flex";
+                    const abriendo = !__allyEsEditable(sleepPopEl);
+                    window._allySleepMinSel = 30;
+                    sleepPopEl.style.display = abriendo ? "flex" : "none";
+                    mostrarPasoSleepMins();
                 }
-                reproducirSfx("on");
             };
             sleepPopEl.querySelectorAll(".ally-sleep-opt").forEach(opt => {
                 opt.onclick = () => {
                     if (sleepAplicando) return;
-                    const mins = parseInt(opt.dataset.min || "30", 10);
+                    window._allySleepMinSel = parseInt(opt.dataset.min || "30", 10);
+                    mostrarPasoSleepAct();
+                };
+            });
+            sleepPopEl.querySelectorAll(".ally-sleep-act").forEach(actBtn => {
+                actBtn.onclick = () => {
+                    if (sleepAplicando) return;
+                    const minsElegidos = window._allySleepMinSel || 30;
+                    const accionFin = (actBtn.dataset.act === "poweroff") ? "poweroff" : "suspend";
+                    estado.sleep_accion = accionFin;
                     sleepPopEl.style.display = "none";
+                    window._allySleepMinSel = 30;
+                    mostrarPasoSleepMins();
                     iniciarTransicionSleep(true);
-                    enviarComando({ cmd: "sleep_timer", accion: "set", minutos: mins });
-                    reproducirSfx("on");
+                    enviarComando({ cmd: "sleep_timer", accion: "set", minutos: minsElegidos, accion_fin: accionFin });
                 };
             });
         }
@@ -2860,15 +2899,20 @@ try {
                 }, 1000);
             }
             btnSleep.classList.toggle("ally-sleep-running", slpOn && !sleepAplicando);
+            const esApagarSleep = (estado.sleep_accion === "poweroff");
+            const bgSleepActivo = esApagarSleep ? "rgba(239, 68, 68, 0.22)" : "rgba(102, 192, 244, 0.22)";
+            const bdSleepActivo = esApagarSleep ? "#ef4444" : "#66c0f4";
+            const fgSleepActivo = esApagarSleep ? "#fca5a5" : "#ffffff";
+
             if (sleepAplicando) {
                 btnSleep.style.pointerEvents = "none";
                 btnSleep.style.opacity = "0.75";
                 btnSleep.style.width = "24px";
                 btnSleep.style.minWidth = "24px";
-                btnSleep.innerHTML = '<span class="ally-spin-hourglass">⏳</span>';
-                btnSleep.style.background = "rgba(102, 192, 244, 0.22)";
-                btnSleep.style.borderColor = "#66c0f4";
-                btnSleep.style.color = "#ffffff";
+                btnSleep.innerHTML = `<span class="ally-spin-hourglass">⏳</span>`;
+                btnSleep.style.background = bgSleepActivo;
+                btnSleep.style.borderColor = bdSleepActivo;
+                btnSleep.style.color = fgSleepActivo;
             } else if (slpOn) {
                 const remSec = Number(estado.sleep_restante_seg || 0);
                 const minsRest = Math.ceil(remSec / 60);
@@ -2882,9 +2926,9 @@ try {
                 btnSleep.style.letterSpacing = "-0.4px";
                 btnSleep.textContent = `${minsRest}m`;
                 btnSleep.title = t("cancel_timer");
-                btnSleep.style.background = "rgba(102, 192, 244, 0.22)";
-                btnSleep.style.borderColor = "#66c0f4";
-                btnSleep.style.color = "#ffffff";
+                btnSleep.style.background = bgSleepActivo;
+                btnSleep.style.borderColor = bdSleepActivo;
+                btnSleep.style.color = fgSleepActivo;
 
                 if (remSec <= 5) {
                     btnSleep.classList.remove("ally-sleep-blink-1", "ally-sleep-blink-2");
@@ -3696,6 +3740,14 @@ try {
             reproducirSfx("nav");
             return;
         }
+        const mSleepNav = document.getElementById("ally-sleep-popover");
+        if (mSleepNav && __allyEsEditable(mSleepNav) && (accion === "LEFT" || accion === "RIGHT")) {
+            const idxM = (__allyElFoco && items.includes(__allyElFoco)) ? items.indexOf(__allyElFoco) : 0;
+            const sigM = (idxM + (accion === "RIGHT" ? 1 : -1) + items.length) % items.length;
+            __allyEnfocarElemento(items[sigM]);
+            reproducirSfx("nav");
+            return;
+        }
         let idx = (__allyElFoco && items.includes(__allyElFoco)) ? items.indexOf(__allyElFoco) : -1;
         if (idx < 0) {
             const bs = document.getElementById("ally-btn-sync-modos");
@@ -3714,7 +3766,27 @@ try {
                 if (nView) nView.style.display = "flex";
             }
             const mSleep = document.getElementById("ally-sleep-popover");
-            if (mSleep) mSleep.style.display = "none";
+            if (mSleep && __allyEsEditable(mSleep)) {
+                const stepAct = document.getElementById("ally-sleep-step-act");
+                const stepMins = document.getElementById("ally-sleep-step-mins");
+                if (stepAct && __allyEsEditable(stepAct)) {
+                    stepAct.style.display = "none";
+                    if (stepMins) {
+                        stepMins.style.display = "flex";
+                        const minSel = window._allySleepMinSel || 30;
+                        const optPrev = stepMins.querySelector(`.ally-sleep-opt[data-min="${minSel}"]`)
+                            || stepMins.querySelector(".ally-sleep-opt");
+                        if (optPrev) __allyEnfocarElemento(optPrev);
+                    }
+                    reproducirSfx("back");
+                    return;
+                }
+                mSleep.style.display = "none";
+                const bSleep = document.getElementById("ally-btn-sleep");
+                if (bSleep) __allyEnfocarElemento(bSleep);
+                reproducirSfx("back");
+                return;
+            }
             const mHw = document.getElementById("ally-hw-popover");
             if (mHw && __allyEsEditable(mHw)) {
                 hwMenuAbierto = false;
@@ -3834,6 +3906,28 @@ try {
                         const actual = mV.querySelector(`.ally-curva-vista-opt[data-vista="${vActual}"]`) || mV.querySelector(".ally-curva-vista-opt");
                         if (actual) { __allyEnfocarElemento(actual); return; }
                     }
+                    const mSleep = document.getElementById("ally-sleep-popover");
+                    if (mSleep && __allyEsEditable(mSleep)) {
+                        const stepAct = document.getElementById("ally-sleep-step-act");
+                        const stepMins = document.getElementById("ally-sleep-step-mins");
+                        if (stepAct && __allyEsEditable(stepAct)) {
+                            const btnSusp = stepAct.querySelector('.ally-sleep-act[data-act="suspend"]');
+                            if (btnSusp) __allyEnfocarElemento(btnSusp);
+                            return;
+                        }
+                        if (stepMins && __allyEsEditable(stepMins)) {
+                            const minSel = window._allySleepMinSel || 30;
+                            const optMin = stepMins.querySelector(`.ally-sleep-opt[data-min="${minSel}"]`)
+                                || stepMins.querySelector(".ally-sleep-opt");
+                            if (optMin) __allyEnfocarElemento(optMin);
+                            return;
+                        }
+                    }
+                    if (act && act.classList && act.classList.contains("ally-sleep-act")) {
+                        const bSleep = document.getElementById("ally-btn-sleep");
+                        if (bSleep && __allyEsEditable(bSleep)) { __allyEnfocarElemento(bSleep); return; }
+                    }
+
                     if (act && act.classList && act.classList.contains("ally-curva-vista-opt")) { const t = document.getElementById("ally-row-curva-vista"); if (__allyEsEditable(t)) { __allyEnfocarElemento(t); return; } }
                     if (act && act.classList && act.classList.contains("ally-fan-modo-opt")) { const t = document.getElementById("ally-row-fan-modo"); if (__allyEsEditable(t)) { __allyEnfocarElemento(t); return; } }
 
@@ -4076,6 +4170,7 @@ try {
                 if (nuevo.soporta_vib !== undefined) estado.soporta_vib = nuevo.soporta_vib;
                 if (nuevo.modelo) estado.modelo = nuevo.modelo;
                 if (nuevo.sleep_activo !== undefined) estado.sleep_activo = nuevo.sleep_activo;
+                if (nuevo.sleep_accion !== undefined) estado.sleep_accion = nuevo.sleep_accion;
                 if (nuevo.sleep_restante_seg !== undefined) estado.sleep_restante_seg = nuevo.sleep_restante_seg;
                 if (!dlAplicando) {
                     if (nuevo.modo_descarga !== undefined) estado.modo_descarga = nuevo.modo_descarga;
@@ -4315,7 +4410,10 @@ async def procesar_comando_bridge(payload, responder_fn):
             await ejecutar_ally_async(["sleep_timer", "cancel"], modo="game")
         else:
             minutos = int(payload.get("minutos", 30))
-            await ejecutar_ally_async(["sleep_timer", "set", str(minutos)], modo="game")
+            accion_fin = str(payload.get("accion_fin", "suspend"))
+            if accion_fin not in ("suspend", "poweroff"):
+                accion_fin = "suspend"
+            await ejecutar_ally_async(["sleep_timer", "set", str(minutos), accion_fin], modo="game")
     elif cmd == "modo_descarga":
         val = str(payload.get("val", "off"))
         if val == "vistazo":
@@ -4406,6 +4504,65 @@ async def _enviar_js_cortina(ws_url, js_code):
     except Exception:
         return None
 
+
+
+_teclado_virtual_previo = False
+async def sincronizar_teclado_virtual_ws(targets):
+    global _teclado_virtual_previo
+    live_st = _leer_live_state()
+    if not live_st.get("soporta_tactil", False):
+        return
+    tactil_activo = bool(live_st.get("tactil", True)) and bool(live_st.get("tactil_hw", True))
+    if tactil_activo and not _teclado_virtual_previo:
+        return
+
+    ws_candidatos = []
+    for t in targets:
+        if t.get("type") != "page":
+            continue
+        titulo = t.get("title", "")
+        ws_url = t.get("webSocketDebuggerUrl")
+        if not ws_url:
+            continue
+        if "Big Picture" in titulo or "MainMenu" in titulo or "QuickAccess" in titulo:
+            ws_candidatos.append((0 if "Big Picture" in titulo else 1, ws_url))
+
+    ws_candidatos.sort(key=lambda x: x[0])
+
+    kb_visible = False
+    js_check_kb = """(() => {
+        const els = document.querySelectorAll('[class*="Layout_"]');
+        for (const el of els) {
+            const cls = String(el.className || '');
+            if (!cls.includes('Layout_') || !cls.includes('DefaultTheme')) continue;
+            const r = el.getBoundingClientRect();
+            const st = window.getComputedStyle(el);
+            if (r.width > 400 && r.height > 140 && r.top >= 150 && st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity || '1') > 0.2) {
+                return true;
+            }
+        }
+        const modals = document.querySelectorAll('[role="dialog"], [class*="ModalPosition"], [class*="DialogContent"]');
+        for (const m of modals) {
+            if (!m.querySelector('input')) continue;
+            const r = m.getBoundingClientRect();
+            const st = window.getComputedStyle(m);
+            if (r.width > 300 && r.height > 120 && st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity || '1') > 0.2) {
+                return true;
+            }
+        }
+        return false;
+    })()"""
+    for _, ws_url in ws_candidatos:
+        res = await _enviar_js_cortina(ws_url, js_check_kb)
+        val = res.get("result", {}).get("result", {}).get("value", False) if isinstance(res, dict) else False
+        if bool(val):
+            kb_visible = True
+            break
+
+    if kb_visible != _teclado_virtual_previo:
+        _teclado_virtual_previo = kb_visible
+        OVERLAY_VISIBLE_POR_TARGET["__VirtualKeyboard__"] = kb_visible
+        await sincronizar_tactil_overlay_ws()
 
 CORTINA_ULTIMO_ESTADO = None
 _tactil_overlay_previo = None
@@ -4854,15 +5011,16 @@ async def sincronizar_alertas(targets, en_modo_juego=False):
     elif not termica_activa:
         _alerta_termica_previa = False
 
-    # 2. Alerta de Temporizador de Sueño <= 60s (azul - ignorada si salta térmica)
+    # 2. Alerta de Temporizador de Sueño <= 60s (azul suspender / rojo apagar - ignorada si salta térmica)
     if sleep_activo and 0 < sleep_restante <= 60:
         if not _alerta_sueno_enviada:
             _alerta_sueno_enviada = True
             if not termica_activa and _banner_prioridad_activa < 2:
+                es_apagar = (str(live.get("sleep_accion", "suspend")) == "poweroff")
                 disparar_banner_steam(
-                    TEXTOS_ALERTAS["sleep_title"],
-                    TEXTOS_ALERTAS["sleep_body"],
-                    "#1d4ed8",
+                    TEXTOS_ALERTAS["poweroff_title"] if es_apagar else TEXTOS_ALERTAS["sleep_title"],
+                    TEXTOS_ALERTAS["poweroff_body"] if es_apagar else TEXTOS_ALERTAS["sleep_body"],
+                    "#dc2626" if es_apagar else "#1d4ed8",
                     prioridad=1,
                     sfx_clave="toast",
                 )
@@ -4898,7 +5056,7 @@ def detectar_gamescope_activo():
 
 async def bucle_principal():
     tareas_activas = {}
-    global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64, PUERTO_WS_LOCAL
+    global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64, PUERTO_WS_LOCAL, _tactil_overlay_previo
     servidor_ws_local = await websockets.serve(manejar_cliente_ws_local, "127.0.0.1", 0, max_size=None)
     PUERTO_WS_LOCAL = servidor_ws_local.sockets[0].getsockname()[1]
     print(f"ALLY-BRIDGE WS PRIVADO LISTO EN 127.0.0.1:{PUERTO_WS_LOCAL}", flush=True)
@@ -4936,7 +5094,7 @@ async def bucle_principal():
 
             targets = await asyncio.to_thread(obtener_targets)
             await sincronizar_cortina_ws()
-
+            await sincronizar_teclado_virtual_ws(targets)
             await sincronizar_alertas(targets, gamescope_actual)
 
             ahora_iny = time.monotonic()
@@ -4986,6 +5144,11 @@ async def bucle_principal():
                 juego_anterior = juego_actual
                 JUEGO_ACTUAL_ID = juego_actual
                 await ejecutar_ally_async(["set_juego_activo", juego_actual or "none"], entorno_actual)
+                if juego_actual and juego_actual != "none":
+                    global _tactil_overlay_previo
+                    OVERLAY_VISIBLE_POR_TARGET.clear()
+                    _tactil_overlay_previo = None
+                    await sincronizar_tactil_overlay_ws()
                 st_juego = await asyncio.to_thread(leer_estado_str)
                 if st_juego:
                     await empujar_estado_ws_local(json.loads(st_juego))

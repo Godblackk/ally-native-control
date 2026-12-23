@@ -102,6 +102,8 @@ var STRINGS = {
         touchscreen: "Pantalla Táctil",
         hw_locked_desc: "Este módulo no pudo recuperarse tras 2 intentos y quedó bloqueado. Reinicia el equipo para restablecerlo.",
         travel_info_active: "Carga completa temporal activada: cargará al 100 % por única vez y se volverá a activar el cuidado de batería al desenchufar.",
+        toast_poweroff_title: "Temporizador de Apagado",
+        toast_poweroff_body: "La consola se apagará en 1 minuto.",
         hw_incompatible_desc: "No se detectó hardware compatible de ROG Ally o el kernel cambió las rutas de control."
     },
     en: {
@@ -205,6 +207,8 @@ var STRINGS = {
         touchscreen: "Touchscreen",
         hw_locked_desc: "This module could not recover after 2 attempts and has been locked. Reboot the device to restore it.",
         travel_info_active: "Temporary full charge enabled: it will charge to 100% once and re-enable battery care when unplugged.",
+        toast_poweroff_title: "Power Off Timer",
+        toast_poweroff_body: "Console will shut down in 1 minute.",
         hw_incompatible_desc: "Compatible ROG Ally hardware was not detected or the kernel changed control paths."
     },
     pt: {
@@ -308,6 +312,8 @@ var STRINGS = {
         touchscreen: "Tela Sensível",
         hw_locked_desc: "Este módulo não pôde ser recuperado após 2 tentativas e foi bloqueado. Reinicie o sistema para restaurá-lo.",
         travel_info_active: "Carga completa temporária ativada: carregará até 100% uma única vez e o cuidado da bateria será reativado ao desconectar.",
+        toast_poweroff_title: "Temporizador de Desligamento",
+        toast_poweroff_body: "O console desligará em 1 minuto.",
         hw_incompatible_desc: "Hardware compatível do ROG Ally não detectado ou o kernel alterou os caminhos de controle."
     },
     fr: {
@@ -411,6 +417,8 @@ var STRINGS = {
         touchscreen: "Écran tactile",
         hw_locked_desc: "Ce module n'a pas pu être restauré après 2 tentatives et a été verrouillé. Redémarrez l'appareil pour le rétablir.",
         travel_info_active: "Charge complète temporaire activée : charge à 100 % une seule fois et réactivation de la protection de batterie au débranchement.",
+        toast_poweroff_title: "Minuterie d'arrêt",
+        toast_poweroff_body: "La console s'éteindra dans 1 minute.",
         hw_incompatible_desc: "Matériel ROG Ally compatible non détecté ou chemins de contrôle modifiés par le noyau."
     },
     de: {
@@ -514,6 +522,8 @@ var STRINGS = {
         touchscreen: "Touchscreen",
         hw_locked_desc: "Dieses Modul konnte nach 2 Versuchen nicht wiederhergestellt werden und wurde gesperrt. Starten Sie das Gerät neu, um es zurückzusetzen.",
         travel_info_active: "Temporäre Vollladung aktiviert: Lädt einmalig auf 100 % und aktiviert den Akkuschutz beim Abziehen wieder.",
+        toast_poweroff_title: "Ausschalt-Timer",
+        toast_poweroff_body: "Die Konsole wird in 1 Minute heruntergefahren.",
         hw_incompatible_desc: "Kompatible ROG Ally-Hardware nicht erkannt oder Kernel-Steuerungspfade geändert."
     },
     ja: {
@@ -617,6 +627,8 @@ var STRINGS = {
         touchscreen: "タッチパネル",
         hw_locked_desc: "このモジュールは2回の復旧試行後も回復せずロックされました。元に戻すには再起動してください。",
         travel_info_active: "一時的なフル充電が有効：1回のみ100%まで充電し、ケーブルを抜くとバッテリーケアが自動的に再有効化されます。",
+        toast_poweroff_title: "シャットダウンタイマー",
+        toast_poweroff_body: "1分後に本体の電源が切れます。",
         hw_incompatible_desc: "対応するROG Allyハードウェアが検出されないか、カーネルの制御パスが変更されました。"
     },
     zh: {
@@ -720,6 +732,8 @@ var STRINGS = {
         touchscreen: "触控屏幕",
         hw_locked_desc: "该模块在尝试恢复 2 次后仍失败，现已锁定。请重启设备以恢复正常。",
         travel_info_active: "临时充满电已启用：仅本次充至 100%，拔下电源后将自动恢复电池养护限制。",
+        toast_poweroff_title: "定时关机",
+        toast_poweroff_body: "主机将在 1 分钟后关机。",
         hw_incompatible_desc: "未检测到兼容的 ROG Ally 硬件，或内核已更改控制路径。"
     }
 };

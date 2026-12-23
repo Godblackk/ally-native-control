@@ -166,7 +166,7 @@
   * Manejo completo de la interfaz con mandos, tanto los integrados de la consola como mandos externos.
   * **Montaje Instantáneo (`0 ms`) y Telemetría sin Parpadeos:** Pre-montaje en segundo plano dentro del QAM con inyección de un solo disparo, canal WebSocket efímero autenticado y estado inicial incrustado desde el primer fotograma.
 * **🎮 Perfiles Aislados por Juego (`perfiles_juegos`):**
-  * Detecta automáticamente el juego activo en Steam (ignorando launchers auxiliares como Rockstar, EA o Ubisoft) y permite guardar configuraciones independientes de TDP, CPU, GPU, ventiladores, RGB, vibración y **bloqueo de pantalla táctil por juego (`i2c_hid_acpi`)** por cada título.
+  * Detecta automáticamente el juego activo en Steam (ignorando launchers auxiliares como Rockstar, EA o Ubisoft) y permite guardar configuraciones independientes de TDP, CPU, GPU, ventiladores, RGB, vibración y **bloqueo de pantalla táctil por juego (`i2c_hid_acpi`)** desde el inicio de la partida, con reactivación automática al abrir el menú rápido, el **teclado virtual de Steam** o los cuadros modales de texto.
   * Subsección segura en el QAM (`A` entra directo al interruptor `ON/OFF`, `B` sale) con indicador dinámico `Aplicando...` ligado a la confirmación real del hardware más un margen anti-spam de `1 s`.
 * **🔊 Sonidos Nativos de Interfaz (Steam Deck UI):**
   * Reproduce de forma instantánea los efectos de sonido oficiales de Steam Big Picture al navegar, cambiar pestañas, ajustar deslizadores o alcanzar topes, con botón rápido de silencio global persistente (`sonido_ui`) que sobrevive a reinicios, apagados y suspensiones, impulsado por un nuevo motor de audio nativo sin procesos externos para una respuesta instantánea.
@@ -193,7 +193,7 @@
   * Oscurece la pantalla tras **15 segundos** sin tocarla (si no hay monitores externos conectados) y despierta al instante al tocar la pantalla o pulsar cualquier botón para revisar el progreso.
   * Detecta automáticamente cuándo terminan las descargas en Steam (esperando 60 segundos de margen), protege la batería suspendiendo al llegar al **15%** sin cargador y permite elegir la acción final: **Suspender**, **Apagar** o **No hacer nada**.
 * **⏳ Temporizador de Sueño y Cierre Forzado de Juegos:**
-  * **Temporizador de Sueño (`Sleep Timer`):** Programa desde el panel rápido (QAM) la suspensión automática de la consola tras el tiempo elegido, con cuenta atrás en tiempo real y aviso visual antes de suspender.
+  * **Temporizador de Suspensión / Apagado (`Sleep Timer`):** Programa desde el panel rápido (QAM) la **suspensión** o el **apagado** automático de la consola mediante un selector en dos pasos (`30m / 60m / 90m` → `Suspender` / `Apagar`), con cuenta atrás diferenciada en azul o rojo, aviso visual a 1 minuto y cancelación mutua con Modo Descarga.
   * **Cerrar Juego Forzadamente:** Permite terminar de forma rápida y segura aquellos juegos que se quedan trabados o congelados en Steam sin salir de Modo Juego.
 * **🩺 Autodiagnóstico de Hardware y Reparación en Caliente (`TDP`, `Ventiladores`, `RGB`):**
   * Monitoriza de forma pasiva y sin consumo extra de batería la disponibilidad real de cada subsistema del kernel (`asus-armoury`, `asus_custom_fan_curve` y endpoint HID RGB/vibración) tanto en **Modo Escritorio** como en **Modo Juego (QAM)**.

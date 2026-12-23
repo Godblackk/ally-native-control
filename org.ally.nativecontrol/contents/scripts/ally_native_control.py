@@ -38,6 +38,7 @@ SEGUNDOS_SOBRE_90 = 0
 ESPERAR_ENFRIAMIENTO_MANUAL = False
 SNAPSHOT_PRE_ALERTA = {}
 SLEEP_FIN_MONOTONIC = None
+SLEEP_ACCION_FIN = "suspend"
 MODO_DESCARGA_ACTIVO = False
 DESCARGA_ACCION_FIN = "suspend"
 PANTALLA_APAGADA_ACTUAL = False
@@ -484,9 +485,10 @@ def leer_estado():
             datos["sync_modos"] = sync
             datos["proteccion_termica"] = bool(cfg.get("proteccion_termica", True))
             datos["alerta_termica_activa"] = bool(ALERTA_TERMICA_ACTIVA)
-            rem_sleep = max(0, int(round(SLEEP_FIN_MONOTONIC - time.monotonic()))) if SLEEP_FIN_MONOTONIC is not None else 0
-            datos["sleep_activo"] = bool(SLEEP_FIN_MONOTONIC is not None and rem_sleep > 0)
+            rem_sleep = max(0, int(SLEEP_FIN_MONOTONIC - time.monotonic())) if SLEEP_FIN_MONOTONIC is not None else 0
+            datos["sleep_activo"] = (SLEEP_FIN_MONOTONIC is not None and rem_sleep > 0)
             datos["sleep_restante_seg"] = rem_sleep
+            datos["sleep_accion"] = SLEEP_ACCION_FIN if datos["sleep_activo"] else "suspend"
             datos["modo_descarga"] = bool(MODO_DESCARGA_ACTIVO)
             datos["modo_viaje"] = bool(MODO_VIAJE_ACTIVO)
             datos["descarga_accion_fin"] = str(DESCARGA_ACCION_FIN)
@@ -829,7 +831,7 @@ def volcar_estado_vivo_ram():
         datos = {
             "sleep_activo": bool(SLEEP_FIN_MONOTONIC is not None and restante > 0),
             "sleep_restante_seg": restante,
-            "sleep_accion": "suspend",
+            "sleep_accion": SLEEP_ACCION_FIN if (SLEEP_FIN_MONOTONIC is not None and restante > 0) else "suspend",
             "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
             "descarga_accion_fin": DESCARGA_ACCION_FIN,
             "pantalla_apagada": bool(PANTALLA_APAGADA_ACTUAL),
@@ -1659,8 +1661,9 @@ def desactivar_modo_descarga(restaurar=True):
 
 
 def activar_modo_descarga():
-    global MODO_DESCARGA_ACTIVO, SLEEP_FIN_MONOTONIC, ULTIMO_VISTAZO_TS, DESCARGA_CONTEO_VACIO
+    global MODO_DESCARGA_ACTIVO, SLEEP_FIN_MONOTONIC, SLEEP_ACCION_FIN, DESCARGA_FIN_MONOTONIC, DESCARGA_ACCION_FIN, DESCARGA_SIN_RED_DESDE, DESCARGA_MEMORIA_INICIAL, ULTIMO_VISTAZO_TS
     SLEEP_FIN_MONOTONIC = None
+    SLEEP_ACCION_FIN = "suspend"
     MODO_DESCARGA_ACTIVO = True
     DESCARGA_CONTEO_VACIO = 0
     ULTIMO_VISTAZO_TS = time.monotonic()
@@ -2025,9 +2028,18 @@ def vigilar_hardware():
         try:
             # 1. Sleep timer normal
             if SLEEP_FIN_MONOTONIC is not None and time.monotonic() >= SLEEP_FIN_MONOTONIC:
+                accion = SLEEP_ACCION_FIN
                 SLEEP_FIN_MONOTONIC = None
-                subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                continue
+                SLEEP_ACCION_FIN = "suspend"
+                preparar_hardware_suspension()
+                volcar_estado_vivo_ram()
+                try:
+                    if accion == "poweroff":
+                        subprocess.Popen(["systemctl", "poweroff"])
+                    else:
+                        subprocess.Popen(["systemctl", "suspend"])
+                except Exception:
+                    pass
 
             # 2. Ciclo de Modo Descarga activo
             if MODO_DESCARGA_ACTIVO:
@@ -2530,15 +2542,23 @@ def ejecutar_cli():
         sys.exit(0)
 
     elif comando == "sleep_timer" and args:
+        global SLEEP_FIN_MONOTONIC, SLEEP_ACCION_FIN
         sub = args[0]
         if sub == "cancel":
             SLEEP_FIN_MONOTONIC = None
+            SLEEP_ACCION_FIN = "suspend"
+            volcar_estado_vivo_ram()
         elif sub == "set" and len(args) > 1:
-            mins = max(1, int(args[1]))
-            if MODO_DESCARGA_ACTIVO:
-                desactivar_modo_descarga(restaurar=True)
-            SLEEP_FIN_MONOTONIC = time.monotonic() + (mins * 60)
-        sys.exit(0)
+            try:
+                mins = max(1, int(args[1]))
+                accion = args[2] if (len(args) > 2 and args[2] in ("suspend", "poweroff")) else "suspend"
+                if MODO_DESCARGA_ACTIVO:
+                    desactivar_modo_descarga()
+                SLEEP_ACCION_FIN = accion
+                SLEEP_FIN_MONOTONIC = time.monotonic() + (mins * 60)
+                volcar_estado_vivo_ram()
+            except Exception:
+                pass
 
     elif comando == "forzar_cierre_juego":
         aid = args[0] if args else ""
