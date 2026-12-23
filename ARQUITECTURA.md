@@ -22,9 +22,9 @@ El proyecto está dividido en tres capas desacopladas para garantizar seguridad,
   - Inyecta la pestaña en `QuickAccess` y gestiona la navegación con mando (`D-Pad`, `A`, `B`, `LB`, `RB`, botones `Steam` y `QAM`).
   - Lee telemetría ligera mediante `estado.sh` y envía órdenes directamente al socket Unix `/run/ally-native-control.sock` sin `sudo`.
 - **Demonio privilegiado de hardware (`ally_native_control.py --daemon` — `/etc/ally-native-control/`, `root:root`):**
-  - Expone el **Unix Domain Socket** `/run/ally-native-control.sock` (`root:allycontrol`, permisos `0660`) con validación estricta de comandos mediante lista blanca y bloqueo de concurrencia (`CMD_LOCK`).
-  - Incluye un **hilo vigilante unificado (`vigilar_hardware`)** que actualiza los modos RGB dinámicos por sensor (`temp`, `bateria`, `hora`) e intercepta cambios externos de corriente AC o `power-profiles-daemon` para restaurar tanto el **TDP/perfil** como la **curva/velocidad de ventiladores**.
-  - Lee y escribe atributos en `sysfs` (`asus-armoury`, `hwmon`, `cpufreq`, `power_supply`) y envía tramas HID de 64 bytes por `/dev/hidraw*` para la iluminación RGB.
+  - Expone el **Unix Domain Socket** `/run/ally-native-control.sock` (`root:allycontrol`, permisos `0660`) con validación estricta de comandos mediante lista blanca, bloqueo de concurrencia (`CMD_LOCK`) e inspección de credenciales del kernel (`SO_PEERCRED` verificando `PID`, `UID`, `GID` y `/proc/<PID>/cmdline` para aceptar únicamente procesos autorizados).
+  - Incluye un **hilo vigilante unificado (`vigilar_hardware`)** que actualiza los modos RGB dinámicos por sensor (`temp`, `bateria`, `hora`), restaura automáticamente el umbral de batería al `80 %` al desconectar el cargador AC tras usar la carga temporal al `100 %`, e intercepta cambios externos de corriente AC o `power-profiles-daemon` para restaurar tanto el **TDP/perfil** como la **curva/velocidad de ventiladores**.
+  - Lee y escribe atributos en `sysfs` (`asus-armoury`, `hwmon`, `cpufreq`, `power_supply`, `i2c_hid_acpi`) y envía tramas HID de 64 bytes por `/dev/hidraw*` para la iluminación RGB.
   - Persiste la configuración de forma atómica en `/etc/ally-native-control.json` y restaura los ajustes en arranque (`boot`) y al despertar de suspensión (`systemd-sleep`).
 - **Protección Térmica Activa (`≥ 90 °C`):** 
   - Monitorea la temperatura de la APU en Modo Juego / Big Picture cuando `proteccion_termica` está habilitada. Al sostener `≥ 90 °C` durante 3 ticks consecutivos, emite 2 pulsos `EV_FF`, activa la bandera `/run/ally-native-control/alerta_termica`, fuerza respiración roja en LEDs encendidos, desactiva `CPU Boost` (`boost: false`) y aplica la curva Turbo (`[30, 45, 60, 75, 90, 100, 100, 100]`) de forma persistente sobre el perfil activo mediante `guardar_estado_sistema()`. Al descender a `≤ 83 °C` (o ante cualquier comando manual / cambio de contexto), limpia la alerta al instante y restaura el estado RGB previo.
@@ -37,7 +37,7 @@ El proyecto está dividido en tres capas desacopladas para garantizar seguridad,
   - **Inmunidad en Suspensión (`SUSPENDIENDO_SISTEMA`):** Al ejecutarse `preparar_hardware_suspension()`, se congela el rastreo de salud para evitar falsos positivos mientras el kernel restablece `pwm1_enable = 2` y desconecta el bus USB, reactivándose tras la reanudación en `_hilo_restaurar_rgb_wake()`.
   - **Recuperación Aislada en Caliente:** Expone el comando `reparar_hw <tdp|fan|rgb>` en el socket Unix para relanzar únicamente el hilo del subsistema afectado (`_hilo_reparar_subsistema`) con exclusión mutua (`_SALUD_LOCK` / `_RGB_LOCK`), aplicando un límite de `2` intentos (`HW_INTENTOS`) y timeout de `8 s` antes de escalar el estado de `"alerta"` a `"error"` crítico.
 - **Kernel Linux (≥ 6.13) y firmware:** 
-  - `/sys/class/firmware-attributes/asus-armoury/`, `/sys/class/hwmon/`, `/dev/hidraw*` y ACPI.
+  - `/sys/class/firmware-attributes/asus-armoury/`, `/sys/class/hwmon/`, `/dev/hidraw*`, `/sys/bus/i2c/drivers/i2c_hid_acpi/` y ACPI.
 
 ---
 
@@ -47,7 +47,6 @@ El proyecto está dividido en tres capas desacopladas para garantizar seguridad,
 * **`RC72LA` / `Ally X` (ROG Ally X) y `RC71L` / `Ally` (ROG Ally Z1 / Z1 Extreme):** Rango TDP de `7W` a **`25W` en batería** y hasta **`30W` conectado a corriente AC**, reloj GPU dinámico (`800–2700 MHz` en Z1E / Ally X, `800–2500 MHz` en Z1) y control RGB + vibración háptica habilitados.
 * **ASUS ROG Xbox Ally (`RC73YA`, Ryzen Z2 A):** Rango TDP hasta `20W` (`24W` Boost), reloj GPU dinámico (`400–1800 MHz`); oculta automáticamente las secciones de RGB y vibración cuando el kernel no expone dichos nodos HID.
 * **ASUS ROG Xbox Ally X (`RC73XA`, Ryzen AI Z2 Extreme):** Rango TDP hasta `35W`, reloj GPU dinámico (`800–2900 MHz`); adapta automáticamente la interfaz según los nodos HID disponibles en el kernel.
-
 
 ### 2.2. Perfiles de Energía, TDP, Boost y Batería (`sysfs`)
 * **Perfil ACPI:** `/sys/firmware/acpi/platform_profile` (`low-power` / `quiet`, `balanced`, `performance`).
@@ -59,7 +58,6 @@ El proyecto está dividido en tres capas desacopladas para garantizar seguridad,
 * **Cuidado de Batería (80%):** `/sys/class/power_supply/BAT0/charge_control_end_threshold` (`80` o `100`).
 * **Multi-Hilo de CPU (SMT):** `/sys/devices/system/cpu/smt/control` (`on` / `off`).
 * **Frecuencia Máxima de GPU (iGPU):** `/sys/class/drm/card*/device/pp_od_clk_voltage` (escritura de límite superior `s 1 <MHz>` + confirmación `c` en rango dinámico `800–2700 MHz`, o restauración automática `r` + `c`).
-
 
 ### 2.3. Curvas Térmicas de Ventiladores (`asus_custom_fan_curve`)
 Localiza dinámicamente el nodo `hwmon` cuyo atributo `name` corresponde a `asus_custom_fan_curve`:
@@ -80,15 +78,20 @@ Detecta dinámicamente `/sys/bus/hid/devices/*0B05*/vibration_intensity`:
 * **Escalado hardware (`0–64`):** Convierte el porcentaje de la interfaz (`10%–100%`, o `0%` cuando está desactivado) a la escala nativa del MCU (`round(pct * 64 / 100)`), escribiendo `<izq> <der>` en `vibration_intensity` y confirmando el cambio con `1` en `apply_all`.
 * **Pulso háptico de prueba (`EV_FF`):** Al soltar el deslizador o reactivar la vibración, el demonio emite un pulso breve proporcional (`FF_RUMBLE`, `160–180 ms`) directamente sobre los dispositivos `/dev/input/event*` con soporte Force Feedback para sentir la potencia real en tiempo real.
 
+### 2.6. Control de Pantalla Táctil por Juego (`i2c_hid_acpi`)
+Identifica dinámicamente al iniciar el demonio el nodo del digitalizador táctil en `/sys/bus/i2c/devices/` (`ELAN` / `NVTK` bajo `i2c_hid_acpi`):
+* **Aislamiento por `AppID` (`perfiles_juegos`):** Permite desactivar la pantalla táctil (`"touchscreen": false`) de forma exclusiva en juegos individuales mediante escritura en `/sys/bus/i2c/drivers/i2c_hid_acpi/unbind`, evitando toques accidentales durante partidas sin afectar el escritorio ni otros títulos.
+* **Reglas de reactivación automática (Fail-safe):** Ejecuta `bind` automáticamente al cerrar el juego, al cambiar a un título sin bloqueo táctil o dentro de `preparar_hardware_suspension()` antes de entrar en `s2idle`.
+
 ---
 
 ## 3. Puente con Steam Gaming Mode (`ally_steam_bridge.py`)
 
-### 3.1. Inyección vía CEF (Chromium Embedded Framework)
-Steam en modo *Big Picture / Gamescope* expone una interfaz de depuración local en `http://127.0.0.1:8080`. El servicio de usuario `ally-steam-bridge.service` realiza los siguientes pasos:
-1. Consulta los targets activos buscando la ventana `QuickAccess` (el menú lateral QAM que se despliega con el botón `···`).
-2. Abre una conexión WebSocket persistente contra el `webSocketDebuggerUrl` de `QuickAccess`.
-3. Inyecta un contenedor aislado (`#ally-center-qam-section`) con estilos encapsulados y un enlace bidireccional (`Runtime.addBinding` / `allyBridgeSend`) que envía los comandos desde la interfaz hacia Python.
+### 3.1. Inyección One-Shot vía CEF y WebSocket Dinámico
+Para evitar tráfico constante sobre el depurador remoto de Chromium (`127.0.0.1:8080`), el servicio `ally-steam-bridge.service` separa la inyección del canal de datos:
+1. **Servidor WebSocket efímero autenticado:** Levanta un servidor local en `127.0.0.1` sobre un puerto dinámico asignado por el kernel (`puerto 0`) protegido por un token aleatorio de sesión generado en memoria.
+2. **Prioridad de perfil e inyección única (`Runtime.evaluate`):** Al entrar en Modo Juego, prioriza de forma asíncrona la aplicación del perfil activo (`aplicar_modo`) antes de consultar `QuickAccess`, ejecuta una inyección única con margen anti-bombardeo (`4.0 s`) incrustando directamente el estado inicial (`__ALLY_ESTADO_INICIAL__`), y cierra inmediatamente la sesión DevTools sobre el puerto `8080`.
+3. **Pre-montaje instantáneo (`0 ms`) y blindaje de foco:** Pre-monta el contenedor `#ally-center-qam-section` en segundo plano mediante `MutationObserver` sin bloquearse cuando la pestaña está oculta (`document.hidden`), interceptando eventos direccionales en fase de captura (`{ capture: true }` + `stopImmediatePropagation()`) y manteniendo el scroll centrado con `scrollIntoView({ block: "nearest" })`.
 
 ### 3.2. Navegación 100 % Nativa con Mando
 Para evitar conflictos con el sistema de foco espacial de SteamUI (`GamepadUI`), el script inyectado implementa su propia máquina de estados de navegación:
@@ -115,9 +118,8 @@ Guarda todas las preferencias del usuario mediante escritura atómica (`tempfile
 
 ### 4.2. Servicios `systemd` y Hooks de Energía
 * **`ally-native-control.service`:** Servicio `systemd` que corre como `root` con `Before=shutdown.target` y `TimeoutStopSec=3s` para gestionar el socket Unix, monitorear el cargador y temperatura, y restablecer GPU/ventiladores en automático al recibir `SIGTERM`.
-* **`/etc/systemd/system-sleep/ally-native-control`:** Hook de `systemd-sleep` (persistente en sistemas inmutables como SteamOS y Bazzite) que antes de suspender (`pre/*`) descarga de forma segura los módulos del giroscopio de la familia ROG (`bmi323_i2c`, `bmi260_i2c`, `inv_icm42600_i2c`) para evitar interrupciones en el bus I2C al mover la consola durante `s2idle`, y al despertar (`post/*`) los recarga y notifica `post_resume` mediante el socket Unix (`/run/ally-native-control.sock`).
+* **`/etc/systemd/system-sleep/ally-native-control`:** Hook de `systemd-sleep` (persistente en sistemas inmutables como SteamOS y Bazzite) que antes de suspender (`pre/*`) ejecuta `preparar_hardware_suspension()` para reactivar SMT antes de encender todos los núcleos físicos (`online = 1`), restablecer `pp_od_clk_voltage` (`r` + `c`) y `pwmX_enable = 2`, re-enlazar la pantalla táctil (`i2c_hid_acpi`) si estaba desactivada y descargar los módulos del giroscopio (`bmi323_i2c`, `bmi260_i2c`, `inv_icm42600_i2c`) antes de entrar en `s2idle`. Al despertar (`post/*`), recarga los módulos y notifica `post_resume` por el socket Unix (`/run/ally-native-control.sock`) reaplicando de forma ordenada perfil ACPI, ventiladores, TDP, CPU, GPU y RGB.
 * **`ally-steam-bridge.service`:** Servicio `systemd --user` que conecta el QAM de Steam Big Picture con el socket del demonio sin requerir privilegios elevados.
-
 
 ---
 

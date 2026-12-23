@@ -164,8 +164,9 @@
   * Aparece integrado en el panel lateral de acceso rápido (QAM) dentro de Steam Big Picture / Modo Juego.
   * **Notificaciones Nativas X11:** Los avisos visuales y sonoros (WAV en memoria con cola de prioridad) se dibujan directamente sobre Gamescope mediante ventanas nativas X11 sin depender de las notificaciones internas de SteamUI *(nota: al mostrar un aviso durante ~4.5 s, Gamescope oculta temporalmente la telemetría de MangoHud por compartir la capa `GAMESCOPE_EXTERNAL_OVERLAY`)*.
   * Manejo completo de la interfaz con mandos, tanto los integrados de la consola como mandos externos.
+  * **Montaje Instantáneo (`0 ms`) y Telemetría sin Parpadeos:** Pre-montaje en segundo plano dentro del QAM con inyección de un solo disparo, canal WebSocket efímero autenticado y estado inicial incrustado desde el primer fotograma.
 * **🎮 Perfiles Aislados por Juego (`perfiles_juegos`):**
-  * Detecta automáticamente el juego activo en Steam (ignorando launchers auxiliares como Rockstar, EA o Ubisoft) y permite guardar configuraciones independientes de TDP, CPU, GPU, ventiladores, RGB y vibración por cada título.
+  * Detecta automáticamente el juego activo en Steam (ignorando launchers auxiliares como Rockstar, EA o Ubisoft) y permite guardar configuraciones independientes de TDP, CPU, GPU, ventiladores, RGB, vibración y **bloqueo de pantalla táctil por juego (`i2c_hid_acpi`)** por cada título.
   * Subsección segura en el QAM (`A` entra directo al interruptor `ON/OFF`, `B` sale) con indicador dinámico `Aplicando...` ligado a la confirmación real del hardware más un margen anti-spam de `1 s`.
 * **🔊 Sonidos Nativos de Interfaz (Steam Deck UI):**
   * Reproduce de forma instantánea los efectos de sonido oficiales de Steam Big Picture al navegar, cambiar pestañas, ajustar deslizadores o alcanzar topes, con botón rápido de silencio global persistente (`sonido_ui`) que sobrevive a reinicios, apagados y suspensiones, impulsado por un nuevo motor de audio nativo sin procesos externos para una respuesta instantánea.
@@ -175,14 +176,14 @@
   * Control directo de los LEDs de los joysticks (Estático, Respiración, Ciclo de color, Arcoíris, Sensores de Temperatura/Batería/Hora y Apagado) con selector de color, brillo y velocidad.
   * **Control de Intensidad de Vibración (`10%–100%` + ON/OFF):** Ajuste de ganancia hardware del controlador (`vibration_intensity` + `apply_all`) con pulso háptico instantáneo de prueba (`EV_FF` / `FF_RUMBLE`) al ajustar el deslizador y sincronización entre Escritorio y Modo Juego.
 * **🔋 Salud de Batería y Monitorización en Tiempo Real:**
-  * Límite de carga al **80%** (Cuidado de batería) o **100%** (Carga completa).
+  * Límite de carga al **80%** (Cuidado de batería), **100%** permanente o **Carga 100% Temporal (Modo Viaje)** con aviso informativo integrado en el QAM que carga al 100% por única vez y restaura automáticamente el cuidado al 80% al desenchufar el cargador.
   * Telemetría en vivo: **uso (`%`) y frecuencias en GHz de CPU y GPU**, temperatura de la APU con sincronización RGB dinámica, RPM de ambos ventiladores, consumo de la APU y estado de la batería.
 * **📊 Telemetría Mejorada en Modo Juego (MangoHud Nivel 2):**
   * Enriquece automáticamente el Nivel 2 del monitor de rendimiento de Gamescope con **temperaturas de CPU y GPU en tiempo real, uso de VRAM, consumo de batería en vatios (`W`) y reloj (`HH:MM`)** junto a los FPS y la gráfica de *frametime*, manteniendo intactos los niveles 1, 3 y 4 oficiales y limpiando la configuración automáticamente al desinstalar.
 * **🌐 Soporte Multi-idioma Automático:**
   * Detecta automáticamente el idioma del sistema y adapta la interfaz de escritorio y Modo Juego en **Español, Inglés, Portugués, Francés, Alemán, Japonés y Chino Simplificado** *(con **Inglés** por defecto para cualquier otro idioma)*.
 * **🔒 Demon Persistente sin `sudo` y Protección Inteligente:**
-  * **Respuesta Instantánea (`Unix Domain Socket`):** Comunicación directa en memoria (`< 1 ms`) mediante grupo dedicado `allycontrol`, sin abrir procesos `sudo` en cada ajuste.
+  * **Respuesta Instantánea y Blindaje `SO_PEERCRED` (`Unix Domain Socket`):** Comunicación directa en memoria (`< 1 ms`) mediante grupo dedicado `allycontrol` y validación de credenciales del kernel (`PID`, `UID`, `GID` y ruta del proceso), sin abrir procesos `sudo` en cada ajuste.
   * **Persistencia ante Cargador AC y Perfiles del Sistema:** Detecta automáticamente cuando conectas o desconectas el cargador (o cuando el sistema cambia el perfil ACPI) y restaura al instante tanto tu **límite de TDP** como **tu curva/velocidad de ventiladores**.
 * **Suspensión (`s2idle`), Apagado (`SIGTERM`) y Arranque Adaptativo Blindados:** 
   * Silencia los módulos del giroscopio (`bmi323_i2c` / `bmi260_i2c` / `inv_icm42600_i2c`) antes de suspender para evitar bloqueos I2C al mover la consola, detecta dinámicamente re-enumeraciones USB del controlador RGB al despertar (`_PREV_RGB_INO`) y restablece límites de GPU y ventiladores al apagar (`Before=shutdown.target`).

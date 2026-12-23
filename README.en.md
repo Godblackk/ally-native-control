@@ -164,8 +164,9 @@
   * Seamlessly integrated into the Quick Access Menu (QAM) inside Steam Big Picture / Game Mode.
   * **Native X11 Notifications:** Visual and sound alerts (in-memory WAV synthesis with priority queuing) are rendered directly over Gamescope via native X11 windows without relying on internal SteamUI notifications *(note: while displaying an alert for ~4.5 s, Gamescope temporarily hides MangoHud telemetry as both share the `GAMESCOPE_EXTERNAL_OVERLAY` layer)*.
   * Full controller navigation using either the built-in handheld controls or external gamepads.
+  * **Instant QAM Mounting (`0 ms`) & Zero-Flicker Telemetry:** Background pre-mounting inside the QAM with single-shot injection, an authenticated ephemeral local WebSocket, and embedded initial hardware state from the very first frame.
 * **🎮 Isolated Per-Game Profiles (`perfiles_juegos`):**
-  * Automatically detects the active Steam title (ignoring helper launchers such as Rockstar, EA, or Ubisoft) and stores independent TDP, CPU, GPU, fan curve, RGB, and vibration settings per game.
+  * Automatically detects the active Steam title (ignoring helper launchers such as Rockstar, EA, or Ubisoft) and stores independent TDP, CPU, GPU, fan curve, RGB, vibration, and **per-game touchscreen lock (`i2c_hid_acpi`)** settings per game.
   * Safe QAM sub-section (`A` lands directly on the `ON/OFF` toggle, `B` exits) with a dynamic `Applying...` indicator tied to real hardware confirmation plus a `1 s` anti-spam guard.
 * **🔊 Native UI Sound Effects (Steam Deck UI):**
     * Instantly plays official Steam Big Picture sound effects when navigating, switching tabs, adjusting sliders, or reaching limits, featuring a quick persistent global mute button (`sonido_ui`) that survives reboots, shutdowns, and suspend cycles, powered by a new native audio engine without external processes for instant feedback.
@@ -175,7 +176,7 @@
   * Direct control over joystick LEDs (Static, Breathing, Color Cycle, Rainbow, Temperature/Battery/Time sensors, and Off) with color picker, brightness, and speed adjustment.
   * **Vibration Intensity Control (`10%–100%` + ON/OFF):** Hardware MCU gain adjustment (`vibration_intensity` + `apply_all`) with an instant haptic test pulse (`EV_FF` / `FF_RUMBLE`) when releasing the slider, fully synced between Desktop and Game Mode.
 * **🔋 Battery Health & Real-Time Monitoring:**
-  * Charge limit set to **80%** (Battery Care) or **100%** (Full Charge).
+  * Charge limit set to **80%** (Battery Care), permanent **100%**, or **Temporary 100% Charge (Travel Mode)** with an inline QAM status notice that charges to 100% once and automatically restores 80% battery care when unplugged.
   * Real-time telemetry: live **CPU and GPU utilization (`%`) and frequencies in GHz**, APU temperature with dynamic RGB matching, fan RPM, APU power draw, and battery status.
 * **📊 Enhanced Game Mode Telemetry (MangoHud Level 2):**
   * Automatically upgrades Gamescope's Level 2 performance overlay with **real-time CPU & GPU temperatures, VRAM usage, battery wattage (`W`), and system clock (`HH:MM`)** alongside FPS and the frametime graph, while preserving official Levels 1, 3, and 4 and cleanly reverting upon uninstallation.
