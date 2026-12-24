@@ -10,6 +10,58 @@ This document details the internal architecture, hardware interfaces, inter-proc
 
 ---
 
+### Data Flow & Communication Diagram
+
+```text
++-----------------------------------------------------------------------------+
+
+|                            INTERFACE LAYER (USER)                           |
+|                                                                             |
+|  +-----------------------------------+   +-------------------------------+  |
+|  |       Steam QAM (CEF UI)          |   |   KDE Plasma Plasmoid (QML)   |  |
+|  |  - One-Shot Injection (:8080)     |   |  - Executes estado.sh         |  |
+|  |  - Ephemeral WebSocket + Token    |   |  - Sends commands via CLI     |  |
+|  +-----------------+-----------------+   +-------+---------------+-------+  |
++--------------------|-----------------------------|---------------|----------+
+
+                     |                             |               ^
+                     v                             |               | (JSON)
++------------------------------------+             |               |
+
+|  STEAM BRIDGE (ally-steam-bridge)  |-------------+---------------+
+|  - Runs estado.sh / reads state    |             |               |
+|  - AppID Profiles + In-RAM Audio   |             |               |
++--------------------+---------------+             |               |
+
+                     |                             |               |
+                     +--------------+--------------+               |
+
+                                    | (Unix Socket + SO_PEERCRED)  |
+                                    v                              |
++-----------------------------------------------------------------------------+
+
+|                    HARDWARE & TELEMETRY LAYER (SYSTEM)                      |
+|                                                                             |
+|  +---------------------------------+     +-------------------------------+  |
+|  | Root Daemon (ally-native-ctrl)  |     |          estado.sh            |  |
+|  | - TDP, Fans, RGB, S2idle Ctrl   |     |  - Merges 3 sources into JSON:|  |
+|  | - Writes volatile state vars    |     |    1. /sys & /proc (live)     |  |
+|  +----------------+----------------+     |    2. /etc/ally-native...json |  |
+|                   |                      |    3. live_state.json (RAM)   |  |
+|                   v                      +-------+---------------+-------+  |
+|  +---------------------------------+             |               ^          |
+|  |  /run/ally-native-control/      |-------------+               |          |
+|  |  live_state.json + thermal_warn |   (reads volatile state)    |          |
+|  +---------------------------------+                             |          |
++-------------------|----------------------------------------------|----------+
+
+                    | (write/control)                              | (read)
+                    v                                              |
+       [ Hardware ASUS ROG Ally / Ally X / Xbox Ally (sysfs / hwmon) ]
+```
+
+---
+
 ## 1. General Architecture Overview
 
 The project is split into three decoupled layers to keep memory usage minimal, avoid blocking the graphical interface, and enforce strict privilege separation:

@@ -10,6 +10,58 @@ Este documento describe el diseño interno, los protocolos de comunicación con 
 
 ---
 
+### Diagrama de Flujo y Comunicación
+
+```text
++-----------------------------------------------------------------------------+
+
+|                           CAPA DE INTERFAZ (USUARIO)                        |
+|                                                                             |
+|  +-----------------------------------+   +-------------------------------+  |
+|  |       Steam QAM (CEF UI)          |   |   Plasmoid KDE Plasma (QML)   |  |
+|  |  - Inyección One-Shot (:8080)     |   |  - Ejecuta estado.sh          |  |
+|  |  - WebSocket efímero + Token      |   |  - Envío órdenes vía CLI      |  |
+|  +-----------------+-----------------+   +-------+---------------+-------+  |
++--------------------|-----------------------------|---------------|----------+
+
+                     |                             |               ^
+                     v                             |               | (JSON)
++------------------------------------+             |               |
+
+|  PUENTE STEAM (ally-steam-bridge)  |-------------+---------------+
+|  - Ejecuta estado.sh / lee estado  |             |               |
+|  - Perfiles AppID + Audio en RAM   |             |               |
++--------------------+---------------+             |               |
+
+                     |                             |               |
+                     +--------------+--------------+               |
+
+                                    | (Unix Socket + SO_PEERCRED)  |
+                                    v                              |
++-----------------------------------------------------------------------------+
+
+|                    CAPA DE HARDWARE Y TELEMETRÍA (SISTEMA)                  |
+|                                                                             |
+|  +---------------------------------+     +-------------------------------+  |
+|  | Demonio Root (ally-native-ctrl) |     |          estado.sh            |  |
+|  | - Control TDP, Fans, RGB, S2idle|     |  - Une 3 fuentes en 1 JSON:   |  |
+|  | - Escribe variables volátiles   |     |    1. /sys y /proc (en vivo)  |  |
+|  +----------------+----------------+     |    2. /etc/ally-native...json |  |
+|                   |                      |    3. live_state.json (RAM)   |  |
+|                   v                      +-------+---------------+-------+  |
+|  +---------------------------------+             |               ^          |
+|  |  /run/ally-native-control/      |-------------+               |          |
+|  |  live_state.json + alerta_term  |   (lee estado volátil)      |          |
+|  +---------------------------------+                             |          |
++-------------------|----------------------------------------------|----------+
+
+                    | (escritura/control)                          | (lectura)
+                    v                                              |
+       [ Hardware ASUS ROG Ally / Ally X / Xbox Ally (sysfs / hwmon) ]
+```
+
+---
+
 ## 1. Visión General del Sistema
 
 El proyecto está dividido en tres capas desacopladas para garantizar seguridad, bajo consumo de recursos y compatibilidad tanto en **KDE Plasma 6** (Modo Escritorio) como en **SteamOS / Gamescope** (Modo Juego):

@@ -88,7 +88,9 @@ for h in /sys/class/hwmon/hwmon*; do
             [ -z "$p_file" ] && [ -r "$h/power1_average" ] && p_file="$h/power1_average"
             if [ -n "$p_file" ]; then
                 read -r uw < "$p_file"
-                watts=$(awk -v u="$uw" 'BEGIN { printf "%.1f", u / 1000000.0 }')
+                w_ent=$((uw / 1000000))
+                w_dec=$(( (uw % 1000000) / 100000 ))
+                watts="${w_ent}.${w_dec}"
             fi
 
             # Frecuencia actual de GPU (MHz)
@@ -107,11 +109,16 @@ for h in /sys/class/hwmon/hwmon*; do
             fi
 
             if [ -r "$h/device/pp_od_clk_voltage" ]; then
-                sclk_rng=$(awk '/^OD_RANGE:/{f=1;next} f && /^SCLK:/{gsub(/[Mm][Hh][Zz]/,""); print $2, $3; exit}' "$h/device/pp_od_clk_voltage")
-                if [ -n "$sclk_rng" ]; then
-                    gpu_min_mhz=${sclk_rng% *}
-                    gpu_max_mhz=${sclk_rng#* }
-                fi
+                in_od=0
+                while read -r col1 col2 col3 _; do
+                    if [ "$col1" = "OD_RANGE:" ]; then
+                        in_od=1
+                    elif [ "$in_od" -eq 1 ] && [ "$col1" = "SCLK:" ]; then
+                        gpu_min_mhz="${col2//[^0-9]/}"
+                        gpu_max_mhz="${col3//[^0-9]/}"
+                        break
+                    fi
+                done < "$h/device/pp_od_clk_voltage"
             fi
             ;;
     esac
@@ -160,7 +167,7 @@ if [ -r /proc/stat ]; then
     read -r _ u n s id io irq sirq st _ < /proc/stat
     tot=$((u + n + s + id + io + irq + sirq + st))
     act=$((tot - id - io))
-    stat_cache="/dev/shm/ally_cpu_stat_${USER:-$(id -u)}"
+    stat_cache="/dev/shm/ally_cpu_stat_${USER:-$UID}"
     if [ -r "$stat_cache" ]; then
         read -r prev_tot prev_act < "$stat_cache"
         d_tot=$((tot - prev_tot))
@@ -181,7 +188,11 @@ if [ -r /sys/firmware/acpi/platform_profile ]; then
     read -r p_str < /sys/firmware/acpi/platform_profile
 fi
 if [ -z "$p_str" ] && [ -r /var/lib/power-profiles-daemon/state.ini ]; then
-    p_str=$(sed -n 's/^Profile=//p' /var/lib/power-profiles-daemon/state.ini)
+    while IFS= read -r linea; do
+        case "$linea" in
+            Profile=*) p_str="${linea#Profile=}"; break ;;
+        esac
+    done < /var/lib/power-profiles-daemon/state.ini
 fi
 case "$p_str" in
     low-power|quiet|power-saver) perfil_json=', "perfil": 0' ;;
@@ -231,7 +242,10 @@ fi
 extra_json=""
 prot_default=', "proteccion_termica": true'
 if [ -r /etc/ally-native-control.json ]; then
-    json_raw=$(tr -d '\n\r ' < /etc/ally-native-control.json)
+    json_raw=$(</etc/ally-native-control.json)
+    json_raw="${json_raw//$'\n'/}"
+    json_raw="${json_raw//$'\r'/}"
+    json_raw="${json_raw// /}"
     inner="${json_raw#\{}"
     inner="${inner%\}}"
     if [ -n "$inner" ]; then
@@ -271,7 +285,9 @@ if [ -n "$BAT_DIR" ]; then
     [ -r "$BAT_DIR/power_now" ] && read -r p_now < "$BAT_DIR/power_now"
 
     if [ "$p_now" -gt 100000 ] 2>/dev/null; then
-        bat_watts=$(awk -v p="$p_now" 'BEGIN { printf "%.1f", p / 1000000.0 }')
+        bw_ent=$((p_now / 1000000))
+        bw_dec=$(( (p_now % 1000000) / 100000 ))
+        bat_watts="${bw_ent}.${bw_dec}"
         if [ "$b_stat" = "Discharging" ] && [ "$e_now" -gt 0 ] 2>/dev/null; then
             mins=$(( (e_now * 60) / p_now ))
             hrs=$(( mins / 60 ))
@@ -303,7 +319,10 @@ raw_daemon=$(</run/ally-native-control/live_state.json) 2>/dev/null || raw_daemo
 
 # 11. Cuidado de Batería (80%)
 bat_json=""
-bat_path=$(echo /sys/class/power_supply/BAT*/charge_control_end_threshold | awk '{print $1}')
+bat_path=""
+for _b in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
+    [ -r "$_b" ] && { bat_path="$_b"; break; }
+done
 if [ -r "$bat_path" ]; then
     read -r bat_val < "$bat_path"
     if [ "$bat_val" -le 85 ] 2>/dev/null || [[ "$raw_daemon" == *'"modo_viaje": true'* ]]; then
