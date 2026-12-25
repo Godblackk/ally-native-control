@@ -266,6 +266,17 @@ systemctl --user daemon-reload
 systemctl --user enable ally-steam-bridge.service >/dev/null 2>&1
 systemctl --user restart ally-steam-bridge.service
 
+mkdir -p "$HOME/.config/environment.d"
+cat << 'EOF' > "$HOME/.config/environment.d/ally-native-control.conf"
+SDL_JOYSTICK_HIDAPI=0
+SDL_JOYSTICK_HIDAPI_STEAM=0
+EOF
+
+if command -v flatpak >/dev/null 2>&1; then
+    flatpak override --user --env=SDL_JOYSTICK_HIDAPI=0 2>/dev/null || true
+    flatpak override --user --env=SDL_JOYSTICK_HIDAPI_STEAM=0 2>/dev/null || true
+fi
+
 echo "[95%] $(msg 'Reiniciando Plasma...' 'Restarting Plasma...')"
 systemctl --user restart plasma-plasmashell 2>/dev/null || true
 
