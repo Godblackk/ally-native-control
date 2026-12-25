@@ -448,7 +448,14 @@ def leer_estado():
     try:
         with open("/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value", "r") as f:
             w_actual = int(f.read().strip())
-            max_w = 30 if datos["ac_conectado"] else 25
+            max_w = 30
+            try:
+                with open("/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/max_value", "r") as fm:
+                    max_hw = int(fm.read().strip())
+                    if max_hw > 0:
+                        max_w = max_hw
+            except Exception:
+                pass
             datos["tdp"] = max(7, min(max_w, w_actual))
     except Exception:
         pass
@@ -460,10 +467,11 @@ def leer_estado():
         pass
 
     try:
-        with open("/sys/class/power_supply/BAT0/charge_control_end_threshold", "r") as f:
+        with open(_ruta_umbral_bateria(), "r") as f:
             datos["bateria_80"] = (int(f.read().strip()) <= 85)
     except Exception:
         pass
+
 
     try:
         with open("/sys/devices/system/cpu/smt/control", "r") as f:
@@ -557,8 +565,16 @@ def aplicar_puntos_separados(carpeta, puntos_cpu, puntos_gpu):
 
 
 def ajustar_tdp(watts, boost_pico=None):
-    w_configurado = max(7, min(30, int(watts)))
-    max_w = 30 if cargador_conectado() else 25
+    max_hw = 30
+    try:
+        with open("/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/max_value", "r") as fx:
+            val_hw = int(fx.read().strip())
+            if val_hw > 0:
+                max_hw = val_hw
+    except Exception:
+        pass
+    w_configurado = max(7, min(max_hw, int(watts)))
+    max_w = max_hw if (cargador_conectado() or max_hw > 30) else 25
     w = min(max_w, w_configurado)
     if boost_pico is None and os.path.exists(CONFIG_SISTEMA):
         try:
@@ -627,11 +643,15 @@ def ajustar_boost(activo):
     guardar_estado_sistema("boost", activo == "1")
 
 
+def _ruta_umbral_bateria():
+    rutas = sorted(glob.glob("/sys/class/power_supply/BAT*/charge_control_end_threshold"))
+    return rutas[0] if rutas else "/sys/class/power_supply/BAT0/charge_control_end_threshold"
+
 def ajustar_bateria(limite_80):
     global MODO_VIAJE_ACTIVO, _VIAJE_DESCONECTADO_CONTEO
     MODO_VIAJE_ACTIVO = False
     _VIAJE_DESCONECTADO_CONTEO = 0
-    ruta = "/sys/class/power_supply/BAT0/charge_control_end_threshold"
+    ruta = _ruta_umbral_bateria()
     if os.path.exists(ruta):
         try:
             with open(ruta, "w") as f:
@@ -650,7 +670,7 @@ def ajustar_modo_viaje(activo):
         volcar_estado_vivo_ram()
         return
     activar = activo == "1"
-    ruta = "/sys/class/power_supply/BAT0/charge_control_end_threshold"
+    ruta = _ruta_umbral_bateria()
     if activar:
         MODO_VIAJE_ACTIVO = True
         _VIAJE_DESCONECTADO_CONTEO = 0
@@ -804,6 +824,10 @@ def cargar_estado_sistema():
 
     if not isinstance(datos.get("perfiles_modo"), dict):
         datos["perfiles_modo"] = {}
+    if not isinstance(datos["perfiles_modo"].get("desktop"), dict):
+        datos["perfiles_modo"]["desktop"] = {}
+    if not isinstance(datos["perfiles_modo"].get("game"), dict):
+        datos["perfiles_modo"]["game"] = {}
     if not isinstance(datos.get("perfiles_juego"), dict):
         datos["perfiles_juego"] = {}
     return datos
@@ -2214,12 +2238,16 @@ def vigilar_hardware():
                 if st.get("tdp_manual") and os.path.exists(ruta_spl):
                     w_cfg = int(st.get("tdp", 15))
                     ruta_max = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/max_value"
+                    max_hw = 30
                     try:
                         with open(ruta_max, "r") as f:
-                            max_hw = int(f.read().strip())
+                            val_hw = int(f.read().strip())
+                            if val_hw > 0:
+                                max_hw = val_hw
                     except Exception:
-                        max_hw = 30 if ac_actual else 25
-                    w_esp = max(7, min(max_hw, w_cfg))
+                        pass
+                    max_ef = max_hw if (ac_actual or max_hw > 30) else 25
+                    w_esp = max(7, min(max_ef, w_cfg))
                     with open(ruta_spl, "r") as f:
                         if int(f.read().strip()) != w_esp:
                             necesita_restaurar = True

@@ -169,7 +169,7 @@ sudo chown root:root "$ALLY_SCRIPT"
 sudo chmod 755 "$ALLY_SCRIPT"
 
 if [ ! -f "$ALLY_CONFIG" ]; then
-    echo '{"sync_modos": true, "perfiles_modo": {"desktop": {}, "game": {}}, "perfiles_juego": {}}' | sudo tee "$ALLY_CONFIG" > /dev/null
+    echo '{"sync_modos": true, "bateria_80": true, "perfiles_modo": {"desktop": {}, "game": {}}, "perfiles_juego": {}}' | sudo tee "$ALLY_CONFIG" >/dev/null
 fi
 sudo chown root:root "$ALLY_CONFIG"
 sudo chmod 644 "$ALLY_CONFIG"
@@ -252,6 +252,7 @@ Wants=plasma-powerdevil.service
 
 [Service]
 Type=simple
+Environment=DISPLAY=:0
 ExecStart=/usr/bin/python3 $PLASMOID_DIR/contents/scripts/ally_steam_bridge.py
 Restart=always
 RestartSec=3

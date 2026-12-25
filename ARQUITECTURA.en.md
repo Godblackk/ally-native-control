@@ -14,7 +14,6 @@ This document details the internal architecture, hardware interfaces, inter-proc
 
 ```text
 +-----------------------------------------------------------------------------+
-
 |                            INTERFACE LAYER (USER)                           |
 |                                                                             |
 |  +-----------------------------------+   +-------------------------------+  |
@@ -23,7 +22,6 @@ This document details the internal architecture, hardware interfaces, inter-proc
 |  |  - Ephemeral WebSocket + Token    |   |  - Sends commands via CLI     |  |
 |  +-----------------+-----------------+   +-------+---------------+-------+  |
 +--------------------|-----------------------------|---------------|----------+
-
                      |                             |               ^
                      v                             |               | (JSON)
 +------------------------------------+             |               |
@@ -32,14 +30,11 @@ This document details the internal architecture, hardware interfaces, inter-proc
 |  - Runs estado.sh / reads state    |             |               |
 |  - AppID Profiles + In-RAM Audio   |             |               |
 +--------------------+---------------+             |               |
-
                      |                             |               |
                      +--------------+--------------+               |
-
                                     | (Unix Socket + SO_PEERCRED)  |
                                     v                              |
 +-----------------------------------------------------------------------------+
-
 |                    HARDWARE & TELEMETRY LAYER (SYSTEM)                      |
 |                                                                             |
 |  +---------------------------------+     +-------------------------------+  |
@@ -54,7 +49,6 @@ This document details the internal architecture, hardware interfaces, inter-proc
 |  |  live_state.json + thermal_warn |   (reads volatile state)    |          |
 |  +---------------------------------+                             |          |
 +-------------------|----------------------------------------------|----------+
-
                     | (write/control)                              | (read)
                     v                                              |
        [ Hardware ASUS ROG Ally / Ally X / Xbox Ally (sysfs / hwmon) ]
@@ -107,7 +101,7 @@ The project is split into three decoupled layers to keep memory usage minimal, a
   * **SPPT (2-min Boost):** `/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl2_sppt/current_value`
   * **FPPT (10-sec Boost):** `/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/current_value`
 * **CPU Turbo Boost:** `/sys/devices/system/cpu/cpufreq/boost` (`1` enabled, `0` disabled).
-* **Battery Care (80%):** `/sys/class/power_supply/BAT0/charge_control_end_threshold` (`80` or `100`).
+* **Battery Care (80%):** Dynamic detection at `/sys/class/power_supply/BAT*/charge_control_end_threshold` (`BAT0`, `BATT`, `BAT1`, values `80` or `100`).
 * **CPU Multi-Threading (SMT):** `/sys/devices/system/cpu/smt/control` (`on` / `off`).
 * **Max GPU Clock (iGPU):** `/sys/class/drm/card*/device/pp_od_clk_voltage` (writes upper clock cap `s 1 <MHz>` + commit `c` within dynamic range `800–2700 MHz`, or automatic reset `r` + `c`).
 
@@ -177,15 +171,17 @@ Stores all user preferences via atomic writes (`tempfile` + `os.replace`) to pre
 
 ---
 
-## 5. Installation, Deployment & Automation
+## 5. Installation, Deployment, and Automation
 
-Both installation and uninstallation are designed to work via double-clickable `.desktop` files or by running `install.sh` / `uninstall.sh`:
+Both installation and uninstallation are designed to work via double-click `.desktop` launchers or by running `install.sh` / `uninstall.sh`:
 
-1. **Console Authentication:** When launching the `.desktop` file or script, a terminal window opens prompting for the user password via `sudo` to elevate privileges *(if the user has an empty password / `NP` status on SteamOS, the script automatically sets a temporary password for the session)*.
-2. **Console Progress & Feedback:** After confirming the initial prompt and validating permissions in the terminal, the installer displays real-time progress percentages and final status messages directly in the console.
+1. **Console Authentication:** Running the launcher or script opens a terminal window that prompts for the user password via `sudo` to elevate privileges *(if the user has an empty password / `NP` status on SteamOS, the script automatically sets a temporary password for the session)*.
+2. **Console Progress & Feedback:** After confirming the initial prompt and validating permissions in the terminal, the installer displays real-time percentage progress and final status messages directly in the console.
 3. **File Deployment:**
    * Installs the QML plasmoid into `~/.local/share/plasma/plasmoids/org.ally.nativecontrol/`.
    * Copies the Python daemon to `/etc/ally-native-control/` with `755` permissions.
-     * Creates the dedicated `allycontrol` group, adds the active user, removes any legacy `sudoers` rules, and enables `ally-native-control.service` in `--daemon` mode.
-4. **Automatic Steam CEF Enablement:**
-   * Checks for `~/.steam/steam/.cef-enable-remote-debugging` (and equivalent Flatpak or `~/.local/share/Steam` paths). If missing, it creates the file automatically to ensure the QAM panel works upon restarting Steam or returning to Game Mode.
+   * Creates the dedicated `allycontrol` group, adds the active user to it, removes any legacy `sudoers` rules, and enables the `ally-native-control.service` in `--daemon` mode.
+4. **Automatic CEF Enabling (Steam):**
+   * Checks for the existence of `~/.steam/steam/.cef-enable-remote-debugging` (and its equivalent paths for Flatpak or `~/.local/share/Steam`). If missing, it creates it automatically to ensure the QAM panel works after restarting Steam or returning to Gaming Mode.
+5. **RGB Isolation from External Launchers (`SDL_JOYSTICK_HIDAPI`):**
+   * Sets `SDL_JOYSTICK_HIDAPI=0` and `SDL_JOYSTICK_HIDAPI_STEAM=0` in both `~/.config/environment.d/ally-native-control.conf` and via `flatpak override --user` to prevent external applications (Heroic, Wine/Proton games, Electron apps, or Steam) from resetting or turning off the joystick RGB rings through SDL's HIDAPI backend upon launch.

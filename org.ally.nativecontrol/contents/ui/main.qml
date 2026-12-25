@@ -109,7 +109,8 @@ PlasmoidItem {
     property int batPct: 100
     property string batWatts: "0.0"
     property string batTiempo: "AC"
-    property int maxTdpActual: root.acConectado ? 30 : 25
+    property int maxTdpHw: 30
+    property int maxTdpActual: (root.acConectado || root.maxTdpHw > 30) ? root.maxTdpHw : 25
 
     // Lee los valores de ventiladores guardados por KDE Plasma al iniciar
     property int modoActual: Plasmoid.configuration.modoActual
@@ -270,6 +271,7 @@ PlasmoidItem {
                     if (info.bat_pct !== undefined) root.batPct = info.bat_pct
                     if (info.bat_watts !== undefined) root.batWatts = info.bat_watts
                     if (info.bat_tiempo !== undefined) root.batTiempo = info.bat_tiempo
+                    if (info.tdp_max !== undefined && info.tdp_max > 0) root.maxTdpHw = info.tdp_max
                     if (!root.bloqueadoSync && !root.arrastrandoControl) {
                         if (info.tdp !== undefined) root.tdpWatts = info.tdp
                         if (info.tdp_manual !== undefined) root.tdpManual = info.tdp_manual
@@ -277,7 +279,7 @@ PlasmoidItem {
                             var pSys = parseInt(info.perfil)
                             root.perfilEnergia = pSys
                         }
-                        if (!root.tdpManual) root.tdpWatts = (root.perfilEnergia === 0) ? 13 : (root.perfilEnergia === 1 ? 17 : (root.acConectado ? 30 : 25))
+                        if (!root.tdpManual) root.tdpWatts = (root.perfilEnergia === 0) ? 13 : (root.perfilEnergia === 1 ? 17 : (root.acConectado ? root.maxTdpHw : 25))
                         if (info.tdp_boost !== undefined) root.tdpBoost = info.tdp_boost
                         if (info.boost !== undefined) root.cpuBoost = info.boost
                         if (info.bateria_80 !== undefined) root.cuidadoBateria = info.bateria_80
@@ -315,12 +317,12 @@ PlasmoidItem {
                     if (info.ac_conectado !== undefined) {
                         let cambioAc = (root.acConectado !== info.ac_conectado)
                         root.acConectado = info.ac_conectado
-                        if (!root.acConectado && root.tdpWatts > 25) {
+                        if (!root.acConectado && root.maxTdpHw <= 30 && root.tdpWatts > 25) {
                             root.tdpWatts = 25
                         }
                         if (cambioAc) {
                             if (!root.tdpManual && root.perfilEnergia === 2) {
-                                root.tdpWatts = root.acConectado ? 30 : 25
+                                root.tdpWatts = root.acConectado ? root.maxTdpHw : 25
                             }
                             ejecutarComando("estado")
                         }
@@ -679,15 +681,15 @@ PlasmoidItem {
                         color: "#f5b041"
                     }
                     PlasmaComponents.Label {
-                        text: root.daemonOk ? t("reboot_required") : t("service_inactive")
+                        text: root.hwIncompatible ? t("hw_incompatible") : (root.daemonOk ? t("reboot_required") : t("service_inactive"))
                         font.pointSize: 10
                         font.bold: true
-                        color: "#f5b041"
+                        color: root.hwIncompatible ? "#ef4444" : "#f59e0b"
                         Layout.alignment: Qt.AlignHCenter
                     }
 
                     PlasmaComponents.Label {
-                        text: root.daemonOk ? t("reboot_desc") : t("service_inactive_desc")
+                        text: root.hwIncompatible ? t("hw_incompatible_desc") : (root.daemonOk ? t("reboot_desc") : t("service_inactive_desc"))
                         font.pointSize: 8.5
                         opacity: 0.85
                         wrapMode: Text.WordWrap
@@ -851,7 +853,7 @@ PlasmoidItem {
                                 Layout.fillWidth: true
                                 from: 7; to: root.maxTdpActual; stepSize: 1
                                 value: root.tdpWatts
-                                onToChanged: value = root.tdpWatts
+                                onToChanged: if (!pressed) value = root.tdpWatts
                                 Connections {
                                     target: root
                                     function onTdpWattsChanged() {
@@ -867,7 +869,7 @@ PlasmoidItem {
                                     root.arrastrandoControl = pressed
                                     root.pausarSync()
                                     if (!pressed) {
-                                        root.aplicarTdpEnergia()
+                                        root.aplicarTodoEnergia()
                                     }
                                 }
                             }
@@ -997,7 +999,7 @@ PlasmoidItem {
                                     root.arrastrandoControl = pressed
                                     pausarSync()
                                     if (!pressed) {
-                                        ejecutarComando("gpu_manual " + root.gpuMaxMhz)
+                                        ejecutarComando("gpu manual " + root.gpuMaxMhz)
                                     }
                                 }
                             }

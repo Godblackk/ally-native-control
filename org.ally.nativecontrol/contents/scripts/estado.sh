@@ -119,6 +119,9 @@ for h in /sys/class/hwmon/hwmon*; do
                         break
                     fi
                 done < "$h/device/pp_od_clk_voltage"
+                [ -z "$gpu_min_mhz" ] || [ "$gpu_min_mhz" -lt 400 ] 2>/dev/null && gpu_min_mhz=800
+                [ -z "$gpu_max_mhz" ] || [ "$gpu_max_mhz" -le "$gpu_min_mhz" ] 2>/dev/null && gpu_max_mhz=2700
+
             fi
             ;;
     esac
@@ -200,17 +203,24 @@ case "$p_str" in
     performance) perfil_json=', "perfil": 2' ;;
 esac
 
+
 # 5. TDP actual
 tdp_json=""
 spl_path="/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
 if [ -r "$spl_path" ]; then
     read -r w_actual < "$spl_path"
-    max_w=25
-    [ "$ac_conectado" = "true" ] && max_w=30
+    max_w=30
+    spl_max_path="/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/max_value"
+    if [ -r "$spl_max_path" ]; then
+        read -r max_hw < "$spl_max_path"
+        [ "$max_hw" -gt 0 ] 2>/dev/null && max_w=$max_hw
+    fi
     [ "$w_actual" -lt 7 ] 2>/dev/null && w_actual=7
     [ "$w_actual" -gt "$max_w" ] 2>/dev/null && w_actual=$max_w
-    tdp_json=", \"tdp\": $w_actual"
+    tdp_json=", \"tdp\": $w_actual, \"tdp_max\": $max_w"
+
 fi
+
 
 # 6. CPU Boost
 boost_json=""
@@ -245,7 +255,6 @@ if [ -r /etc/ally-native-control.json ]; then
     json_raw=$(</etc/ally-native-control.json)
     json_raw="${json_raw//$'\n'/}"
     json_raw="${json_raw//$'\r'/}"
-    json_raw="${json_raw// /}"
     inner="${json_raw#\{}"
     inner="${inner%\}}"
     if [ -n "$inner" ]; then
@@ -319,18 +328,16 @@ raw_daemon=$(</run/ally-native-control/live_state.json) 2>/dev/null || raw_daemo
 
 # 11. Cuidado de Batería (80%)
 bat_json=""
-bat_path=""
-for _b in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
-    [ -r "$_b" ] && { bat_path="$_b"; break; }
-done
-if [ -r "$bat_path" ]; then
+bat_path="${BAT_DIR}/charge_control_end_threshold"
+if [ -n "$BAT_DIR" ] && [ -r "$bat_path" ]; then
     read -r bat_val < "$bat_path"
-    if [ "$bat_val" -le 85 ] 2>/dev/null || [[ "$raw_daemon" == *'"modo_viaje": true'* ]]; then
+    if [ "$bat_val" -le 85 ] 2>/dev/null || [[ "$raw_daemon" =~ \"modo_viaje\":[[:space:]]*true ]]; then
         bat_json=', "bateria_80": true'
     else
         bat_json=', "bateria_80": false'
     fi
 fi
+
 
 slp_act="false"
 [[ "$raw_daemon" == *'"sleep_activo": true'* ]] && slp_act="true"

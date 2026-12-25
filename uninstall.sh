@@ -99,6 +99,7 @@ echo "[45%] $(msg 'Eliminando servicio de sistema y backend...' 'Removing system
 sudo python3 /etc/ally-native-control/ally_native_control.py perfil 1 2>/dev/null || true
 sudo python3 /etc/ally-native-control/ally_native_control.py auto 2>/dev/null || true
 sudo python3 /etc/ally-native-control/ally_native_control.py bateria 0 2>/dev/null || true
+sudo python3 /etc/ally-native-control/ally_native_control.py tactil 1 2>/dev/null || true
 sudo systemctl disable --now ally-native-control.service 2>/dev/null || true
 sudo rm -f /etc/systemd/system/ally-native-control.service
 sudo rm -f /etc/systemd/system-sleep/ally-native-control
@@ -119,8 +120,12 @@ for P_CONF in "$HOME/.config/MangoHud/presets.conf" "$HOME/.var/app/com.valvesof
         rm -f "$P_CONF"
     fi
 done
+
 rm -f /tmp/ally_fast_cmd.sh
-command -v flatpak >/dev/null 2>&1 && flatpak override --user --unset-env=SDL_JOYSTICK_HIDAPI 2>/dev/null || true
+if command -v flatpak >/dev/null 2>&1; then
+    flatpak override --user --unset-env=SDL_JOYSTICK_HIDAPI 2>/dev/null || true
+    flatpak override --user --unset-env=SDL_JOYSTICK_HIDAPI_STEAM 2>/dev/null || true
+fi
 
 echo "[85%] $(msg 'Eliminando widget de KDE Plasma 6...' 'Removing KDE Plasma 6 widget...')"
 kpackagetool6 -t Plasma/Applet -r org.ally.nativecontrol >/dev/null 2>&1 || true

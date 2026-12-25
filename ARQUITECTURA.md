@@ -14,7 +14,6 @@ Este documento describe el diseño interno, los protocolos de comunicación con 
 
 ```text
 +-----------------------------------------------------------------------------+
-
 |                           CAPA DE INTERFAZ (USUARIO)                        |
 |                                                                             |
 |  +-----------------------------------+   +-------------------------------+  |
@@ -23,7 +22,6 @@ Este documento describe el diseño interno, los protocolos de comunicación con 
 |  |  - WebSocket efímero + Token      |   |  - Envío órdenes vía CLI      |  |
 |  +-----------------+-----------------+   +-------+---------------+-------+  |
 +--------------------|-----------------------------|---------------|----------+
-
                      |                             |               ^
                      v                             |               | (JSON)
 +------------------------------------+             |               |
@@ -32,14 +30,11 @@ Este documento describe el diseño interno, los protocolos de comunicación con 
 |  - Ejecuta estado.sh / lee estado  |             |               |
 |  - Perfiles AppID + Audio en RAM   |             |               |
 +--------------------+---------------+             |               |
-
                      |                             |               |
                      +--------------+--------------+               |
-
                                     | (Unix Socket + SO_PEERCRED)  |
                                     v                              |
 +-----------------------------------------------------------------------------+
-
 |                    CAPA DE HARDWARE Y TELEMETRÍA (SISTEMA)                  |
 |                                                                             |
 |  +---------------------------------+     +-------------------------------+  |
@@ -54,7 +49,6 @@ Este documento describe el diseño interno, los protocolos de comunicación con 
 |  |  live_state.json + alerta_term  |   (lee estado volátil)      |          |
 |  +---------------------------------+                             |          |
 +-------------------|----------------------------------------------|----------+
-
                     | (escritura/control)                          | (lectura)
                     v                                              |
        [ Hardware ASUS ROG Ally / Ally X / Xbox Ally (sysfs / hwmon) ]
@@ -107,7 +101,7 @@ El proyecto está dividido en tres capas desacopladas para garantizar seguridad,
   * **SPPT (Boost 2 min):** `/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl2_sppt/current_value`
   * **FPPT (Boost 10 seg):** `/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/current_value`
 * **CPU Turbo Boost:** `/sys/devices/system/cpu/cpufreq/boost` (`1` activo, `0` inactivo).
-* **Cuidado de Batería (80%):** `/sys/class/power_supply/BAT0/charge_control_end_threshold` (`80` o `100`).
+* **Cuidado de Batería (80%):** Detección dinámica en `/sys/class/power_supply/BAT*/charge_control_end_threshold` (`BAT0`, `BATT`, `BAT1`, valores `80` o `100`).
 * **Multi-Hilo de CPU (SMT):** `/sys/devices/system/cpu/smt/control` (`on` / `off`).
 * **Frecuencia Máxima de GPU (iGPU):** `/sys/class/drm/card*/device/pp_od_clk_voltage` (escritura de límite superior `s 1 <MHz>` + confirmación `c` en rango dinámico `800–2700 MHz`, o restauración automática `r` + `c`).
 
@@ -187,4 +181,5 @@ Tanto la instalación como la desinstalación están diseñadas para funcionar m
    * Crea el grupo dedicado `allycontrol`, añade al usuario activo, elimina cualquier regla heredada de `sudoers` y habilita el servicio `ally-native-control.service` en modo `--daemon`.
 4. **Habilitación automática de CEF (Steam):**
    * Verifica la existencia del archivo `~/.steam/steam/.cef-enable-remote-debugging` (y sus rutas equivalentes en Flatpak o `~/.local/share/Steam`). Si no existe, lo crea automáticamente para garantizar que el panel QAM funcione tras reiniciar Steam o volver al Modo Juego.
-
+5. **Aislamiento RGB frente a Launchers Externos (`SDL_JOYSTICK_HIDAPI`):**
+   * Configura `SDL_JOYSTICK_HIDAPI=0` y `SDL_JOYSTICK_HIDAPI_STEAM=0` tanto en `~/.config/environment.d/ally-native-control.conf` como mediante `flatpak override --user` para evitar que aplicaciones externas (Heroic, juegos bajo Wine/Proton, Electron o Steam) reinicien o apaguen los aros RGB mediante el backend HIDAPI de SDL al iniciarse.

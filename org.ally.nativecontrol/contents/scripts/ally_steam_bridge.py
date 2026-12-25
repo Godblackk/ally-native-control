@@ -15,7 +15,6 @@ import socket
 import threading
 import ctypes
 import locale
-import struct
 import zlib
 import secrets
 
@@ -144,7 +143,11 @@ def sincronizar_mangohud_n2():
         return
 
 
-    for cfg_path in _detectar_rutas_mangohud_sesion():
+    rutas_mango = _detectar_rutas_mangohud_sesion()
+    if not rutas_mango:
+        return
+
+    for cfg_path in rutas_mango:
         try:
             mtime = os.path.getmtime(cfg_path)
             if _ULTIMOS_MANGO_MTIME.get(cfg_path) == mtime:
@@ -209,16 +212,16 @@ def ejecutar_ally(args, modo="game"):
     sock_path = "/run/ally-native-control.sock"
     if os.path.exists(sock_path):
         try:
-            cli = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            cli.settimeout(2.0)
-            cli.connect(sock_path)
-            cli.sendall((json.dumps({"args": ["--modo", modo] + args}) + "\n").encode("utf-8"))
-            cli.recv(4096)
-            cli.close()
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as cli:
+                cli.settimeout(2.0)
+                cli.connect(sock_path)
+                cli.sendall((json.dumps({"args": ["--modo", modo] + args}) + "\n").encode("utf-8"))
+                cli.recv(4096)
             return
         except Exception:
             pass
     subprocess.run(["/usr/bin/python3", SCRIPT_ALLY, "--modo", modo] + args, capture_output=True, text=True)
+
 
 
 async def ejecutar_ally_async(args, modo="game"):
@@ -294,10 +297,14 @@ def _dimensiones_imagen(ruta):
     return 0, 0
 
 
+_CACHE_ICONOS_JUEGO = {}
+
 def obtener_icono_juego_b64(app_id):
     if not app_id or not str(app_id).isdigit():
         return ""
     aid = str(app_id)
+    if aid in _CACHE_ICONOS_JUEGO:
+        return _CACHE_ICONOS_JUEGO[aid]
     bases = [
         os.path.expanduser("~/.local/share/Steam/appcache/librarycache"),
         os.path.expanduser("~/.steam/steam/appcache/librarycache"),
@@ -356,6 +363,7 @@ def obtener_icono_juego_b64(app_id):
             mime = "image/png" if mejor_ruta.lower().endswith(".png") else "image/jpeg"
             with open(mejor_ruta, "rb") as img_f:
                 b64 = base64.b64encode(img_f.read()).decode("ascii")
+            _CACHE_ICONOS_JUEGO[aid] = f"data:{mime};base64,{b64}"
             return f"data:{mime};base64,{b64}"
         except Exception:
             pass
@@ -780,6 +788,7 @@ try {
         perfil: 2,
         tdp_manual: false,
         tdp: 30,
+        tdp_max: 30,
         tdp_boost: false,
         boost: false,
         bateria_80: true,
@@ -1566,13 +1575,6 @@ try {
                         </div>
                     </div>
                 </div>
-
-
-
-
-
-
-
                 <div style="border-top: 1px solid rgba(255,255,255,0.08); margin-top: 8px; padding-top: 8px;">
                     <div id="ally-gpu-box" style="opacity: 0.4; pointer-events: none; transition: opacity 0.15s; margin-bottom: 8px;">
                         <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;">
@@ -1779,12 +1781,6 @@ try {
             </div>
         `;
 
-
-
-
-
-
-
         const activarPestana = (tab) => {
             if (tab === "rgb" && estado.soporta_rgb === false && estado.soporta_vib === false) tab = "tdp";
             tabActiva = tab;
@@ -1848,7 +1844,8 @@ try {
         tdpSlider.oninput = () => {
             __allyPintarRellenoSlider(tdpSlider);
             window.__allyUltimaEdicion = Date.now();
-            const maxW = estado.ac_conectado ? 30 : 25;
+            const maxHw = estado.tdp_max || 30;
+            const maxW = (estado.ac_conectado || maxHw > 30) ? maxHw : 25;
             const w = Math.max(7, Math.min(maxW, parseInt(tdpSlider.value)));
             estado.tdp = w;
             if (w < 25) estado.tdp_boost = false;
@@ -1862,7 +1859,8 @@ try {
             btn.onclick = () => {
                 clearTimeout(timerTdp);
                 if (!estado.tdp_manual) estado.tdp_manual = true;
-                const maxW = estado.ac_conectado ? 30 : 25;
+                const maxHw = estado.tdp_max || 30;
+                const maxW = (estado.ac_conectado || maxHw > 30) ? maxHw : 25;
                 const w = Math.max(7, Math.min(maxW, parseInt(btn.dataset.w)));
                 estado.tdp = w;
                 if (w < 25) estado.tdp_boost = false;
@@ -2226,12 +2224,6 @@ try {
                 const pctCrudo = Math.round(((140 - relY) / 126) * 100);
                 const v = Math.max(0, Math.min(100, Math.round(pctCrudo / 5) * 5));
                 aplicarValorCurva(nodoArrastrado, v);
-            };
-            svgCurva.onpointerdown = (ev) => {
-                nodoArrastrado = -1;
-                window.__allyUltimaEdicion = Date.now();
-                svgCurva.setPointerCapture(ev.pointerId);
-                aplicarDesdePuntero(ev);
             };
             svgCurva.onpointerdown = (ev) => {
                 nodoArrastrado = -1;
@@ -3028,27 +3020,39 @@ try {
             tiempoEl.textContent = estado.bat_tiempo || "--";
             tiempoEl.style.color = "#66c0f4";
         }
-        const pMax = estado.ac_conectado ? "30W" : "25W";
+        const maxHw = estado.tdp_max || 30;
+        const pMax = estado.ac_conectado ? `${maxHw}W` : "25W";
         const nombres = { 0: `${t("quiet")} (13W)`, 1: `${t("balanced")} (17W)`, 2: `${t("performance")} (${pMax})` };
-        sec.querySelector("#ally-perfil-badge").textContent = (nombres[estado.perfil] ?? `${t("performance")} (${pMax})`) + " ▾";
+        const elPerfilTxt = sec.querySelector("#ally-perfil-texto");
+        if (elPerfilTxt) elPerfilTxt.textContent = (nombres[estado.perfil] ?? `${t("performance")} (${pMax})`) + " ▾";
         const optRend = sec.querySelector('.ally-perfil-opt[data-val="2"]');
         if (optRend) optRend.textContent = `${t("performance")} (${pMax})`;
         const manualOn = Boolean(estado.tdp_manual);
         const mBadge = sec.querySelector("#ally-manual-badge");
-        mBadge.textContent = manualOn ? "ON" : "OFF";
-        mBadge.style.background = manualOn ? "#66c0f4" : "#2a475e";
-        mBadge.style.color = manualOn ? "#0e141b" : "#fff";
+        if (mBadge) {
+            mBadge.textContent = manualOn ? "ON" : "OFF";
+            mBadge.style.background = manualOn ? "#66c0f4" : "#2a475e";
+            mBadge.style.color = manualOn ? "#0e141b" : "#fff";
+        }
         const lblManual = sec.querySelector("#ally-lbl-manual");
         if (lblManual) lblManual.style.color = manualOn ? "#dcdedf" : "#8b929a";
         const mBox = sec.querySelector("#ally-manual-box");
-        mBox.style.opacity = manualOn ? "1" : "0.4";
-        mBox.style.pointerEvents = manualOn ? "auto" : "none";
+        if (mBox) {
+            mBox.style.opacity = manualOn ? "1" : "0.4";
+            mBox.style.pointerEvents = manualOn ? "auto" : "none";
+        }
         const pWrap = sec.querySelector("#ally-perfil-wrapper");
-        pWrap.style.opacity = manualOn ? "0.4" : "1";
-        pWrap.style.pointerEvents = manualOn ? "none" : "auto";
+        if (pWrap) {
+            pWrap.style.opacity = manualOn ? "0.4" : "1";
+            pWrap.style.pointerEvents = manualOn ? "none" : "auto";
+        }
+        const maxActual = (estado.ac_conectado || maxHw > 30) ? maxHw : 25;
         const preset30 = sec.querySelector("#ally-preset-30");
-        if (preset30) preset30.style.display = estado.ac_conectado ? "block" : "none";
-        const maxActual = estado.ac_conectado ? 30 : 25;
+        if (preset30) {
+            preset30.style.display = maxActual >= 30 ? "block" : "none";
+            preset30.dataset.w = String(maxActual);
+            preset30.textContent = `${maxActual}W`;
+        }
         if (!manualOn) {
             estado.tdp = tdpPorPerfil(estado.perfil, estado.ac_conectado);
         } else if (estado.tdp > maxActual) {
@@ -5121,7 +5125,7 @@ async def bucle_principal():
                     asyncio.create_task(ejecutar_ally_async(["aplicar_modo", entorno_actual], entorno_actual))
                     asyncio.create_task(_sincronizar_huerfanos_bg())
 
-            if entorno_actual == "game":
+            if entorno_actual == "game" and (ahora_iny - _ULTIMO_MANGO_CHECK) >= 5.0:
                 asyncio.create_task(asyncio.to_thread(sincronizar_mangohud_n2))
 
             for t in targets:
@@ -5143,17 +5147,28 @@ async def bucle_principal():
             if juego_actual != juego_anterior:
                 juego_anterior = juego_actual
                 JUEGO_ACTUAL_ID = juego_actual
-                await ejecutar_ally_async(["set_juego_activo", juego_actual or "none"], entorno_actual)
-                if juego_actual and juego_actual != "none":
-                    global _tactil_overlay_previo
-                    OVERLAY_VISIBLE_POR_TARGET.clear()
-                    _tactil_overlay_previo = None
-                    await sincronizar_tactil_overlay_ws()
-                st_juego = await asyncio.to_thread(leer_estado_str)
-                if st_juego:
-                    await empujar_estado_ws_local(json.loads(st_juego))
-                JUEGO_ICONO_B64 = await asyncio.to_thread(obtener_icono_juego_b64, juego_actual) if juego_actual else ""
-                await empujar_estado_ws_local({"juego_activo_id": juego_actual, "juego_icono_b64": JUEGO_ICONO_B64})
+
+                async def _aplicar_transicion_juego(_jid=juego_actual, _entorno=entorno_actual):
+                    global JUEGO_ICONO_B64, _tactil_overlay_previo
+                    await ejecutar_ally_async(["set_juego_activo", _jid or "none"], _entorno)
+                    if _jid and _jid != "none":
+                        OVERLAY_VISIBLE_POR_TARGET.clear()
+                        _tactil_overlay_previo = None
+                        await sincronizar_tactil_overlay_ws()
+                    st_juego, icono_b64 = await asyncio.gather(
+                        asyncio.to_thread(leer_estado_str),
+                        asyncio.to_thread(obtener_icono_juego_b64, _jid) if _jid else asyncio.sleep(0, result="")
+                    )
+                    JUEGO_ICONO_B64 = icono_b64 or ""
+                    if st_juego:
+                        data_juego = json.loads(st_juego)
+                        data_juego["juego_activo_id"] = _jid
+                        data_juego["juego_icono_b64"] = JUEGO_ICONO_B64
+                        await empujar_estado_ws_local(data_juego)
+
+                asyncio.create_task(_aplicar_transicion_juego())
+
+
 
             for tid in list(tareas_activas.keys()):
                 if tid not in ids_actuales or tareas_activas[tid].done():
