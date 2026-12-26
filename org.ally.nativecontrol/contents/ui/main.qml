@@ -5,14 +5,23 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.kirigami as Kirigami
+import QtQuick.Dialogs
 import "i18n.js" as I18n
+
 
 
 PlasmoidItem {
     id: root
     readonly property string lang: I18n.detectarIdioma(Qt.locale().name)
     function t(clave) { return I18n.tr(lang, clave) }
-    onExpandedChanged: if (root.expanded) ejecutarComando("estado")
+    onExpandedChanged: {
+        if (root.expanded) {
+            ejecutarComando("estado")
+        } else {
+            root.backupMenuAbierto = false
+            root.hwMenuAbierto = false
+        }
+    }
 
     // Lee los valores de tdp y energia guardados por KDE Plasma al iniciar
     property string tituloConsola: "Ally X Native Control"
@@ -46,7 +55,12 @@ PlasmoidItem {
     property bool hwIncompatible: false
     property bool hwMenuAbierto: false
     property string hwSubSeleccionado: ""
+    property bool backupMenuAbierto: false
+    property bool backupPrevHide: true
+    property string backupMsgTexto: ""
+    property color backupMsgColor: "#58d68d"
     property var hwTimeoutLocal: ({ "tdp": false, "fan": false, "rgb": false })
+
 
     readonly property bool hwTieneFalloParcial: root.socketOk && !root.hwIncompatible && (root.hwTdp !== "ok" || root.hwFan !== "ok" || root.hwRgb !== "ok")
     readonly property bool hwTieneErrorCritico: root.hwTdp === "error" || root.hwFan === "error" || root.hwRgb === "error" || root.hwTimeoutLocal.tdp || root.hwTimeoutLocal.fan || root.hwTimeoutLocal.rgb
@@ -85,8 +99,68 @@ PlasmoidItem {
         }
     }
 
+    Timer {
+        id: timerBackupMsg
+        interval: 4500
+        repeat: false
+        onTriggered: root.backupMsgTexto = ""
+    }
 
+    function mostrarAvisoBackup(msg, ok) {
+        root.backupMsgTexto = msg
+        root.backupMsgColor = ok ? "#58d68d" : "#ef4444"
+        timerBackupMsg.restart()
+    }
 
+    function limpiarRutaFileUrl(fileUrl) {
+        let s = decodeURIComponent(fileUrl.toString())
+        if (s.startsWith("file://")) s = s.substring(7)
+            return s.replace(/'/g, "'\\''")
+    }
+
+    FileDialog {
+        id: dialogExportarBackup
+        title: t("backup_export")
+        fileMode: FileDialog.SaveFile
+        modality: Qt.NonModal
+        defaultSuffix: "json"
+            nameFilters: ["JSON (*.json)"]
+            onVisibleChanged: {
+                if (!visible) {
+                    root.hideOnWindowDeactivate = root.backupPrevHide
+                }
+            }
+            onAccepted: {
+                root.expanded = true
+                let rutaSegura = root.limpiarRutaFileUrl(selectedFile)
+                if (!rutaSegura.toLowerCase().endsWith(".json")) {
+                    rutaSegura += ".json"
+                }
+                ejecutarComando("exportar_backup '" + rutaSegura + "'")
+            }
+    }
+
+    FileDialog {
+        id: dialogImportarBackup
+        title: t("backup_import")
+        fileMode: FileDialog.OpenFile
+        modality: Qt.NonModal
+        nameFilters: ["JSON (*.json)"]
+        onVisibleChanged: {
+            if (!visible) {
+                root.hideOnWindowDeactivate = root.backupPrevHide
+            }
+        }
+        onAccepted: {
+            root.expanded = true
+            const rutaSegura = root.limpiarRutaFileUrl(selectedFile)
+            if (!rutaSegura.toLowerCase().endsWith(".json")) {
+                root.mostrarAvisoBackup(t("backup_err_invalid"), false)
+                return
+            }
+            ejecutarComando("importar_backup '" + rutaSegura + "'")
+        }
+    }
 
 
     function aplicarVibracion(probar) {
@@ -207,6 +281,21 @@ PlasmoidItem {
         engine: "executable"
         connectedSources: Array()
         onNewData: (sourceName, data) => {
+            if (sourceName.indexOf("exportar_backup") !== -1 || sourceName.indexOf("importar_backup") !== -1) {
+                const out = (data && data.stdout) ? data.stdout.trim() : ""
+                if (out === "BACKUP_EXPORT_OK") {
+                    root.mostrarAvisoBackup(t("backup_exported"), true)
+                } else if (out === "BACKUP_IMPORT_OK") {
+                    root.mostrarAvisoBackup(t("backup_imported"), true)
+                    ejecutarComando("estado")
+                } else if (sourceName.indexOf("exportar_backup") !== -1) {
+                    root.mostrarAvisoBackup(t("backup_err_export"), false)
+                } else {
+                    root.mostrarAvisoBackup(t("backup_err_invalid"), false)
+                }
+                disconnectSource(sourceName)
+                return
+            }
             if (sourceName.indexOf("estado") !== -1) root.estadoEnCurso = false
             if (sourceName.indexOf("estado") !== -1 && data.stdout) {
                 try {
@@ -334,7 +423,6 @@ PlasmoidItem {
             disconnectSource(sourceName)
         }
     }
-
     property bool estadoEnCurso: false
 
     function ejecutarComando(args) {
@@ -415,11 +503,22 @@ PlasmoidItem {
         }
     }
 
+
     fullRepresentation: Item {
         Layout.minimumWidth: Kirigami.Units.gridUnit * 19
         Layout.preferredWidth: Kirigami.Units.gridUnit * 19
         Layout.minimumHeight: mainLayout.implicitHeight + Kirigami.Units.mediumSpacing * 2
         Layout.preferredHeight: Layout.minimumHeight
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: root.backupMenuAbierto || root.hwMenuAbierto
+            onPressed: (mouse) => {
+                root.backupMenuAbierto = false
+                root.hwMenuAbierto = false
+                mouse.accepted = false
+            }
+        }
 
         ColumnLayout {
             id: mainLayout
@@ -572,14 +671,25 @@ PlasmoidItem {
                             text: root.cpuTemp + " °C"
                             font.pointSize: 10.5
                             font.bold: true
-                            color: root.cpuTemp >= 86 ? "#ef4444" :
-                            root.cpuTemp >= 76 ? "#f97316" :
-                            root.cpuTemp >= 66 ? "#eab308" :
-                            root.cpuTemp >= 49 ? "#22c55e" :
-                            "#38bdf8"
+                            color: {
+                                if (root.rgbModo === "temp" && root.rgbBrillo > 0) {
+                                    let tr = rgbIndicadorCirculo.tramoTemp
+                                    if (tr === 0) return "#38bdf8"
+                                    if (tr === 1) return "#22c55e"
+                                    if (tr === 2) return "#eab308"
+                                    if (tr === 3) return "#f97316"
+                                    return "#ef4444"
+                                }
+                                return root.cpuTemp >= 85 ? "#ef4444" :
+                                root.cpuTemp >= 75 ? "#f97316" :
+                                root.cpuTemp >= 65 ? "#eab308" :
+                                root.cpuTemp >= 49 ? "#22c55e" :
+                                "#38bdf8"
+                            }
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                         }
+
                         PlasmaComponents.Label { text: root.apuWatts + " W"; font.pointSize: 10.5; font.bold: true; color: Kirigami.Theme.positiveTextColor; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
                         PlasmaComponents.Label { text: root.cpuRpm + " RPM"; font.pointSize: 9.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
                         PlasmaComponents.Label { text: root.gpuRpm + " RPM"; font.pointSize: 9.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
@@ -604,18 +714,113 @@ PlasmoidItem {
                             Layout.fillWidth: true
                         }
                         PlasmaComponents.Label {
+                            visible: !root.backupMenuAbierto
                             property real wBatNum: parseFloat(root.batWatts) || 0
-                            text: root.acConectado
+                            text: root.backupMsgTexto !== ""
+                            ? root.backupMsgTexto
+                            : (root.acConectado
                             ? ("🔌 " + t("status") + ": " + (wBatNum < 0.5 ? t("idle") : t("in_charge")))
-                            : ("⏳ " + t("remaining") + ": " + root.batTiempo)
+                            : ("⏳ " + t("remaining") + ": " + root.batTiempo))
                             font.pointSize: 8
                             font.bold: true
-                            color: "#3daee9"
+                            color: root.backupMsgTexto !== "" ? root.backupMsgColor : "#38bdf8"
+                        }
+                        // Botones expandidos en la misma fila (sin tapar pestañas)
+                        RowLayout {
+                            visible: root.backupMenuAbierto
+                            spacing: 4
+
+                            Rectangle {
+                                implicitWidth: lblExpInline.implicitWidth + 10
+                                implicitHeight: 18
+                                radius: 4
+                                color: maExp.containsMouse ? Qt.rgba(102/255, 192/255, 244/255, 0.30) : Qt.rgba(102/255, 192/255, 244/255, 0.14)
+                                border.width: 1
+                                border.color: "#66c0f4"
+                                PlasmaComponents.Label {
+                                    id: lblExpInline
+                                    anchors.centerIn: parent
+                                    text: t("backup_export")
+                                    font.pointSize: 7.5
+                                    font.bold: true
+                                    color: "#66c0f4"
+                                }
+                                MouseArea {
+                                    id: maExp
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.backupMenuAbierto = false
+                                        root.backupPrevHide = root.hideOnWindowDeactivate
+                                        root.hideOnWindowDeactivate = false
+                                        const homeUrl = StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
+                                        dialogExportarBackup.selectedFile = homeUrl + "/ally-native-control-backup.json"
+                                        dialogExportarBackup.open()
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                implicitWidth: lblImpInline.implicitWidth + 10
+                                implicitHeight: 18
+                                radius: 4
+                                color: maImp.containsMouse ? Qt.rgba(88/255, 214/255, 141/255, 0.30) : Qt.rgba(88/255, 214/255, 141/255, 0.14)
+                                border.width: 1
+                                border.color: "#58d68d"
+                                PlasmaComponents.Label {
+                                    id: lblImpInline
+                                    anchors.centerIn: parent
+                                    text: t("backup_import")
+                                    font.pointSize: 7.5
+                                    font.bold: true
+                                    color: "#58d68d"
+                                }
+                                MouseArea {
+                                    id: maImp
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.backupMenuAbierto = false
+                                        root.backupPrevHide = root.hideOnWindowDeactivate
+                                        root.hideOnWindowDeactivate = false
+                                        dialogImportarBackup.open()
+                                    }
+                                }
+                            }
+                        }
+
+                        // Botón disparador compacto
+                        Rectangle {
+                            id: btnBackupToggle
+                            width: 22
+                            height: 22
+                            radius: 4
+                            color: root.backupMenuAbierto ? Qt.rgba(1, 1, 1, 0.20) : (maBackupToggle.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.08))
+                            border.width: 1
+                            border.color: root.backupMenuAbierto ? Qt.rgba(1, 1, 1, 0.65) : (maBackupToggle.containsMouse ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(1, 1, 1, 0.28))
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "💾"
+                                font.pixelSize: 13
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                opacity: root.backupMenuAbierto ? 1.0 : (maBackupToggle.containsMouse ? 1.0 : 0.90)
+                            }
+
+                            MouseArea {
+                                id: maBackupToggle
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.backupMenuAbierto = !root.backupMenuAbierto
+                            }
                         }
                     }
                 }
             }
-
             // Selector de Pestañas
             RowLayout {
                 visible: root.socketOk
@@ -1939,9 +2144,9 @@ PlasmoidItem {
             visible: root.hwTieneFalloParcial && root.hwMenuAbierto
             z: 999
             anchors.top: parent.top
-            anchors.topMargin: 36
+            anchors.topMargin: 108
             anchors.right: parent.right
-            anchors.rightMargin: 10
+            anchors.rightMargin: 12
             width: (root.hwTieneErrorCritico ? rowDiagReboot.implicitWidth : rowDiagIcons.implicitWidth) + 14
             height: 28
             radius: 7

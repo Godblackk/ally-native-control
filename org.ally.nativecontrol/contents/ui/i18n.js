@@ -104,7 +104,13 @@ var STRINGS = {
         travel_info_active: "Carga completa temporal activada: cargará al 100 % por única vez y se volverá a activar el cuidado de batería al desenchufar.",
         toast_poweroff_title: "Temporizador de Apagado",
         toast_poweroff_body: "La consola se apagará en 1 minuto.",
-        hw_incompatible_desc: "No se detectó hardware compatible de ROG Ally o el kernel cambió las rutas de control."
+        hw_incompatible_desc: "No se detectó hardware compatible de ROG Ally o el kernel cambió las rutas de control.",
+        backup_export: "Exportar",
+        backup_import: "Importar",
+        backup_exported: "✔ Respaldo exportado",
+        backup_imported: "✔ Respaldo importado",
+        backup_err_export: "✖ Error al exportar",
+        backup_err_invalid: "✖ Archivo de respaldo inválido"
     },
     en: {
         sync_on: "Sync ON",
@@ -209,7 +215,13 @@ var STRINGS = {
         travel_info_active: "Temporary full charge enabled: it will charge to 100% once and re-enable battery care when unplugged.",
         toast_poweroff_title: "Power Off Timer",
         toast_poweroff_body: "Console will shut down in 1 minute.",
-        hw_incompatible_desc: "Compatible ROG Ally hardware was not detected or the kernel changed control paths."
+        hw_incompatible_desc: "Compatible ROG Ally hardware was not detected or the kernel changed control paths.",
+        backup_export: "Export",
+        backup_import: "Import",
+        backup_exported: "✔ Backup exported",
+        backup_imported: "✔ Backup imported",
+        backup_err_export: "✖ Export failed",
+        backup_err_invalid: "✖ Invalid backup file"
     },
     pt: {
         sync_on: "Sync ON",
@@ -314,7 +326,13 @@ var STRINGS = {
         travel_info_active: "Carga completa temporária ativada: carregará até 100% uma única vez e o cuidado da bateria será reativado ao desconectar.",
         toast_poweroff_title: "Temporizador de Desligamento",
         toast_poweroff_body: "O console desligará em 1 minuto.",
-        hw_incompatible_desc: "Hardware compatível do ROG Ally não detectado ou o kernel alterou os caminhos de controle."
+        hw_incompatible_desc: "Hardware compatível do ROG Ally não detectado ou o kernel alterou os caminhos de controle.",
+        backup_export: "Exportar",
+        backup_import: "Importar",
+        backup_exported: "✔ Backup exportado",
+        backup_imported: "✔ Backup importado",
+        backup_err_export: "✖ Erro ao exportar",
+        backup_err_invalid: "✖ Arquivo de backup inválido"
     },
     fr: {
         sync_on: "Sync ON",
@@ -419,7 +437,13 @@ var STRINGS = {
         travel_info_active: "Charge complète temporaire activée : charge à 100 % une seule fois et réactivation de la protection de batterie au débranchement.",
         toast_poweroff_title: "Minuterie d'arrêt",
         toast_poweroff_body: "La console s'éteindra dans 1 minute.",
-        hw_incompatible_desc: "Matériel ROG Ally compatible non détecté ou chemins de contrôle modifiés par le noyau."
+        hw_incompatible_desc: "Matériel ROG Ally compatible non détecté ou chemins de contrôle modifiés par le noyau.",
+        backup_export: "Exporter",
+        backup_import: "Importer",
+        backup_exported: "✔ Sauvegarde exportée",
+        backup_imported: "✔ Sauvegarde importée",
+        backup_err_export: "✖ Échec de l'exportation",
+        backup_err_invalid: "✖ Fichier de sauvegarde invalide"
     },
     de: {
         sync_on: "Sync ON",
@@ -524,7 +548,13 @@ var STRINGS = {
         travel_info_active: "Temporäre Vollladung aktiviert: Lädt einmalig auf 100 % und aktiviert den Akkuschutz beim Abziehen wieder.",
         toast_poweroff_title: "Ausschalt-Timer",
         toast_poweroff_body: "Die Konsole wird in 1 Minute heruntergefahren.",
-        hw_incompatible_desc: "Kompatible ROG Ally-Hardware nicht erkannt oder Kernel-Steuerungspfade geändert."
+        hw_incompatible_desc: "Kompatible ROG Ally-Hardware nicht erkannt oder Kernel-Steuerungspfade geändert.",
+        backup_export: "Exportieren",
+        backup_import: "Importieren",
+        backup_exported: "✔ Backup exportiert",
+        backup_imported: "✔ Backup importiert",
+        backup_err_export: "✖ Export fehlgeschlagen",
+        backup_err_invalid: "✖ Ungültige Backup-Datei"
     },
     ja: {
         sync_on: "Sync ON",
@@ -629,7 +659,13 @@ var STRINGS = {
         travel_info_active: "一時的なフル充電が有効：1回のみ100%まで充電し、ケーブルを抜くとバッテリーケアが自動的に再有効化されます。",
         toast_poweroff_title: "シャットダウンタイマー",
         toast_poweroff_body: "1分後に本体の電源が切れます。",
-        hw_incompatible_desc: "対応するROG Allyハードウェアが検出されないか、カーネルの制御パスが変更されました。"
+        hw_incompatible_desc: "対応するROG Allyハードウェアが検出されないか、カーネルの制御パスが変更されました。",
+        backup_export: "書き出し",
+        backup_import: "読み込み",
+        backup_exported: "✔ バックアップを書き出しました",
+        backup_imported: "✔ バックアップを読み込みました",
+        backup_err_export: "✖ 書き出しに失敗しました",
+        backup_err_invalid: "✖ 無効なバックアップファイルです"
     },
     zh: {
         sync_on: "Sync ON",
@@ -734,7 +770,13 @@ var STRINGS = {
         travel_info_active: "临时充满电已启用：仅本次充至 100%，拔下电源后将自动恢复电池养护限制。",
         toast_poweroff_title: "定时关机",
         toast_poweroff_body: "主机将在 1 分钟后关机。",
-        hw_incompatible_desc: "未检测到兼容的 ROG Ally 硬件，或内核已更改控制路径。"
+        hw_incompatible_desc: "未检测到兼容的 ROG Ally 硬件，或内核已更改控制路径。",
+        backup_export: "导出",
+        backup_import: "导入",
+        backup_exported: "✔ 备份已导出",
+        backup_imported: "✔ 备份已导入",
+        backup_err_export: "✖ 导出失败",
+        backup_err_invalid: "✖ 无效的备份文件"
     }
 };
 

@@ -2961,13 +2961,29 @@ try {
 
         sec.querySelector("#ally-tel-ac").textContent = estado.ac_conectado ? "AC" : "BAT";
         const tempVal = Number(estado.temp ?? 0);
+        let pTramo = window.__allyTramoTemp ?? 0;
+        let nuevoTramo = 0;
+        if (tempVal >= 90 || (pTramo === 5 && tempVal > 88)) nuevoTramo = 5;
+        else if (tempVal > 85 || (pTramo >= 4 && tempVal > 83)) nuevoTramo = 4;
+        else if (tempVal > 75 || (pTramo >= 3 && tempVal > 73)) nuevoTramo = 3;
+        else if (tempVal > 65 || (pTramo >= 2 && tempVal > 63)) nuevoTramo = 2;
+        else if (tempVal > 48 || (pTramo >= 1 && tempVal > 46)) nuevoTramo = 1;
+        window.__allyTramoTemp = nuevoTramo;
         const tempEl = sec.querySelector("#ally-tel-temp");
         tempEl.textContent = `${estado.temp ?? "--"} °C`;
-        tempEl.style.color = tempVal >= 86 ? "#ef4444" : // Rojo (>= 86 °C)
-                             tempVal >= 76 ? "#f97316" : // Naranja (76 - 85 °C)
-                             tempVal >= 66 ? "#eab308" : // Amarillo (66 - 75 °C)
-                             tempVal >= 49 ? "#58d68d" : // Verde (49 - 65 °C)
-                                             "#38bdf8";  // Cian / Azul (<= 48 °C)
+        if ((estado.rgb_modo || "fijo") === "temp" && (estado.rgb_brillo ?? 80) > 0) {
+            tempEl.style.color = nuevoTramo === 0 ? "#38bdf8" :
+                                 nuevoTramo === 1 ? "#22c55e" :
+                                 nuevoTramo === 2 ? "#eab308" :
+                                 nuevoTramo === 3 ? "#f97316" :
+                                                    "#ef4444";
+        } else {
+            tempEl.style.color = tempVal >= 85 ? "#ef4444" :
+                                 tempVal >= 75 ? "#f97316" :
+                                 tempVal >= 65 ? "#eab308" :
+                                 tempVal >= 49 ? "#22c55e" :
+                                                 "#38bdf8";
+        }
         sec.querySelector("#ally-tel-watts").textContent = `${estado.watts ?? "--"} W`;
         const cpuUsoEl = sec.querySelector("#ally-tel-cpu-uso");
         const gpuUsoEl = sec.querySelector("#ally-tel-gpu-uso");
@@ -3288,8 +3304,15 @@ try {
                 circEl.style.background = rgbCss;
                 circEl.style.animation = `allyPulse ${durPulse} ease-in-out infinite`;
             } else if (modoRgb === "temp") {
-                const tempApu = estado.temp ?? 50;
-                circEl.style.background = tempApu <= 35 ? "rgb(0,210,255)" : (tempApu <= 65 ? "rgb(0,255,0)" : (tempApu <= 75 ? "rgb(255,165,0)" : (tempApu <= 85 ? "rgb(255,110,0)" : "rgb(255,0,0)")));
+                const tr = window.__allyTramoTemp ?? 0;
+                if (tr === 0) circEl.style.background = "rgb(0, 210, 255)";
+                else if (tr === 1) circEl.style.background = "rgb(0, 255, 0)";
+                else if (tr === 2) circEl.style.background = "rgb(255, 220, 0)";
+                else if (tr === 3) circEl.style.background = "rgb(255, 105, 0)";
+                else {
+                    circEl.style.background = "rgb(255, 0, 0)";
+                    if (tr === 5) circEl.style.animation = "allyPulse 1.0s ease-in-out infinite";
+                }
             } else if (modoRgb === "bateria") {
                 const b = estado.bat_pct ?? 80;
                 circEl.style.background = estado.ac_conectado ? "rgb(0,255,0)" : (b > 60 ? "rgb(0,255,0)" : (b >= 25 ? "rgb(255,165,0)" : (b > 10 ? "rgb(255,110,0)" : "rgb(255,0,0)")));

@@ -17,6 +17,7 @@ import struct
 import select
 import re
 import copy
+import stat
 
 
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
@@ -92,7 +93,8 @@ COMANDOS_VALIDOS = {
     "rgb", "rgb_live", "rgb_tick", "sync_modos", "aplicar_modo",
     "boot", "vibracion", "tactil", "ayuda", "set_juego_activo", "toggle_perfil_juego",
     "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui", "proteccion_termica",
-    "sleep_timer", "forzar_cierre_juego", "modo_descarga", "reparar_hw"
+    "sleep_timer", "forzar_cierre_juego", "modo_descarga", "reparar_hw",
+    "exportar_backup", "importar_backup"
 }
 
 
@@ -2333,13 +2335,163 @@ def validar_credenciales_peer(conn):
         return False, f"Error SO_PEERCRED: {e}"
 
 
+_CONTEXTO_PEER = threading.local()
+
+def _extraer_uid_peer(conn):
+    try:
+        raw_cred = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        _, uid, _ = struct.unpack("3i", raw_cred)
+        return uid
+    except Exception:
+        return None
+def _validar_bloque_perfil_estricto(raw_dict, claves_permitidas, max_tdp_hw):
+    if not isinstance(raw_dict, dict):
+        return None
+    limpio = {}
+    modos_rgb_validos = set(MODOS_HW_AURA.keys()) | {
+        "pulso", "static", "breath", "cycle", "rainbow", "off", "0", "1", "2", "3"
+    }
+    for k, v in raw_dict.items():
+        if k not in claves_permitidas:
+            continue
+        if k in ("tdp_manual", "tdp_boost", "boost", "bateria_80", "smt", "gpu_manual", "rgb_activo", "vincular_fans", "vib_activa", "tactil"):
+            if not isinstance(v, bool):
+                return None
+            limpio[k] = v
+        elif k == "tdp":
+            if not (isinstance(v, int) and not isinstance(v, bool) and 7 <= v <= max_tdp_hw):
+                return None
+            limpio[k] = v
+        elif k == "perfil":
+            if not (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 2):
+                return None
+            limpio[k] = v
+        elif k == "gpu_max":
+            if not (isinstance(v, int) and not isinstance(v, bool) and 800 <= v <= 2700):
+                return None
+            limpio[k] = v
+        elif k == "rgb_brillo":
+            if not (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 100):
+                return None
+            limpio[k] = v
+        elif k == "rgb_vel":
+            if not (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 3):
+                return None
+            limpio[k] = v
+        elif k in ("fan_pct", "cpu_pct", "gpu_pct", "vib_pct"):
+            if not (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 100):
+                return None
+            limpio[k] = v
+        elif k == "rgb_modo":
+            if not (isinstance(v, str) and v in modos_rgb_validos):
+                return None
+            limpio[k] = v
+        elif k == "rgb":
+            if not (isinstance(v, (list, tuple)) and len(v) == 3 and all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in v)):
+                return None
+            limpio[k] = list(v)
+        elif k == "modo_fan":
+            if not (isinstance(v, str) and v in ("auto", "manual", "curva")):
+                return None
+            limpio[k] = v
+        elif k == "curva":
+            if not (isinstance(v, (list, tuple)) and len(v) == 8 and all(isinstance(p, int) and not isinstance(p, bool) and 0 <= p <= 100 for p in v)):
+                return None
+            limpio[k] = list(v)
+    return limpio
+
+def sanitizar_respaldo(raw_data, max_tdp_hw=30):
+    if not isinstance(raw_data, dict):
+        return None
+    claves_raiz_conocidas = set(CLAVES_PERFIL) | {"sync_modos", "perfiles_modo", "perfiles_juego", "proteccion_termica", "sonido_ui", "mangohud_nivel"}
+    if not any(k in claves_raiz_conocidas for k in raw_data.keys()):
+        return None
+    limpio = _validar_bloque_perfil_estricto(raw_data, CLAVES_PERFIL, max_tdp_hw)
+    if limpio is None:
+        return None
+    for k_bool in ("sync_modos", "proteccion_termica", "sonido_ui"):
+        if k_bool in raw_data:
+            if not isinstance(raw_data[k_bool], bool):
+                return None
+            limpio[k_bool] = raw_data[k_bool]
+    if "mangohud_nivel" in raw_data:
+        v_mh = raw_data["mangohud_nivel"]
+        if not (isinstance(v_mh, int) and not isinstance(v_mh, bool) and 0 <= v_mh <= 2):
+            return None
+        limpio["mangohud_nivel"] = v_mh
+    pm = raw_data.get("perfiles_modo")
+    if pm is not None:
+        if not isinstance(pm, dict):
+            return None
+        pm_desk = _validar_bloque_perfil_estricto(pm.get("desktop", {}), CLAVES_PERFIL, max_tdp_hw)
+        pm_game = _validar_bloque_perfil_estricto(pm.get("game", {}), CLAVES_PERFIL, max_tdp_hw)
+        if pm_desk is None or pm_game is None:
+            return None
+        limpio["perfiles_modo"] = {"desktop": pm_desk, "game": pm_game}
+    else:
+        limpio["perfiles_modo"] = {"desktop": {}, "game": {}}
+    pj_raw = raw_data.get("perfiles_juego")
+    pj_limpio = {}
+    if pj_raw is not None:
+        if not isinstance(pj_raw, dict) or len(pj_raw) > 500:
+            return None
+        for app_id, cfg_j in pj_raw.items():
+            if not (isinstance(app_id, str) and app_id.isdigit() and 1 <= len(app_id) <= 12 and isinstance(cfg_j, dict)):
+                return None
+            bloque_j = _validar_bloque_perfil_estricto(cfg_j, CLAVES_JUEGO, max_tdp_hw)
+            if bloque_j is None:
+                return None
+            if "nombre" in cfg_j:
+                if not isinstance(cfg_j["nombre"], str):
+                    return None
+                bloque_j["nombre"] = cfg_j["nombre"][:120]
+            if "es_steam" in cfg_j:
+                if not isinstance(cfg_j["es_steam"], bool):
+                    return None
+                bloque_j["es_steam"] = cfg_j["es_steam"]
+            if "activo" in cfg_j:
+                if not isinstance(cfg_j["activo"], bool):
+                    return None
+                bloque_j["activo"] = cfg_j["activo"]
+            if "ultimo_uso" in cfg_j:
+                if not (isinstance(cfg_j["ultimo_uso"], int) and not isinstance(cfg_j["ultimo_uso"], bool) and cfg_j["ultimo_uso"] >= 0):
+                    return None
+                bloque_j["ultimo_uso"] = cfg_j["ultimo_uso"]
+            pj_limpio[app_id] = bloque_j
+    limpio["perfiles_juego"] = pj_limpio
+    return limpio
+
+
+def _validar_ruta_usuario(ruta_str, uid_peer):
+    if not ruta_str or uid_peer is None:
+        return None
+    ruta_abs = os.path.abspath(ruta_str)
+    if ruta_abs.startswith(("/etc/", "/usr/", "/bin/", "/sbin/", "/boot/", "/sys/", "/proc/", "/dev/", "/root/")):
+        return None
+    if os.path.islink(ruta_abs):
+        return None
+    padre = os.path.dirname(ruta_abs)
+    try:
+        st_dir = os.lstat(padre)
+        if not stat.S_ISDIR(st_dir.st_mode) or (uid_peer != 0 and st_dir.st_uid != uid_peer):
+            return None
+        if os.path.exists(ruta_abs):
+            st_f = os.lstat(ruta_abs)
+            if not stat.S_ISREG(st_f.st_mode) or (uid_peer != 0 and st_f.st_uid != uid_peer):
+                return None
+    except Exception:
+        return None
+    return ruta_abs
+
+
 def atender_cliente(conn):
     try:
         conn.settimeout(2.0)
         ok_peer, detalle_peer = validar_credenciales_peer(conn)
         if not ok_peer:
-            print(f"SEGURIDAD_SOCKET RECHAZADO: {detalle_peer}", flush=True)
+            print(f"SEGURIDAD_SOCKET_RECHAZADO: {detalle_peer}", flush=True)
             return
+        _CONTEXTO_PEER.uid = _extraer_uid_peer(conn)
         data = b""
         while b"\n" not in data and len(data) < 4096:
             chunk = conn.recv(1024)
@@ -2853,6 +3005,77 @@ def ejecutar_cli():
                     volcar_estado_vivo_ram()
                     threading.Thread(target=_hilo_reparar_subsistema, args=(sub,), daemon=True).start()
         sys.exit(0)
+
+    elif comando == "exportar_backup" and args:
+        uid_peer = getattr(_CONTEXTO_PEER, "uid", os.geteuid())
+        ruta_ok = _validar_ruta_usuario(args[0], uid_peer)
+        if not ruta_ok:
+            print("BACKUP_ERR")
+            sys.exit(0)
+        try:
+            est = cargar_estado_sistema()
+            tmp_out = f"{ruta_ok}.tmp.{os.getpid()}"
+            with open(tmp_out, "w", encoding="utf-8") as f:
+                json.dump(est, f, indent=2, ensure_ascii=False)
+            if uid_peer and uid_peer != 0:
+                os.chown(tmp_out, uid_peer, -1)
+            os.chmod(tmp_out, 0o600)
+            os.replace(tmp_out, ruta_ok)
+            print("BACKUP_EXPORT_OK")
+        except Exception:
+            print("BACKUP_ERR")
+            sys.exit(0)
+        sys.exit(0)
+
+    elif comando == "importar_backup" and args:
+        uid_peer = getattr(_CONTEXTO_PEER, "uid", os.geteuid())
+        ruta_ok = _validar_ruta_usuario(args[0], uid_peer)
+        if not ruta_ok or not os.path.exists(ruta_ok):
+            print("BACKUP_ERR")
+            sys.exit(0)
+        try:
+            if os.lstat(ruta_ok).st_size > 512 * 1024:
+                print("BACKUP_ERR")
+                sys.exit(0)
+            with open(ruta_ok, "r", encoding="utf-8") as f:
+                raw_data = json.load(f)
+            max_tdp_hw = 30
+            try:
+                p_max = "/sys/devices/platform/asus-nb-wmi/ppt_pl1_spl/max_value"
+                if not os.path.exists(p_max):
+                    import glob as _g
+                    cands = _g.glob("/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/max_value")
+                    p_max = cands[0] if cands else ""
+                if p_max and os.path.exists(p_max):
+                    with open(p_max, "r") as fm:
+                        max_tdp_hw = max(30, min(45, int(fm.read().strip())))
+            except Exception:
+                pass
+            est_limpio = sanitizar_respaldo(raw_data, max_tdp_hw=max_tdp_hw)
+            if est_limpio is None:
+                print("BACKUP_ERR")
+                sys.exit(0)
+
+            est_base = cargar_estado_sistema()
+            for k_def, v_def in est_base.items():
+                if k_def not in est_limpio:
+                    est_limpio[k_def] = v_def
+            for m_key in ("desktop", "game"):
+                pm_base = est_base.get("perfiles_modo", {}).get(m_key, {})
+                pm_imp = est_limpio["perfiles_modo"].get(m_key, {})
+                for k_def, v_def in pm_base.items():
+                    if k_def not in pm_imp:
+                        pm_imp[k_def] = v_def
+            escribir_json_atomico(CONFIG_SISTEMA, est_limpio)
+            restaurar_boot()
+            volcar_estado_vivo_ram()
+            print("BACKUP_IMPORT_OK")
+
+        except Exception:
+            print("BACKUP_ERR")
+            sys.exit(0)
+        sys.exit(0)
+
 
     else:
         print("Uso: ally_native_control.py [--modo desktop|game] <comando> [args]")
