@@ -199,6 +199,10 @@
   * Monitoriza de forma pasiva y sin consumo extra de batería la disponibilidad real de cada subsistema del kernel (`asus-armoury`, `asus_custom_fan_curve` y endpoint HID RGB/vibración) tanto en **Modo Escritorio** como en **Modo Juego (QAM)**.
   * **Indicador Discreto sin Desplazar la Interfaz:** Si un subsistema queda trabado tras despertar de suspensión o por una actualización del sistema, aparece un indicador circular compacto junto al título (`⚡ Ally X Native Control`) que despliega una ventanita flotante con el estado individual de cada componente, permitiendo **reiniciar solo el subsistema afectado** en 1 toque sin reiniciar todo el servicio ni interrumpir el control térmico.
   * **Protección de Suspensión y Escalado de Errores:** Pausa las alertas mientras la consola entra en reposo (`SUSPENDIENDO_SISTEMA`), soporta hasta **2 intentos de recuperación** con tiempo límite de `8 s` y cambia a aviso rojo (**"Reinicia el sistema"**) si el controlador USB del MCU requiere un reinicio completo.
+* **💾 Respaldo y Restauración de Configuración (Exportar / Importar):**
+  * **Exportación e Importación en 1 Toque (KDE Plasma):** Botón integrado (`💾`) en la barra de estado del widget de escritorio que despliega opciones rápidas para guardar toda tu configuración en un archivo `.json` o restaurarla al instante con confirmación visual en vivo.
+  * **Validación Estricta de Esquema y Seguridad (`SO_PEERCRED`):** Antes de aplicar cambios en caliente al hardware, el demonio valida el propietario del archivo (`UID`), bloquea enlaces simbólicos y rutas protegidas del sistema, limita el tamaño a `512 KB` y verifica estrictamente tipos y rangos seguros de TDP, GPU, curvas de ventiladores, modos RGB y perfiles por juego (`perfiles_juego`), rechazando archivos corruptos o manipulados sin alterar la configuración activa.
+  * **Sincronización Térmica RGB Unificada:** Los indicadores de temperatura de la APU, la vista previa RGB y los LEDs físicos de los joysticks comparten exactamente los mismos umbrales e histéresis (`48/46 °C`, `65/63 °C`, `75/73 °C`, `85/83 °C`, `90/88 °C`) en Escritorio y Modo Juego.
 
 ---
 

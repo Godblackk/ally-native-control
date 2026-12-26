@@ -199,6 +199,10 @@
   * Passively monitors the availability of each kernel subsystem (`asus-armoury`, `asus_custom_fan_curve`, and the HID RGB/vibration endpoint) with zero extra battery overhead in both **Desktop Mode** and **Game Mode (QAM)**.
   * **Non-Intrusive Floating Popover:** If a subsystem stalls after waking from sleep or a system update, a compact status dot appears beside the header (`⚡ Ally X Native Control`), opening an overlay popover with individual subsystem status icons so you can **hot-restart only the affected thread** in one tap without restarting the entire daemon or interrupting thermal control.
   * **Suspend Guard & Error Escalation:** Suppresses false alerts while entering sleep (`SUSPENDIENDO_SISTEMA`), allows up to **2 recovery attempts** with an `8 s` timeout, and switches to a critical red prompt (**"Restart system"**) if the MCU USB controller requires a full reboot.
+* **💾 Configuration Backup & Restore (Export / Import):**
+  * **One-Click Export & Import (KDE Plasma):** Compact backup button (`💾`) in the desktop widget status bar with inline options to export your entire configuration to a `.json` file or restore it live with instant visual confirmation.
+  * **Strict Schema & Security Validation (`SO_PEERCRED`):** Before applying changes live to hardware, the daemon verifies file ownership (`UID`), blocks symlinks and protected system paths, enforces a `512 KB` size cap, and strictly validates types and safe ranges for TDP, GPU clocks, fan curves, RGB modes, and per-game profiles (`perfiles_juego`), rejecting corrupted or tampered files without touching your active configuration.
+  * **Unified Thermal RGB Synchronization:** APU temperature readouts, RGB preview dots, and physical joystick LEDs share the exact same temperature thresholds and hysteresis (`48/46 °C`, `65/63 °C`, `75/73 °C`, `85/83 °C`, `90/88 °C`) across Desktop and Game Mode.
 
 ---
 

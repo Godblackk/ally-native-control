@@ -129,7 +129,6 @@ Dynamically identifies the touch digitizer node under `/sys/bus/i2c/devices/` (`
 * **Per-`AppID` Isolation (`perfiles_juegos`):** Allows disabling the touchscreen (`"touchscreen": false`) exclusively for individual games by writing the bus ID to `/sys/bus/i2c/drivers/i2c_hid_acpi/unbind`, preventing accidental touches during gameplay without affecting Desktop Mode or other titles.
 * **Automatic Re-Enable Rules (Fail-Safe & Virtual Keyboard):** Applies `unbind` immediately upon game launch and automatically runs `bind` when opening the Steam overlay (`QAM` / `MainMenu`), whenever Steam's **Virtual Keyboard (`Layout_*` / `DefaultTheme`)** or **modal text-input dialogs (`Submit / Cancel`)** appear in CEF while typing in-game, when exiting the game, switching to a title without touch lock, or inside `preparar_hardware_suspension()` prior to entering `s2idle`.
 
-
 ---
 
 ## 3. Steam Gaming Mode Bridge (`ally_steam_bridge.py`)
@@ -167,7 +166,7 @@ Stores all user preferences via atomic writes (`tempfile` + `os.replace`) to pre
 * **`ally-native-control.service`:** System-level `systemd` service running as `root` (`Before=shutdown.target`, `TimeoutStopSec=3s`) to manage the Unix socket, monitor AC/thermal state, and reset GPU/fans to auto upon `SIGTERM`.
 * **`/etc/systemd/system-sleep/ally-native-control`:** A `systemd-sleep` hook (persistent across immutable systems such as SteamOS and Bazzite) that runs `preparar_hardware_suspension()` prior to suspend (`pre/*`) to re-enable SMT before bringing all physical CPU cores online (`online = 1`), reset `pp_od_clk_voltage` (`r` + `c`) and `pwmX_enable = 2`, re-bind the touchscreen (`i2c_hid_acpi`) if disabled, and unload ROG gyroscope modules (`bmi323_i2c`, `bmi260_i2c`, `inv_icm42600_i2c`) before entering `s2idle`. Upon wakeup (`post/*`), it reloads the modules and sends a `post_resume` notification over `/run/ally-native-control.sock`, cleanly reapplying ACPI profile, fans, TDP, CPU, GPU, and RGB in order.
 * **`ally-steam-bridge.service`:** User-level `systemd --user` service bridging the Steam Big Picture QAM with the daemon socket without elevated privileges.
-
+* **Validated Configuration Backup & Restore (`exportar_backup` / `importar_backup`):** Exports `/etc/ally-native-control.json` to a user-owned path (`0644`) and restores it only after passing strict allowlist and range checks (`sanitizar_respaldo`, `_validar_ruta_usuario` with `SO_PEERCRED` ownership verification and symlink blocking, `512 KB` size limit, and strict type/bounds validation across `CLAVES_PERFIL`, `CLAVES_JUEGO`, and `MODOS_HW_AURA`), immediately applying the restored state to hardware via `restaurar_boot()` and `volcar_estado_vivo_ram()`.
 
 ---
 

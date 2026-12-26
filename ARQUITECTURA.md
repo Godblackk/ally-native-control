@@ -161,6 +161,7 @@ Guarda todas las preferencias del usuario mediante escritura atómica (`tempfile
 * Configuración RGB (`rgb_modo`, `rgb`, `rgb_brillo`, `rgb_vel`, `rgb_activo`).
 * Configuración de vibración háptica (`vib_activa`, `vib_vincular`, `vib_izq`, `vib_der`).
 * Preferencias globales de interfaz y seguridad (`sonido_ui`, `proteccion_termica`).
+* **Respaldo y Restauración Validada (`exportar_backup` / `importar_backup`):** Permite exportar `/etc/ally-native-control.json` hacia la carpeta de usuario con permisos `0644` y reimportarlo tras superar una validación estricta por lista blanca (`sanitizar_respaldo`, `_validar_ruta_usuario` con verificación `SO_PEERCRED` y bloqueo `O_NOFOLLOW` de enlaces simbólicos, tope de `512 KB`, y verificación estricta de rangos físicos y tipos en `CLAVES_PERFIL`, `CLAVES_JUEGO` y `MODOS_HW_AURA`), aplicando inmediatamente el estado restaurado mediante `restaurar_boot()` y `volcar_estado_vivo_ram()`.
 
 ### 4.2. Servicios `systemd` y Hooks de Energía
 * **`ally-native-control.service`:** Servicio `systemd` que corre como `root` con `Before=shutdown.target` y `TimeoutStopSec=3s` para gestionar el socket Unix, monitorear el cargador y temperatura, y restablecer GPU/ventiladores en automático al recibir `SIGTERM`.
