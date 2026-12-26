@@ -1639,11 +1639,11 @@ def aplicar_hardware_descarga(incluir_rgb=True):
 
         hw = buscar_hwmon("asus_custom_fan_curve")
         if hw:
-            aplicar_puntos(hw, ("pwm1", "pwm2"), [15, 15, 15, 15, 15, 35, 60, 85])
+            aplicar_puntos(hw, ("pwm1", "pwm2"), [0, 0, 0, 0, 0, 40, 70, 90])
 
         base_asus = "/sys/class/firmware-attributes/asus-armoury/attributes"
         valores_tdp = {
-            "ppt_pl1_spl": "10",
+            "ppt_pl1_spl": "8",
             "ppt_pl2_sppt": "15",
             "ppt_pl3_fppt": "15",
         }
@@ -2006,7 +2006,7 @@ def _hilo_restaurar_rgb_wake():
 
 
 def vigilar_hardware():
-    global ALERTA_TERMICA_ACTIVA, SLEEP_FIN_MONOTONIC, SEGUNDOS_SOBRE_90, ESPERAR_ENFRIAMIENTO_MANUAL
+    global ALERTA_TERMICA_ACTIVA, SLEEP_FIN_MONOTONIC, SLEEP_ACCION_FIN, SEGUNDOS_SOBRE_90, ESPERAR_ENFRIAMIENTO_MANUAL
     global MODO_DESCARGA_ACTIVO, DESCARGA_CONTEO_VACIO, ULTIMO_VISTAZO_TS, _PREV_RGB_INO, MODO_VIAJE_ACTIVO, _VIAJE_DESCONECTADO_CONTEO
 
     _cache_cfg_mtime = -1.0
@@ -2061,9 +2061,9 @@ def vigilar_hardware():
                 volcar_estado_vivo_ram()
                 try:
                     if accion == "poweroff":
-                        subprocess.Popen(["systemctl", "poweroff"])
+                        subprocess.Popen(["systemctl", "poweroff"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     else:
-                        subprocess.Popen(["systemctl", "suspend"])
+                        subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 except Exception:
                     pass
 
@@ -2115,7 +2115,7 @@ def vigilar_hardware():
                     ruta_spl = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
                     if os.path.exists(ruta_spl):
                         with open(ruta_spl, "r") as f:
-                            if int(f.read().strip()) != 10:
+                            if int(f.read().strip()) != 8:
                                 reaplicar_dl = True
                     if _hw_fan_cache is None or not os.path.exists(_hw_fan_cache):
                         _hw_fan_cache = buscar_hwmon("asus_custom_fan_curve")
