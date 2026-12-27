@@ -17,6 +17,8 @@ import ctypes
 import locale
 import zlib
 import secrets
+import select
+
 
 SCRIPT_ALLY = "/etc/ally-native-control/ally_native_control.py"
 SCRIPT_ESTADO = os.path.expanduser("~/.local/share/plasma/plasmoids/org.ally.nativecontrol/contents/scripts/estado.sh")
@@ -425,13 +427,19 @@ def _leer_appid_pid(pid):
     return ""
 
 
+_ULTIMO_SCAN_PROC_JUEGO = 0.0
+
 def detectar_appid_en_proc():
-    global _ULTIMO_PID_JUEGO
+    global _ULTIMO_PID_JUEGO, _ULTIMO_SCAN_PROC_JUEGO
     if _ULTIMO_PID_JUEGO:
         aid = _leer_appid_pid(_ULTIMO_PID_JUEGO)
         if aid:
             return aid
         _ULTIMO_PID_JUEGO = ""
+    ahora = time.monotonic()
+    if ahora - _ULTIMO_SCAN_PROC_JUEGO < 1.0:
+        return ""
+    _ULTIMO_SCAN_PROC_JUEGO = ahora
     try:
         for p in os.listdir("/proc"):
             if p.isdigit():
@@ -442,6 +450,7 @@ def detectar_appid_en_proc():
     except Exception:
         pass
     return ""
+
 
 
 def cargar_bloque_i18n():
@@ -4524,24 +4533,49 @@ def enviar_socket_rapido(args):
 
 
 
+_kb_ws_cache = {}
+_ultimo_check_kb = 0.0
+
 async def _enviar_js_cortina(ws_url, js_code):
-    try:
-        async with websockets.connect(ws_url, open_timeout=1.0) as ws:
+    ws = _kb_ws_cache.get(ws_url)
+    for _ in range(2):
+        try:
+            if ws is None or ws.closed:
+                ws = await websockets.connect(ws_url, open_timeout=1.0)
+                _kb_ws_cache[ws_url] = ws
             return await _cdp_eval(ws, js_code)
-    except Exception:
-        return None
-
-
+        except Exception:
+            try:
+                if ws is not None:
+                    await ws.close()
+            except Exception:
+                pass
+            _kb_ws_cache.pop(ws_url, None)
+            ws = None
+    return None
 
 _teclado_virtual_previo = False
-async def sincronizar_teclado_virtual_ws(targets):
-    global _teclado_virtual_previo
+async def sincronizar_teclado_virtual_ws(targets, juego_activo=False):
+    global _teclado_virtual_previo, _ultimo_check_kb
+    if not juego_activo:
+        _teclado_virtual_previo = False
+        for ws in list(_kb_ws_cache.values()):
+            try:
+                await ws.close()
+            except Exception:
+                pass
+        _kb_ws_cache.clear()
+        return
     live_st = _leer_live_state()
     if not live_st.get("soporta_tactil", False):
         return
     tactil_activo = bool(live_st.get("tactil", True)) and bool(live_st.get("tactil_hw", True))
     if tactil_activo and not _teclado_virtual_previo:
         return
+    ahora = time.monotonic()
+    if ahora - _ultimo_check_kb < 0.4:
+        return
+    _ultimo_check_kb = ahora
 
     ws_candidatos = []
     for t in targets:
@@ -4666,9 +4700,62 @@ async def _cdp_eval(ws, expr):
 _alerta_termica_previa = False
 _alerta_sueno_enviada = False
 
+
 _banner_lock = threading.Lock()
 _banner_cancelar_ev = threading.Event()
-_banner_prioridad_activa = 0  # 0 = ninguno, 1 = sueño, 2 = térmica
+_banner_prioridad_activa = 0
+_CACHE_BANNERS_BGRA = {}
+
+def _generar_banner_bgra(titulo, cuerpo, color_hex):
+    w, h = 480, 84
+    max_txt_w = w - 80 - 16
+    r_b, g_b, b_b = int(color_hex[1:3], 16), int(color_hex[3:5], 16), int(color_hex[5:7], 16)
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        im = Image.new("RGBA", (w, h), (26, 32, 41, 255))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle([0, 0, 5, h - 1], fill=(r_b, g_b, b_b, 255))
+        draw.rectangle([0, 0, w - 1, h - 1], outline=(51, 65, 85, 255), width=1)
+        if ICONO_X11_BGRA_48:
+            ico_pil = Image.frombytes("RGBA", (48, 48), ICONO_X11_BGRA_48, "raw", "BGRA")
+            im.paste(ico_pil, (18, 18))
+
+        font_path = None
+        for fp in (
+            "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+            "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        ):
+            if os.path.isfile(fp):
+                font_path = fp
+                break
+
+        def _fit_font(txt, size_ini, size_min):
+            if not font_path:
+                return ImageFont.load_default()
+            for sz in range(size_ini, size_min - 1, -1):
+                f = ImageFont.truetype(font_path, sz)
+                if draw.textlength(str(txt), font=f) <= max_txt_w:
+                    return f
+            return ImageFont.truetype(font_path, size_min)
+
+        f_t = _fit_font(titulo, 15, 11)
+        f_c = _fit_font(cuerpo, 12, 9)
+        draw.text((80, 21), str(titulo), fill=(255, 255, 255, 255), font=f_t)
+        draw.text((80, 46), str(cuerpo), fill=(203, 213, 225, 255), font=f_c)
+        return im.tobytes("raw", "BGRA")
+    except Exception:
+        return None
+
+
+def _asegurar_cache_banner(clave, titulo, cuerpo, color_hex):
+    if clave not in _CACHE_BANNERS_BGRA:
+        bgra = _generar_banner_bgra(titulo, cuerpo, color_hex)
+        if bgra:
+            _CACHE_BANNERS_BGRA[clave] = bgra
+    return _CACHE_BANNERS_BGRA.get(clave)
+
 
 class _XSetWindowAttributes(ctypes.Structure):
     _fields_ = [
@@ -4739,7 +4826,7 @@ def _detectar_display_gamescope():
 
 
 
-def _renderizar_banner_x11(titulo, cuerpo, color_hex, prioridad, sfx_clave):
+def _renderizar_banner_x11(titulo, cuerpo, color_hex, prioridad, sfx_clave, cache_key=""):
     global _banner_prioridad_activa
     with _banner_lock:
         _banner_prioridad_activa = prioridad
@@ -4772,6 +4859,8 @@ def _renderizar_banner_x11(titulo, cuerpo, color_hex, prioridad, sfx_clave):
             x11.XDefaultVisual.restype = ctypes.c_void_p
             x11.XDefaultDepth.argtypes = [ctypes.c_void_p, ctypes.c_int]
             x11.XDefaultDepth.restype = ctypes.c_int
+            x11.XConnectionNumber.argtypes = [ctypes.c_void_p]
+            x11.XConnectionNumber.restype = ctypes.c_int
             x11.XCreateWindow.argtypes = [
                 ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
                 ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, ctypes.c_int,
@@ -4901,61 +4990,71 @@ def _renderizar_banner_x11(titulo, cuerpo, color_hex, prioridad, sfx_clave):
                 if atom_steam_notif:
                     x11.XChangeProperty(dpy, win, atom_steam_notif, atom_cardinal, 32, 0, val_one, 1)
 
-            def _crear_fontset(patron):
-                for pat in (patron, b"fixed,*"):
-                    missing = ctypes.POINTER(ctypes.c_char_p)()
-                    n_missing = ctypes.c_int(0)
-                    def_str = ctypes.c_char_p()
-                    fs = x11.XCreateFontSet(
-                        dpy, pat, ctypes.byref(missing), ctypes.byref(n_missing), ctypes.byref(def_str)
-                    )
-                    if missing:
-                        x11.XFreeStringList(missing)
-                    if fs:
-                        return fs
-                return None
-
-            fs_titulo = _crear_fontset(b"-*-fixed-bold-r-normal--15-*-*-*-*-*-*-*,-*-*-bold-r-normal--15-*-*-*-*-*-*-*,*")
-            fs_cuerpo = _crear_fontset(b"-*-fixed-medium-r-normal--13-*-*-*-*-*-*-*,-*-*-medium-r-normal--13-*-*-*-*-*-*-*,*")
-
-            txt_titulo = str(titulo).encode("utf-8")
-            txt_cuerpo = str(cuerpo).encode("utf-8")
-            ximg = None
-            img_buf = None
-            if ICONO_X11_BGRA_48 and depth >= 24:
-                img_buf = ctypes.create_string_buffer(ICONO_X11_BGRA_48, len(ICONO_X11_BGRA_48))
-                ximg = x11.XCreateImage(
+            banner_bgra = (
+                _asegurar_cache_banner(cache_key, titulo, cuerpo, color_hex)
+                if cache_key else _generar_banner_bgra(titulo, cuerpo, color_hex)
+            )
+            ximg_banner = None
+            banner_buf = None
+            if banner_bgra and depth >= 24:
+                banner_buf = ctypes.create_string_buffer(banner_bgra, len(banner_bgra))
+                ximg_banner = x11.XCreateImage(
                     dpy, visual, depth, 2, 0,
-                    ctypes.cast(img_buf, ctypes.c_char_p),
-                    48, 48, 32, 48 * 4
+                    ctypes.cast(banner_buf, ctypes.c_char_p),
+                    banner_w, banner_h, 32, banner_w * 4
                 )
 
-            def _dibujar():
-                col_borde_ext = 0xFF334155 if depth == 32 else 0x334155
-                col_txt_t = 0xFFFFFFFF if depth == 32 else 0xFFFFFF
-                col_txt_c = 0xFFCBD5E1 if depth == 32 else 0xCBD5E1
+            if ximg_banner:
+                def _dibujar():
+                    x11.XPutImage(dpy, win, gc, ximg_banner, 0, 0, pos_x, pos_y, banner_w, banner_h)
+                    x11.XFlush(dpy)
+            else:
+                def _crear_fontset(patron):
+                    for pat in (patron, b"fixed,*"):
+                        missing = ctypes.POINTER(ctypes.c_char_p)()
+                        n_missing = ctypes.c_int(0)
+                        def_str = ctypes.c_char_p()
+                        fs = x11.XCreateFontSet(
+                            dpy, pat, ctypes.byref(missing), ctypes.byref(n_missing), ctypes.byref(def_str)
+                        )
+                        if missing:
+                            x11.XFreeStringList(missing)
+                        if fs:
+                            return fs
+                    return None
 
-                x11.XSetForeground(dpy, gc, bg_pixel)
-                x11.XFillRectangle(dpy, win, gc, pos_x, pos_y, banner_w, banner_h)
+                fs_titulo = _crear_fontset(b"-*-fixed-bold-r-normal--15-*-*-*-*-*-*-*,-*-bold-r-normal--15-*-*-*-*-*-*-*,*")
+                fs_cuerpo = _crear_fontset(b"-*-fixed-medium-r-normal--13-*-*-*-*-*-*-*,-*-medium-r-normal--13-*-*-*-*-*-*-*,*")
+                txt_titulo = str(titulo).encode("utf-8")
+                txt_cuerpo = str(cuerpo).encode("utf-8")
+                ximg = None
+                img_buf = None
+                if ICONO_X11_BGRA_48 and depth >= 24:
+                    img_buf = ctypes.create_string_buffer(ICONO_X11_BGRA_48, len(ICONO_X11_BGRA_48))
+                    ximg = x11.XCreateImage(
+                        dpy, visual, depth, 2, 0,
+                        ctypes.cast(img_buf, ctypes.c_char_p), 48, 48, 32, 48 * 4
+                    )
 
-                x11.XSetForeground(dpy, gc, borde_pixel)
-                x11.XFillRectangle(dpy, win, gc, pos_x, pos_y, 6, banner_h)
-
-                x11.XSetForeground(dpy, gc, col_borde_ext)
-                x11.XDrawRectangle(dpy, win, gc, pos_x, pos_y, banner_w - 1, banner_h - 1)
-
-                if ximg:
-                    x11.XPutImage(dpy, win, gc, ximg, 0, 0, pos_x + 18, pos_y + 18, 48, 48)
-
-                if fs_titulo:
-                    x11.XSetForeground(dpy, gc, col_txt_t)
-                    x11.Xutf8DrawString(dpy, win, fs_titulo, gc, pos_x + 80, pos_y + 36, txt_titulo, len(txt_titulo))
-
-                if fs_cuerpo:
-                    x11.XSetForeground(dpy, gc, col_txt_c)
-                    x11.Xutf8DrawString(dpy, win, fs_cuerpo, gc, pos_x + 80, pos_y + 60, txt_cuerpo, len(txt_cuerpo))
-
-                x11.XFlush(dpy)
+                def _dibujar():
+                    col_borde_ext = 0xFF334155 if depth == 32 else 0x334155
+                    col_txt_t = 0xFFFFFFFF if depth == 32 else 0xFFFFFF
+                    col_txt_c = 0xFFCBD5E1 if depth == 32 else 0xCBD5E1
+                    x11.XSetForeground(dpy, gc, bg_pixel)
+                    x11.XFillRectangle(dpy, win, gc, pos_x, pos_y, banner_w, banner_h)
+                    x11.XSetForeground(dpy, gc, borde_pixel)
+                    x11.XFillRectangle(dpy, win, gc, pos_x, pos_y, 6, banner_h)
+                    x11.XSetForeground(dpy, gc, col_borde_ext)
+                    x11.XDrawRectangle(dpy, win, gc, pos_x, pos_y, banner_w - 1, banner_h - 1)
+                    if ximg:
+                        x11.XPutImage(dpy, win, gc, ximg, 0, 0, pos_x + 18, pos_y + 18, 48, 48)
+                    if fs_titulo:
+                        x11.XSetForeground(dpy, gc, col_txt_t)
+                        x11.Xutf8DrawString(dpy, win, fs_titulo, gc, pos_x + 80, pos_y + 36, txt_titulo, len(txt_titulo))
+                    if fs_cuerpo:
+                        x11.XSetForeground(dpy, gc, col_txt_c)
+                        x11.Xutf8DrawString(dpy, win, fs_cuerpo, gc, pos_x + 80, pos_y + 60, txt_cuerpo, len(txt_cuerpo))
+                    x11.XFlush(dpy)
 
             x11.XMapWindow(dpy, win)
             x11.XRaiseWindow(dpy, win)
@@ -4963,19 +5062,22 @@ def _renderizar_banner_x11(titulo, cuerpo, color_hex, prioridad, sfx_clave):
             _reproducir_sfx_memoria(sfx_clave)
 
             ev_buf = ctypes.create_string_buffer(192)
+            x_fd = x11.XConnectionNumber(dpy)
             fin = time.monotonic() + 4.5
             while time.monotonic() < fin:
                 if _banner_cancelar_ev.is_set():
                     break
                 while x11.XPending(dpy) > 0:
                     x11.XNextEvent(dpy, ev_buf)
-                    ev_type = struct.unpack("i", ev_buf.raw[:4])[0]
-                    if ev_type == 12:
+                    if struct.unpack("i", ev_buf.raw[:4])[0] == 12:
                         _dibujar()
-                time.sleep(0.05)
+                restante = fin - time.monotonic()
+                if restante <= 0:
+                    break
+                select.select([x_fd], [], [], min(0.15, restante))
 
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[ALLY-BANNER-ERR] {e}", flush=True)
         finally:
             if dpy:
                 if fs_titulo:
@@ -4992,53 +5094,54 @@ def _renderizar_banner_x11(titulo, cuerpo, color_hex, prioridad, sfx_clave):
             _banner_prioridad_activa = 0
 
 
-
-
-
-
-
-
-def disparar_banner_steam(titulo, cuerpo, color_hex="#dc2626", prioridad=1, sfx_clave="toast"):
+def disparar_banner_steam(titulo, cuerpo, color_hex="#dc2626", prioridad=1, sfx_clave="toast", cache_key=""):
     if prioridad < _banner_prioridad_activa:
         return
     if _banner_prioridad_activa > 0 and prioridad > _banner_prioridad_activa:
         _banner_cancelar_ev.set()
     threading.Thread(
         target=_renderizar_banner_x11,
-        args=(titulo, cuerpo, color_hex, prioridad, sfx_clave),
+        args=(titulo, cuerpo, color_hex, prioridad, sfx_clave, cache_key),
         daemon=True,
     ).start()
 
-
 async def sincronizar_alertas(targets, en_modo_juego=False):
     global _alerta_termica_previa, _alerta_sueno_enviada
-
     if not en_modo_juego:
         _alerta_termica_previa = False
         _alerta_sueno_enviada = False
+        _CACHE_BANNERS_BGRA.clear()
         return
 
     termica_activa = os.path.exists("/run/ally-native-control/alerta_termica")
     live = _leer_live_state()
+    prot_on = bool(live.get("proteccion_termica", True))
     sleep_activo = bool(live.get("sleep_activo", False))
     sleep_restante = int(live.get("sleep_restante_seg", 0))
 
-    # 1. Alerta de Protección Térmica (roja - prioridad máxima)
+    if prot_on and "thermal" not in _CACHE_BANNERS_BGRA:
+        await asyncio.to_thread(_asegurar_cache_banner, "thermal", TEXTOS_ALERTAS["thermal_title"], TEXTOS_ALERTAS["thermal_body"], "#dc2626")
+    elif not prot_on:
+        _CACHE_BANNERS_BGRA.pop("thermal", None)
+
+    if sleep_activo:
+        es_ap = (str(live.get("sleep_accion", "suspend")) == "poweroff")
+        k_slp = "poweroff" if es_ap else "sleep"
+        _CACHE_BANNERS_BGRA.pop("sleep" if es_ap else "poweroff", None)
+        if k_slp not in _CACHE_BANNERS_BGRA:
+            await asyncio.to_thread(_asegurar_cache_banner, k_slp, TEXTOS_ALERTAS[f"{k_slp}_title"], TEXTOS_ALERTAS[f"{k_slp}_body"], "#dc2626" if es_ap else "#1d4ed8")
+    else:
+        _CACHE_BANNERS_BGRA.pop("sleep", None)
+        _CACHE_BANNERS_BGRA.pop("poweroff", None)
+
     if termica_activa and not _alerta_termica_previa:
         _alerta_termica_previa = True
         if sleep_activo and 0 < sleep_restante <= 60:
             _alerta_sueno_enviada = True
-        disparar_banner_steam(
-            TEXTOS_ALERTAS["thermal_title"],
-            TEXTOS_ALERTAS["thermal_body"],
-            "#dc2626",
-            prioridad=2,
-            sfx_clave="toast",
-        )
+        disparar_banner_steam(TEXTOS_ALERTAS["thermal_title"], TEXTOS_ALERTAS["thermal_body"], "#dc2626", prioridad=2, sfx_clave="toast", cache_key="thermal")
     elif not termica_activa:
         _alerta_termica_previa = False
 
-    # 2. Alerta de Temporizador de Sueño <= 60s (azul suspender / rojo apagar - ignorada si salta térmica)
     if sleep_activo and 0 < sleep_restante <= 60:
         if not _alerta_sueno_enviada:
             _alerta_sueno_enviada = True
@@ -5050,9 +5153,12 @@ async def sincronizar_alertas(targets, en_modo_juego=False):
                     "#dc2626" if es_apagar else "#1d4ed8",
                     prioridad=1,
                     sfx_clave="toast",
+                    cache_key="poweroff" if es_apagar else "sleep",
                 )
     elif not sleep_activo or sleep_restante > 60:
         _alerta_sueno_enviada = False
+
+
 
 
 def detectar_gamescope_activo():
@@ -5121,8 +5227,6 @@ async def bucle_principal():
 
             targets = await asyncio.to_thread(obtener_targets)
             await sincronizar_cortina_ws()
-            await sincronizar_teclado_virtual_ws(targets)
-            await sincronizar_alertas(targets, gamescope_actual)
 
             ahora_iny = time.monotonic()
             ids_actuales = set()
@@ -5133,6 +5237,7 @@ async def bucle_principal():
                     ids_actuales.add(tid)
 
             entorno_actual = "game" if (ids_actuales or gamescope_actual) else "desktop"
+
 
             # Se dispara si cambió el entorno O si acaba de cerrarse la sesión de gamescope
             if entorno_actual != entorno_anterior or (gamescope_anterior is True and not gamescope_actual):
@@ -5167,6 +5272,11 @@ async def bucle_principal():
 
 
             juego_actual = await asyncio.to_thread(detectar_appid_en_proc) if entorno_actual == "game" else ""
+            await sincronizar_alertas(targets, gamescope_actual or (entorno_actual == "game"))
+            if entorno_actual == "game":
+                await sincronizar_teclado_virtual_ws(targets, bool(juego_actual))
+            else:
+                await sincronizar_teclado_virtual_ws(targets, False)
             if juego_actual != juego_anterior:
                 juego_anterior = juego_actual
                 JUEGO_ACTUAL_ID = juego_actual
@@ -5202,7 +5312,7 @@ async def bucle_principal():
         except Exception as e:
             print(f"[ALLY-BRIDGE ERROR] {e}", flush=True)
 
-        await asyncio.sleep(0.35 if entorno_actual == "game" else 0.5)
+        await asyncio.sleep(0.35 if entorno_actual == "game" else 1.5)
 
 
 if __name__ == "__main__":
