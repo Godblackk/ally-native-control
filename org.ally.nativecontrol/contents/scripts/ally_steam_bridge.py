@@ -4235,6 +4235,18 @@ try {
         }
     }, 2000);
 
+    let _allyUltimoRefreshTs = 0;
+    function notificarVisibilidadYRefrescar(visible) {
+        enviarComando({ cmd: "visibilidad_overlay", target: document.title || "overlay", visible: !!visible });
+        if (visible) {
+            const ahora = Date.now();
+            if (ahora - _allyUltimoRefreshTs > 300) {
+                _allyUltimoRefreshTs = ahora;
+                enviarComando({ cmd: "estado" });
+            }
+        }
+    }
+
     function intentarMontarEnConfigRapida() {
         if (document.hidden) {
             if (window.__allyNavActivo && typeof window.__allyResetFocoGlobal === 'function') {
@@ -4269,15 +4281,35 @@ try {
                 if (sec.parentElement !== destino || destino.lastElementChild !== sec) {
                     destino.appendChild(sec);
                 }
+                const rect = sec.getBoundingClientRect();
+                const visibleAhora = !document.hidden && sec.offsetParent !== null && rect.width > 0 && rect.height > 0 && rect.left < window.innerWidth && rect.right > 0;
+                if (visibleAhora && !sec.__allyVisible) {
+                    notificarVisibilidadYRefrescar(true);
+                } else if (!visibleAhora && sec.__allyVisible) {
+                    notificarVisibilidadYRefrescar(false);
+                }
+                sec.__allyVisible = visibleAhora;
                 return;
             }
         }
 
         sec = crearSeccionAlly();
+        sec.__allyVisible = true;
         destino.appendChild(sec);
         __allyInstalarTopeScroll(sec);
-        enviarComando({ cmd: "estado" });
+
+        const obsVis = new IntersectionObserver((entries) => {
+            const vis = entries.some(e => e.isIntersecting) && !document.hidden;
+            if (vis !== sec.__allyVisible) {
+                sec.__allyVisible = vis;
+                notificarVisibilidadYRefrescar(vis);
+            }
+        }, { threshold: 0.05 });
+        obsVis.observe(sec);
+
+        notificarVisibilidadYRefrescar(true);
     }
+
     if (window.__allyMountTimer) clearInterval(window.__allyMountTimer);
     window.__allyMountTimer = setInterval(intentarMontarEnConfigRapida, 200);
 

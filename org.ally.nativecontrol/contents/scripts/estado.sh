@@ -96,9 +96,14 @@ for h in /sys/class/hwmon/hwmon*; do
             # Frecuencia actual de GPU (MHz)
             if [ -r "$h/freq1_input" ]; then
                 read -r g_hz < "$h/freq1_input"
-                gpu_mhz=$((g_hz / 1000000))
+                gpu_mhz=$(( g_hz / 1000000 ))
             elif [ -r "$h/device/pp_dpm_sclk" ]; then
-                gpu_mhz=$(awk '/\*$/{gsub(/[Mm][Hh][Zz]/,"",$2); print int($2); exit}' "$h/device/pp_dpm_sclk")
+                while read -r _ freq_str estado_dpm _; do
+                    if [ "$estado_dpm" = "*" ]; then
+                        gpu_mhz="${freq_str//[^0-9]/}"
+                        break
+                    fi
+                done < "$h/device/pp_dpm_sclk"
                 [ -z "$gpu_mhz" ] && gpu_mhz=0
             fi
 
@@ -289,12 +294,19 @@ if [ -n "$BAT_DIR" ]; then
     b_stat=""
     [ -r "$BAT_DIR/status" ] && read -r b_stat < "$BAT_DIR/status"
     e_now=0
+    e_full=0
     p_now=0
     [ -r "$BAT_DIR/energy_now" ] && read -r e_now < "$BAT_DIR/energy_now"
+    [ -r "$BAT_DIR/energy_full" ] && read -r e_full < "$BAT_DIR/energy_full"
     [ -r "$BAT_DIR/power_now" ] && read -r p_now < "$BAT_DIR/power_now"
 
+    if [ "$e_full" -gt 0 ] 2>/dev/null && [ "$e_now" -ge 0 ] 2>/dev/null; then
+        bat_pct=$(( (e_now * 100 + e_full / 2) / e_full ))
+        [ "$bat_pct" -gt 100 ] && bat_pct=100
+    fi
+
     if [ "$p_now" -gt 100000 ] 2>/dev/null; then
-        bw_ent=$((p_now / 1000000))
+        bw_ent=$(( p_now / 1000000 ))
         bw_dec=$(( (p_now % 1000000) / 100000 ))
         bat_watts="${bw_ent}.${bw_dec}"
         if [ "$b_stat" = "Discharging" ] && [ "$e_now" -gt 0 ] 2>/dev/null; then
@@ -309,7 +321,6 @@ if [ -n "$BAT_DIR" ]; then
         [ "$b_stat" = "Charging" ] && bat_tiempo=""
     fi
 fi
-
 
 
 # 9. Verificar estado del servicio y permisos del socket
