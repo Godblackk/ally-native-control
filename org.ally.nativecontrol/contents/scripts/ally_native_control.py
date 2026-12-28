@@ -512,7 +512,8 @@ def leer_estado():
                 if k in fuente:
                     datos[k] = fuente[k]
             if "tdp" in datos:
-                max_w_ui = 30 if datos["ac_conectado"] else 25
+                tdp_max_hw = datos.get("tdp_max", 30)
+                max_w_ui = tdp_max_hw if (datos["ac_conectado"] or tdp_max_hw > 30) else 25
                 datos["tdp"] = max(7, min(max_w_ui, int(datos["tdp"])))
         except Exception:
             pass
@@ -770,16 +771,25 @@ def ajustar_perfil(indice):
     idx = int(indice) if 0 <= int(indice) <= 2 else 1
     nombres = ("low-power", "balanced", "performance")
     en_ac = cargador_conectado()
+    base = "/sys/class/firmware-attributes/asus-armoury/attributes"
+    max_spl = 30
+    try:
+        with open(os.path.join(base, "ppt_pl1_spl/max_value"), "r") as fm:
+            v_max = int(fm.read().strip())
+            if v_max > 0:
+                max_spl = max(30, min(65, v_max))
+    except Exception:
+        pass
+    turbo_ac = (max_spl, min(65, max_spl + 5), min(65, max_spl + 15))
     # Valores oficiales ASUS ROG Ally / Ally X: (SPL, SPPT, FPPT)
     limites_asus = (
         (13, 17, 20),                                 # 0: Ahorro (Silent)
         (17, 20, 25),                                 # 1: Equilibrado (Performance)
-        (30, 35, 45) if en_ac else (25, 30, 35)       # 2: Rendimiento (Turbo 30W AC / 25W Bat)
+        turbo_ac if en_ac else (25, 30, 35)           # 2: Rendimiento (Turbo 30W/35W AC / 25W Bat)
     )
 
     aplicar_perfil_energia(nombres[idx])
     spl, sppt, fppt = limites_asus[idx]
-    base = "/sys/class/firmware-attributes/asus-armoury/attributes"
     for attr, val in (("ppt_pl1_spl", spl), ("ppt_pl2_sppt", sppt), ("ppt_pl3_fppt", fppt)):
         ruta_w = os.path.join(base, attr, "current_value")
         if os.path.exists(ruta_w):
@@ -850,31 +860,185 @@ def escribir_json_atomico(ruta, datos, modo=0o644):
         except Exception:
             pass
 
-def volcar_estado_vivo_ram():
-    global _ULTIMO_LIVE_STATE
-    try:
-        restante = max(0, int(round(SLEEP_FIN_MONOTONIC - time.monotonic()))) if SLEEP_FIN_MONOTONIC is not None else 0
-        datos = {
-            "sleep_activo": bool(SLEEP_FIN_MONOTONIC is not None and restante > 0),
-            "sleep_restante_seg": restante,
-            "sleep_accion": SLEEP_ACCION_FIN if (SLEEP_FIN_MONOTONIC is not None and restante > 0) else "suspend",
-            "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
-            "descarga_accion_fin": DESCARGA_ACCION_FIN,
-            "pantalla_apagada": bool(PANTALLA_APAGADA_ACTUAL),
-            "hw_salud": dict(HW_SALUD),
-            "hw_incompatible": all(v != "ok" for v in HW_SALUD.values()),
-            "modo_viaje": bool(MODO_VIAJE_ACTIVO),
-            "soporta_tactil": bool(soporta_tactil()),
-            "tactil": bool(resolver_config_efectiva().get("tactil", True)),
-            "tactil_hw": bool(tactil_hardware_activo()),
 
-        }
-        if datos == _ULTIMO_LIVE_STATE:
-            return
-        escribir_json_atomico(LIVE_STATE_RUN, datos, 0o644)
-        _ULTIMO_LIVE_STATE = datos
+_CACHE_RUTAS_HW = {}
+_CACHE_GPU_LIMITES = None
+_PREV_CPU_STAT = None
+
+def leer_telemetrias_vivo_ram():
+    global _PREV_CPU_STAT, _CACHE_GPU_LIMITES
+    res = {
+        "cpu_mhz": 0, "gpu_mhz": 0, "cpu_uso": 0, "gpu_uso": 0,
+        "cpu_rpm": 0, "gpu_rpm": 0, "temp": 0, "watts": "0.0",
+        "ac_conectado": cargador_conectado(),
+        "bat_pct": 100, "bat_watts": "0.0", "bat_tiempo": "AC",
+        "gpu_min_mhz": 800, "gpu_max_mhz": 2700,
+    }
+    try:
+        # 1. Descubrir rutas hwmon y BAT una sola vez
+        if not _CACHE_RUTAS_HW:
+            for h in glob.glob("/sys/class/hwmon/hwmon*"):
+                n_file = os.path.join(h, "name")
+                if not os.path.exists(n_file):
+                    continue
+                with open(n_file, "r") as f:
+                    nom = f.read().strip()
+                if nom == "asus":
+                    _CACHE_RUTAS_HW["asus"] = h
+                elif nom == "k10temp":
+                    _CACHE_RUTAS_HW["k10temp"] = h
+                elif nom == "amdgpu":
+                    _CACHE_RUTAS_HW["amdgpu"] = h
+            for b in glob.glob("/sys/class/power_supply/*"):
+                t_file = os.path.join(b, "type")
+                if os.path.exists(t_file):
+                    with open(t_file, "r") as f:
+                        if f.read().strip() == "Battery":
+                            _CACHE_RUTAS_HW["bat"] = b
+                            break
+
+        # 2. Ventiladores ASUS
+        h_asus = _CACHE_RUTAS_HW.get("asus")
+        if h_asus:
+            for n in (1, 2):
+                lbl_f = os.path.join(h_asus, f"fan{n}_label")
+                inp_f = os.path.join(h_asus, f"fan{n}_input")
+                if os.path.exists(lbl_f) and os.path.exists(inp_f):
+                    with open(lbl_f, "r") as f:
+                        lbl = f.read().strip()
+                    with open(inp_f, "r") as f:
+                        rpm = int(f.read().strip() or 0)
+                    if lbl == "cpu_fan":
+                        res["cpu_rpm"] = rpm
+                    elif lbl == "gpu_fan":
+                        res["gpu_rpm"] = rpm
+
+        # 3. Temperatura, Vatios y GPU (amdgpu / k10temp)
+        h_gpu = _CACHE_RUTAS_HW.get("amdgpu")
+        if h_gpu:
+            t_f = os.path.join(h_gpu, "temp1_input")
+            if os.path.exists(t_f):
+                with open(t_f, "r") as f:
+                    res["temp"] = int(f.read().strip()) // 1000
+            for p_nom in ("power1_input", "power1_average"):
+                p_f = os.path.join(h_gpu, p_nom)
+                if os.path.exists(p_f):
+                    with open(p_f, "r") as f:
+                        uw = int(f.read().strip() or 0)
+                    if uw > 0:
+                        res["watts"] = f"{uw // 1000000}.{(uw % 1000000) // 100000}"
+                        break
+            f_in = os.path.join(h_gpu, "freq1_input")
+            if os.path.exists(f_in):
+                with open(f_in, "r") as f:
+                    res["gpu_mhz"] = int(f.read().strip() or 0) // 1000000
+            busy_f = os.path.join(h_gpu, "device", "gpu_busy_percent")
+            if os.path.exists(busy_f):
+                with open(busy_f, "r") as f:
+                    res["gpu_uso"] = int(f.read().strip() or 0)
+
+            # Límites dinámicos de GPU (800-2700 en Ally/Ally X, 800-2900 en Xbox Ally X, etc.)
+            if _CACHE_GPU_LIMITES is None:
+                pp_dpm = os.path.join(h_gpu, "device", "pp_dpm_sclk")
+                if os.path.exists(pp_dpm):
+                    with open(pp_dpm, "r") as f:
+                        mhz_vals = []
+                        for linea in f:
+                            for tok in linea.split():
+                                if tok.endswith("Mhz") or tok.endswith("MHz"):
+                                    mhz_vals.append(int(tok[:-3]))
+                        if mhz_vals:
+                            _CACHE_GPU_LIMITES = (min(mhz_vals), max(mhz_vals))
+            if _CACHE_GPU_LIMITES:
+                res["gpu_min_mhz"], res["gpu_max_mhz"] = _CACHE_GPU_LIMITES
+
+        if res["temp"] == 0 and _CACHE_RUTAS_HW.get("k10temp"):
+            t_f = os.path.join(_CACHE_RUTAS_HW["k10temp"], "temp1_input")
+            if os.path.exists(t_f):
+                with open(t_f, "r") as f:
+                    res["temp"] = int(f.read().strip()) // 1000
+
+        # 4. CPU MHz y Uso %
+        freqs = []
+        for cf in glob.glob("/sys/devices/system/cpu/cpufreq/policy[0-9]*/scaling_cur_freq"):
+            try:
+                with open(cf, "r") as f:
+                    freqs.append(int(f.read().strip()))
+            except Exception:
+                pass
+        if freqs:
+            res["cpu_mhz"] = (sum(freqs) // len(freqs)) // 1000
+
+        with open("/proc/stat", "r") as f:
+            partes = [int(x) for x in f.readline().split()[1:9]]
+        tot = sum(partes)
+        act = tot - partes[3] - partes[4]
+        if _PREV_CPU_STAT is not None:
+            d_tot = tot - _PREV_CPU_STAT[0]
+            d_act = act - _PREV_CPU_STAT[1]
+            if d_tot > 0:
+                res["cpu_uso"] = max(0, min(100, (d_act * 100) // d_tot))
+        _PREV_CPU_STAT = (tot, act)
+
+        # 5. Batería
+        b_dir = _CACHE_RUTAS_HW.get("bat")
+        if b_dir:
+            with open(os.path.join(b_dir, "capacity"), "r") as f:
+                res["bat_pct"] = int(f.read().strip())
+            b_stat = ""
+            if os.path.exists(os.path.join(b_dir, "status")):
+                with open(os.path.join(b_dir, "status"), "r") as f:
+                    b_stat = f.read().strip()
+            p_now, e_now = 0, 0
+            if os.path.exists(os.path.join(b_dir, "power_now")):
+                with open(os.path.join(b_dir, "power_now"), "r") as f:
+                    p_now = int(f.read().strip() or 0)
+            if os.path.exists(os.path.join(b_dir, "energy_now")):
+                with open(os.path.join(b_dir, "energy_now"), "r") as f:
+                    e_now = int(f.read().strip() or 0)
+            if p_now > 100000:
+                res["bat_watts"] = f"{p_now // 1000000}.{(p_now % 1000000) // 100000}"
+                if b_stat == "Discharging" and e_now > 0:
+                    mins = (e_now * 60) // p_now
+                    res["bat_tiempo"] = f"{mins // 60}h {mins % 60}m"
+                elif b_stat == "Charging":
+                    res["bat_tiempo"] = ""
+            elif b_stat == "Charging":
+                res["bat_tiempo"] = ""
     except Exception:
         pass
+    return res
+
+
+
+_RAM_LOCK = threading.Lock()
+
+def volcar_estado_vivo_ram():
+    global _ULTIMO_LIVE_STATE
+    with _RAM_LOCK:
+        try:
+            restante = max(0, int(round(SLEEP_FIN_MONOTONIC - time.monotonic()))) if SLEEP_FIN_MONOTONIC is not None else 0
+            datos = {
+                "sleep_activo": bool(SLEEP_FIN_MONOTONIC is not None and restante > 0),
+                "sleep_restante_seg": restante,
+                "sleep_accion": SLEEP_ACCION_FIN if (SLEEP_FIN_MONOTONIC is not None and restante > 0) else "suspend",
+                "modo_descarga": bool(MODO_DESCARGA_ACTIVO),
+                "descarga_accion_fin": DESCARGA_ACCION_FIN,
+                "pantalla_apagada": bool(PANTALLA_APAGADA_ACTUAL),
+                "hw_salud": dict(HW_SALUD),
+                "hw_incompatible": all(v != "ok" for v in HW_SALUD.values()),
+                "modo_viaje": bool(MODO_VIAJE_ACTIVO),
+                "soporta_tactil": bool(soporta_tactil()),
+                "tactil": bool(resolver_config_efectiva().get("tactil", True)),
+                "tactil_hw": bool(tactil_hardware_activo()),
+                **leer_telemetrias_vivo_ram(),
+            }
+            if datos == _ULTIMO_LIVE_STATE:
+                return
+            escribir_json_atomico(LIVE_STATE_RUN, datos, 0o644)
+            _ULTIMO_LIVE_STATE = datos
+        except Exception:
+            pass
 
 
 
@@ -1687,7 +1851,7 @@ def desactivar_modo_descarga(restaurar=True):
 
 
 def activar_modo_descarga():
-    global MODO_DESCARGA_ACTIVO, SLEEP_FIN_MONOTONIC, SLEEP_ACCION_FIN, DESCARGA_FIN_MONOTONIC, DESCARGA_ACCION_FIN, DESCARGA_SIN_RED_DESDE, DESCARGA_MEMORIA_INICIAL, ULTIMO_VISTAZO_TS
+    global MODO_DESCARGA_ACTIVO, SLEEP_FIN_MONOTONIC, SLEEP_ACCION_FIN, DESCARGA_FIN_MONOTONIC, DESCARGA_ACCION_FIN, DESCARGA_SIN_RED_DESDE, DESCARGA_MEMORIA_INICIAL, ULTIMO_VISTAZO_TS, DESCARGA_CONTEO_VACIO
     SLEEP_FIN_MONOTONIC = None
     SLEEP_ACCION_FIN = "suspend"
     MODO_DESCARGA_ACTIVO = True
@@ -1922,6 +2086,12 @@ def _hilo_restaurar_rgb_wake():
         time.sleep(0.2)
 
     SUSPENDIENDO_SISTEMA = False
+    _CACHE_RUTAS_HW.clear()
+    try:
+        volcar_estado_vivo_ram()
+    except Exception:
+        pass
+
     try:
         time.sleep(0.25)
         restaurar_boot()
@@ -2032,7 +2202,7 @@ def vigilar_hardware():
         elif rgb_dinamico or MODO_VIAJE_ACTIVO:
             intervalo_tick = 2.0
         else:
-            intervalo_tick = 4.0
+            intervalo_tick = 1.5
         time.sleep(intervalo_tick)
         if time.time() - t_wall_antes > 6.0:
             SLEEP_FIN_MONOTONIC = None
@@ -2281,7 +2451,6 @@ def vigilar_hardware():
             pass
         finally:
             CMD_LOCK.release()
-            volcar_estado_vivo_ram()
 
 
 
@@ -2367,7 +2536,8 @@ def _validar_bloque_perfil_estricto(raw_dict, claves_permitidas, max_tdp_hw):
                 return None
             limpio[k] = v
         elif k == "gpu_max":
-            if not (isinstance(v, int) and not isinstance(v, bool) and 800 <= v <= 2700):
+            _, max_gpu_hw = leer_rango_gpu()
+            if not (isinstance(v, int) and not isinstance(v, bool) and 800 <= v <= max_gpu_hw):
                 return None
             limpio[k] = v
         elif k == "rgb_brillo":
@@ -2399,6 +2569,7 @@ def _validar_bloque_perfil_estricto(raw_dict, claves_permitidas, max_tdp_hw):
                 return None
             limpio[k] = list(v)
     return limpio
+
 
 def sanitizar_respaldo(raw_data, max_tdp_hw=30):
     if not isinstance(raw_data, dict):
@@ -2551,6 +2722,13 @@ def esperar_hardware_listo(timeout=10.0):
     return False
 
 
+def bucle_telemetria_ram():
+    while DEMONIO_ACTIVO:
+        if not SUSPENDIENDO_SISTEMA:
+            volcar_estado_vivo_ram()
+        time.sleep(0.8)
+
+
 def iniciar_demonio():
     global DEMONIO_ACTIVO, MODO_DESCARGA_ACTIVO, MODO_ACTUAL
     if os.geteuid() != 0:
@@ -2606,6 +2784,7 @@ def iniciar_demonio():
                 restaurar_boot()
         threading.Thread(target=_reaplicar_rgb_arranque, daemon=True).start()
     threading.Thread(target=vigilar_hardware, daemon=True).start()
+    threading.Thread(target=bucle_telemetria_ram, daemon=True).start()
     threading.Thread(target=vigilar_input_descarga, daemon=True).start()
 
 

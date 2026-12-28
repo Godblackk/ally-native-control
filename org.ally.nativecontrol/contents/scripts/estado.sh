@@ -32,163 +32,194 @@ for f_vib in /sys/bus/hid/devices/*0B05*/vibration_intensity; do
     fi
 done
 
-# 2. Detectar cargador AC conectado
-ac_conectado="false"
-for f in /sys/class/power_supply/*; do
-    if [ -r "$f/type" ] && [ -r "$f/online" ]; then
-        read -r tipo < "$f/type"
-        if [ "$tipo" = "Mains" ]; then
-            read -r online < "$f/online"
-            [ "$online" = "1" ] && ac_conectado="true"
-            break
+
+USAR_RAM=0
+LIVE_JSON="/run/ally-native-control/live_state.json"
+if [ -r "$LIVE_JSON" ]; then
+    eval "$(python3 -c '
+import json, os, time
+p = "/run/ally-native-control/live_state.json"
+try:
+    if time.time() - os.path.getmtime(p) <= 6.0:
+        with open(p, "r") as f:
+            d = json.load(f)
+        if "cpu_mhz" in d and "bat_pct" in d:
+            print("USAR_RAM=1")
+            for k in ("cpu_mhz","gpu_mhz","cpu_uso","gpu_uso","cpu_rpm","gpu_rpm","temp","bat_pct","gpu_min_mhz","gpu_max_mhz"):
+                if k in d:
+                    print(f"{k}={int(d[k])}")
+            for k in ("watts","bat_watts","bat_tiempo"):
+                if k in d:
+                    v = str(d[k]).replace("\\", "").replace("\"", "").replace("\n", "")
+                    print(f"{k}=\"{v}\"")
+            if "ac_conectado" in d:
+                print("ac_conectado=" + ("true" if d["ac_conectado"] else "false"))
+except Exception:
+    pass
+' 2>/dev/null)"
+fi
+
+
+if [ "$USAR_RAM" -eq 0 ]; then
+
+    # 2. Detectar cargador AC conectado
+    ac_conectado="false"
+    for f in /sys/class/power_supply/*; do
+        if [ -r "$f/type" ] && [ -r "$f/online" ]; then
+            read -r tipo < "$f/type"
+            if [ "$tipo" = "Mains" ]; then
+                read -r online < "$f/online"
+                [ "$online" = "1" ] && ac_conectado="true"
+                break
+            fi
         fi
-    fi
-done
+    done
 
-# 3. Buscar carpetas hwmon en un solo recorrido
-cpu_rpm=0
-gpu_rpm=0
-temp=0
-watts="0.0"
-gpu_min_mhz=800
-gpu_max_mhz=2700
-gpu_mhz=0
-gpu_uso=0
+    # 3. Buscar carpetas hwmon en un solo recorrido
+    cpu_rpm=0
+    gpu_rpm=0
+    temp=0
+    watts="0.0"
+    gpu_min_mhz=800
+    gpu_max_mhz=2700
+    gpu_mhz=0
+    gpu_uso=0
 
-for h in /sys/class/hwmon/hwmon*; do
-    [ -r "$h/name" ] || continue
-    read -r nombre < "$h/name"
-    case "$nombre" in
-        asus)
-            for n in 1 2; do
-                if [ -r "$h/fan${n}_label" ] && [ -r "$h/fan${n}_input" ]; then
-                    read -r lbl < "$h/fan${n}_label"
-                    read -r rpm < "$h/fan${n}_input"
-                    [ "$lbl" = "cpu_fan" ] && cpu_rpm="$rpm"
-                    [ "$lbl" = "gpu_fan" ] && gpu_rpm="$rpm"
+    for h in /sys/class/hwmon/hwmon*; do
+        [ -r "$h/name" ] || continue
+        read -r nombre < "$h/name"
+        case "$nombre" in
+            asus)
+                for n in 1 2; do
+                    if [ -r "$h/fan${n}_label" ] && [ -r "$h/fan${n}_input" ]; then
+                        read -r lbl < "$h/fan${n}_label"
+                        read -r rpm < "$h/fan${n}_input"
+                        [ "$lbl" = "cpu_fan" ] && cpu_rpm="$rpm"
+                        [ "$lbl" = "gpu_fan" ] && gpu_rpm="$rpm"
+                    fi
+                done
+                ;;
+            k10temp)
+                if [ "$temp" -eq 0 ] && [ -r "$h/temp1_input" ]; then
+                    read -r t_raw < "$h/temp1_input"
+                    temp=$((t_raw / 1000))
                 fi
-            done
-            ;;
-        k10temp)
-            if [ "$temp" -eq 0 ] && [ -r "$h/temp1_input" ]; then
-                read -r t_raw < "$h/temp1_input"
-                temp=$((t_raw / 1000))
-            fi
-            ;;
-        amdgpu)
-            if [ -r "$h/temp1_input" ]; then
-                read -r t_raw < "$h/temp1_input"
-                temp=$((t_raw / 1000))
-            fi
-            p_file=""
-            if [ -r "$h/power1_input" ]; then
-                read -r uw_test < "$h/power1_input"
-                [ -n "$uw_test" ] && [ "$uw_test" -gt 0 ] 2>/dev/null && p_file="$h/power1_input"
-            fi
-            [ -z "$p_file" ] && [ -r "$h/power1_average" ] && p_file="$h/power1_average"
-            if [ -n "$p_file" ]; then
-                read -r uw < "$p_file"
-                w_ent=$((uw / 1000000))
-                w_dec=$(( (uw % 1000000) / 100000 ))
-                watts="${w_ent}.${w_dec}"
-            fi
+                ;;
+            amdgpu)
+                if [ -r "$h/temp1_input" ]; then
+                    read -r t_raw < "$h/temp1_input"
+                    temp=$((t_raw / 1000))
+                fi
+                p_file=""
+                if [ -r "$h/power1_input" ]; then
+                    read -r uw_test < "$h/power1_input"
+                    [ -n "$uw_test" ] && [ "$uw_test" -gt 0 ] 2>/dev/null && p_file="$h/power1_input"
+                fi
+                [ -z "$p_file" ] && [ -r "$h/power1_average" ] && p_file="$h/power1_average"
+                if [ -n "$p_file" ]; then
+                    read -r uw < "$p_file"
+                    w_ent=$((uw / 1000000))
+                    w_dec=$(( (uw % 1000000) / 100000 ))
+                    watts="${w_ent}.${w_dec}"
+                fi
 
-            # Frecuencia actual de GPU (MHz)
-            if [ -r "$h/freq1_input" ]; then
-                read -r g_hz < "$h/freq1_input"
-                gpu_mhz=$(( g_hz / 1000000 ))
-            elif [ -r "$h/device/pp_dpm_sclk" ]; then
-                while read -r _ freq_str estado_dpm _; do
-                    if [ "$estado_dpm" = "*" ]; then
-                        gpu_mhz="${freq_str//[^0-9]/}"
-                        break
-                    fi
-                done < "$h/device/pp_dpm_sclk"
-                [ -z "$gpu_mhz" ] && gpu_mhz=0
-            fi
+                # Frecuencia actual de GPU (MHz)
+                if [ -r "$h/freq1_input" ]; then
+                    read -r g_hz < "$h/freq1_input"
+                    gpu_mhz=$(( g_hz / 1000000 ))
+                elif [ -r "$h/device/pp_dpm_sclk" ]; then
+                    while read -r _ freq_str estado_dpm _; do
+                        if [ "$estado_dpm" = "*" ]; then
+                            gpu_mhz="${freq_str//[^0-9]/}"
+                            break
+                        fi
+                    done < "$h/device/pp_dpm_sclk"
+                    [ -z "$gpu_mhz" ] && gpu_mhz=0
+                fi
 
-            # Porcentaje de uso de GPU
-            if [ -r "$h/device/gpu_busy_percent" ]; then
-                read -r gpu_uso < "$h/device/gpu_busy_percent"
-                [ -z "$gpu_uso" ] && gpu_uso=0
-            fi
+                # Porcentaje de uso de GPU
+                if [ -r "$h/device/gpu_busy_percent" ]; then
+                    read -r gpu_uso < "$h/device/gpu_busy_percent"
+                    [ -z "$gpu_uso" ] && gpu_uso=0
+                fi
 
-            if [ -r "$h/device/pp_od_clk_voltage" ]; then
-                in_od=0
-                while read -r col1 col2 col3 _; do
-                    if [ "$col1" = "OD_RANGE:" ]; then
-                        in_od=1
-                    elif [ "$in_od" -eq 1 ] && [ "$col1" = "SCLK:" ]; then
-                        gpu_min_mhz="${col2//[^0-9]/}"
-                        gpu_max_mhz="${col3//[^0-9]/}"
-                        break
-                    fi
-                done < "$h/device/pp_od_clk_voltage"
-                [ -z "$gpu_min_mhz" ] || [ "$gpu_min_mhz" -lt 400 ] 2>/dev/null && gpu_min_mhz=800
-                [ -z "$gpu_max_mhz" ] || [ "$gpu_max_mhz" -le "$gpu_min_mhz" ] 2>/dev/null && gpu_max_mhz=2700
+                if [ -r "$h/device/pp_od_clk_voltage" ]; then
+                    in_od=0
+                    while read -r col1 col2 col3 _; do
+                        if [ "$col1" = "OD_RANGE:" ]; then
+                            in_od=1
+                        elif [ "$in_od" -eq 1 ] && [ "$col1" = "SCLK:" ]; then
+                            gpu_min_mhz="${col2//[^0-9]/}"
+                            gpu_max_mhz="${col3//[^0-9]/}"
+                            break
+                        fi
+                    done < "$h/device/pp_od_clk_voltage"
+                    [ -z "$gpu_min_mhz" ] || [ "$gpu_min_mhz" -lt 400 ] 2>/dev/null && gpu_min_mhz=800
+                    [ -z "$gpu_max_mhz" ] || [ "$gpu_max_mhz" -le "$gpu_min_mhz" ] 2>/dev/null && gpu_max_mhz=2700
 
-            fi
-            ;;
-    esac
-done
-
-
-cpu_sum=0
-cpu_cnt=0
-# 3b. Frecuencia promedio de CPU en MHz (100% shell puro, 0 subprocesos, sin redondear)
-for f in /sys/devices/system/cpu/cpufreq/policy[0-9]*/scaling_cur_freq; do
-    if [ -r "$f" ]; then
-        read -r khz < "$f"
-        if [ -n "$khz" ] && [ "$khz" -gt 0 ] 2>/dev/null; then
-            cpu_sum=$((cpu_sum + khz))
-            cpu_cnt=$((cpu_cnt + 1))
-        fi
-    fi
-done
-
-if [ "$cpu_cnt" -gt 0 ]; then
-    cpu_mhz=$((cpu_sum / cpu_cnt / 1000))
-elif [ -r /proc/cpuinfo ]; then
-    # 2. Respaldo desde /proc/cpuinfo en shell puro (sin awk ni subprocesos)
-    while IFS=': ' read -r clave valor; do
-        case "$clave" in
-            "cpu MHz"*)
-                mhz_int=${valor%%.*}
-                cpu_sum=$((cpu_sum + mhz_int))
-                cpu_cnt=$((cpu_cnt + 1))
+                fi
                 ;;
         esac
-    done < /proc/cpuinfo
+    done
+
+
+    cpu_sum=0
+    cpu_cnt=0
+    # 3b. Frecuencia promedio de CPU en MHz (100% shell puro, 0 subprocesos, sin redondear)
+    for f in /sys/devices/system/cpu/cpufreq/policy[0-9]*/scaling_cur_freq; do
+        if [ -r "$f" ]; then
+            read -r khz < "$f"
+            if [ -n "$khz" ] && [ "$khz" -gt 0 ] 2>/dev/null; then
+                cpu_sum=$((cpu_sum + khz))
+                cpu_cnt=$((cpu_cnt + 1))
+            fi
+        fi
+    done
 
     if [ "$cpu_cnt" -gt 0 ]; then
-        cpu_mhz=$((cpu_sum / cpu_cnt))
+        cpu_mhz=$((cpu_sum / cpu_cnt / 1000))
+    elif [ -r /proc/cpuinfo ]; then
+        # 2. Respaldo desde /proc/cpuinfo en shell puro (sin awk ni subprocesos)
+        while IFS=': ' read -r clave valor; do
+            case "$clave" in
+                "cpu MHz"*)
+                    mhz_int=${valor%%.*}
+                    cpu_sum=$((cpu_sum + mhz_int))
+                    cpu_cnt=$((cpu_cnt + 1))
+                    ;;
+            esac
+        done < /proc/cpuinfo
+
+        if [ "$cpu_cnt" -gt 0 ]; then
+            cpu_mhz=$((cpu_sum / cpu_cnt))
+        else
+            cpu_mhz=0
+        fi
     else
         cpu_mhz=0
     fi
-else
-    cpu_mhz=0
-fi
 
-# 3c. Uso de CPU en % (comparando /proc/stat contra la lectura anterior en RAM /dev/shm)
-cpu_uso=0
-if [ -r /proc/stat ]; then
-    read -r _ u n s id io irq sirq st _ < /proc/stat
-    tot=$((u + n + s + id + io + irq + sirq + st))
-    act=$((tot - id - io))
-    stat_cache="/dev/shm/ally_cpu_stat_${USER:-$UID}"
-    if [ -r "$stat_cache" ]; then
-        read -r prev_tot prev_act < "$stat_cache"
-        d_tot=$((tot - prev_tot))
-        d_act=$((act - prev_act))
-        if [ "$d_tot" -gt 0 ] 2>/dev/null; then
-            cpu_uso=$(( (d_act * 100) / d_tot ))
-            [ "$cpu_uso" -lt 0 ] && cpu_uso=0
-            [ "$cpu_uso" -gt 100 ] && cpu_uso=100
+    # 3c. Uso de CPU en % (comparando /proc/stat contra la lectura anterior en RAM /dev/shm)
+    cpu_uso=0
+    if [ -r /proc/stat ]; then
+        read -r _ u n s id io irq sirq st _ < /proc/stat
+        tot=$((u + n + s + id + io + irq + sirq + st))
+        act=$((tot - id - io))
+        stat_cache="/dev/shm/ally_cpu_stat_${USER:-$UID}"
+        if [ -r "$stat_cache" ]; then
+            read -r prev_tot prev_act < "$stat_cache"
+            d_tot=$((tot - prev_tot))
+            d_act=$((act - prev_act))
+            if [ "$d_tot" -gt 0 ] 2>/dev/null; then
+                cpu_uso=$(( (d_act * 100) / d_tot ))
+                [ "$cpu_uso" -lt 0 ] && cpu_uso=0
+                [ "$cpu_uso" -gt 100 ] && cpu_uso=100
+            fi
         fi
+        printf '%s %s\n' "$tot" "$act" > "$stat_cache" 2>/dev/null
     fi
-    printf '%s %s\n' "$tot" "$act" > "$stat_cache" 2>/dev/null
-fi
 
+fi
 # 4. Perfil de energía activo (power-profiles-daemon + platform_profile)
 perfil_json=""
 p_str=""
@@ -275,53 +306,50 @@ alerta_json=', "alerta_termica_activa": false'
 [ -e /run/ally-native-control/alerta_termica ] && alerta_json=', "alerta_termica_activa": true'
 
 # 9. Telemetría en vivo de batería (consumo total W y tiempo restante)
-bat_pct=100
-bat_watts="0.0"
-bat_tiempo="AC"
-BAT_DIR=""
-for b in /sys/class/power_supply/*; do
-    if [ -r "$b/type" ]; then
-        read -r btype < "$b/type"
-        if [ "$btype" = "Battery" ]; then
-            BAT_DIR="$b"
-            break
+if [ "$USAR_RAM" -eq 0 ]; then
+
+    bat_pct=100
+    bat_watts="0.0"
+    bat_tiempo="AC"
+    BAT_DIR=""
+    for b in /sys/class/power_supply/*; do
+        if [ -r "$b/type" ]; then
+            read -r btype < "$b/type"
+            if [ "$btype" = "Battery" ]; then
+                BAT_DIR="$b"
+                break
+            fi
         fi
-    fi
-done
+    done
 
-if [ -n "$BAT_DIR" ]; then
-    [ -r "$BAT_DIR/capacity" ] && read -r bat_pct < "$BAT_DIR/capacity"
-    b_stat=""
-    [ -r "$BAT_DIR/status" ] && read -r b_stat < "$BAT_DIR/status"
-    e_now=0
-    e_full=0
-    p_now=0
-    [ -r "$BAT_DIR/energy_now" ] && read -r e_now < "$BAT_DIR/energy_now"
-    [ -r "$BAT_DIR/energy_full" ] && read -r e_full < "$BAT_DIR/energy_full"
-    [ -r "$BAT_DIR/power_now" ] && read -r p_now < "$BAT_DIR/power_now"
+    if [ -n "$BAT_DIR" ]; then
+        [ -r "$BAT_DIR/capacity" ] && read -r bat_pct < "$BAT_DIR/capacity"
+        b_stat=""
+        [ -r "$BAT_DIR/status" ] && read -r b_stat < "$BAT_DIR/status"
+        e_now=0
+        e_full=0
+        p_now=0
+        [ -r "$BAT_DIR/energy_now" ] && read -r e_now < "$BAT_DIR/energy_now"
+        [ -r "$BAT_DIR/energy_full" ] && read -r e_full < "$BAT_DIR/energy_full"
+        [ -r "$BAT_DIR/power_now" ] && read -r p_now < "$BAT_DIR/power_now"
 
-    if [ "$e_full" -gt 0 ] 2>/dev/null && [ "$e_now" -ge 0 ] 2>/dev/null; then
-        bat_pct=$(( (e_now * 100 + e_full / 2) / e_full ))
-        [ "$bat_pct" -gt 100 ] && bat_pct=100
-    fi
-
-    if [ "$p_now" -gt 100000 ] 2>/dev/null; then
-        bw_ent=$(( p_now / 1000000 ))
-        bw_dec=$(( (p_now % 1000000) / 100000 ))
-        bat_watts="${bw_ent}.${bw_dec}"
-        if [ "$b_stat" = "Discharging" ] && [ "$e_now" -gt 0 ] 2>/dev/null; then
-            mins=$(( (e_now * 60) / p_now ))
-            hrs=$(( mins / 60 ))
-            rem=$(( mins % 60 ))
-            bat_tiempo="${hrs}h ${rem}m"
-        elif [ "$b_stat" = "Charging" ]; then
-            bat_tiempo=""
+        if [ "$p_now" -gt 100000 ] 2>/dev/null; then
+            bw_ent=$(( p_now / 1000000 ))
+            bw_dec=$(( (p_now % 1000000) / 100000 ))
+            bat_watts="${bw_ent}.${bw_dec}"
+            if [ "$b_stat" = "Discharging" ] && [ "$e_now" -gt 0 ] 2>/dev/null; then
+                mins=$(( (e_now * 60) / p_now ))
+                hrs=$(( mins / 60 ))
+                rem=$(( mins % 60 ))
+                bat_tiempo="${hrs}h ${rem}m"
+            elif [ "$b_stat" = "Charging" ]; then
+                bat_tiempo=""
+            fi
+        else
+            [ "$b_stat" = "Charging" ] && bat_tiempo=""
         fi
-    else
-        [ "$b_stat" = "Charging" ] && bat_tiempo=""
     fi
 fi
-
 
 # 9. Verificar estado del servicio y permisos del socket
 daemon_ok="false"
@@ -337,8 +365,9 @@ fi
 # 10. Salida JSON completa (hardware en vivo + configuración guardada)
 raw_daemon=$(</run/ally-native-control/live_state.json) 2>/dev/null || raw_daemon="{}"
 
-# 11. Cuidado de Batería (80%)
+# 11. Cuidado de Bateria (80%)
 bat_json=""
+[ -z "$BAT_DIR" ] && for b in /sys/class/power_supply/BAT*; do [ -d "$b" ] && BAT_DIR="$b" && break; done
 bat_path="${BAT_DIR}/charge_control_end_threshold"
 if [ -n "$BAT_DIR" ] && [ -r "$bat_path" ]; then
     read -r bat_val < "$bat_path"

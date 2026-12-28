@@ -296,7 +296,10 @@ PlasmoidItem {
                 disconnectSource(sourceName)
                 return
             }
-            if (sourceName.indexOf("estado") !== -1) root.estadoEnCurso = false
+            if (sourceName.indexOf("estado") !== -1) {
+                root.estadoEnCurso = false
+                watchdogEstado.stop()
+            }
             if (sourceName.indexOf("estado") !== -1 && data.stdout) {
                 try {
                     let info = JSON.parse(data.stdout)
@@ -413,7 +416,6 @@ PlasmoidItem {
                             if (!root.tdpManual && root.perfilEnergia === 2) {
                                 root.tdpWatts = root.acConectado ? root.maxTdpHw : 25
                             }
-                            ejecutarComando("estado")
                         }
                     }
                 } catch (e) {
@@ -425,18 +427,30 @@ PlasmoidItem {
     }
     property bool estadoEnCurso: false
 
+    Timer {
+        id: watchdogEstado
+        interval: 4000
+        repeat: false
+        onTriggered: {
+            if (root.estadoEnCurso) {
+                root.estadoEnCurso = false
+            }
+        }
+    }
+
     function ejecutarComando(args) {
         if (args === "estado") {
             if (root.estadoEnCurso) return
                 root.estadoEnCurso = true
+                watchdogEstado.restart()
                 let rutaSh = scriptPath.toString().replace("file://", "")
                 ejecutor.connectSource('/bin/bash "' + rutaSh + '" ' + Date.now())
-        }else {
-            if (!root.socketOk) return
-                pausarSync()
-                ejecutor.connectSource("/usr/bin/python3 /etc/ally-native-control/ally_native_control.py --modo desktop " + args)
+        } else {
+            let rutaPy = scriptPath.toString().replace("file://", "").replace("estado.sh", "ally_native_control.py")
+            ejecutor.connectSource('/usr/bin/python3 "' + rutaPy + '" ' + args + ' #' + Date.now())
         }
     }
+
 
     function aplicarPreset(porcentaje) {
         root.vincularFans = true
@@ -469,13 +483,14 @@ PlasmoidItem {
 
     Timer {
         interval: (root.hwTdp === "reparando" || root.hwFan === "reparando" || root.hwRgb === "reparando") ? 400 : (root.expanded ? 1000 : (root.cpuTemp >= 80 ? 2500 : 8000))
-        running: (root.visible || root.expanded) && !root.bloqueadoSync && !root.arrastrandoControl
+        running: root.visible || root.expanded
         repeat: true
         triggeredOnStart: true
         onTriggered: {
             if (!root.estadoEnCurso) ejecutarComando("estado")
         }
     }
+
 
 
 
@@ -1018,7 +1033,7 @@ PlasmoidItem {
                                     root.perfilEnergia = index
                                     root.tdpManual = false
                                     root.tdpBoost = false
-                                    root.tdpWatts = (index === 0) ? 13 : (index === 1 ? 17 : (root.acConectado ? 30 : 25))
+                                    root.tdpWatts = (index === 0) ? 13 : (index === 1 ? 17 : (root.acConectado ? root.maxTdpHw : 25))
                                     ejecutarComando("perfil " + index)
                                 }
                             }
@@ -1370,6 +1385,7 @@ PlasmoidItem {
                                     PlasmaComponents.Label { text: root.velAmbos + "%"; font.pointSize: 9; font.bold: true }
                                 }
                                 PlasmaComponents.Slider {
+                                    id: sliderVelAmbos
                                     Layout.fillWidth: true
                                     from: 0; to: 100; stepSize: 5
                                     value: pressed ? value : root.velAmbos
@@ -1380,6 +1396,12 @@ PlasmoidItem {
                                         if (!pressed) {
                                             guardarConfig()
                                             ejecutarComando("ambos " + root.velAmbos + " guardar")
+                                        }
+                                    }
+                                    Connections {
+                                        target: root
+                                        function onVelAmbosChanged() {
+                                            if (!sliderVelAmbos.pressed) sliderVelAmbos.value = root.velAmbos
                                         }
                                     }
                                 }
@@ -1395,6 +1417,7 @@ PlasmoidItem {
                                     PlasmaComponents.Label { text: root.velCpu + "%"; font.pointSize: 9; font.bold: true }
                                 }
                                 PlasmaComponents.Slider {
+                                    id: sliderVelCpu
                                     Layout.fillWidth: true
                                     from: 0; to: 100; stepSize: 5
                                     value: pressed ? value : root.velCpu
@@ -1404,6 +1427,12 @@ PlasmoidItem {
                                         pausarSync()
                                         if (!pressed) ejecutarComando("cpu_fan " + root.velCpu)
                                     }
+                                    Connections {
+                                        target: root
+                                        function onVelCpuChanged() {
+                                            if (!sliderVelCpu.pressed) sliderVelCpu.value = root.velCpu
+                                        }
+                                    }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -1411,6 +1440,7 @@ PlasmoidItem {
                                     PlasmaComponents.Label { text: root.velGpu + "%"; font.pointSize: 9; font.bold: true }
                                 }
                                 PlasmaComponents.Slider {
+                                    id: sliderVelGpu
                                     Layout.fillWidth: true
                                     from: 0; to: 100; stepSize: 5
                                     value: pressed ? value : root.velGpu
@@ -1419,6 +1449,12 @@ PlasmoidItem {
                                         root.arrastrandoControl = pressed
                                         pausarSync()
                                         if (!pressed) ejecutarComando("gpu_fan " + root.velGpu)
+                                    }
+                                    Connections {
+                                        target: root
+                                        function onVelGpuChanged() {
+                                            if (!sliderVelGpu.pressed) sliderVelGpu.value = root.velGpu
+                                        }
                                     }
                                 }
                             }
@@ -1924,6 +1960,7 @@ PlasmoidItem {
                                     PlasmaComponents.Label { text: root.rgbBrillo + "%"; font.pointSize: 9; font.bold: true }
                                 }
                                 PlasmaComponents.Slider {
+                                    id: sliderRgbBrillo
                                     Layout.fillWidth: true
                                     from: 5; to: 100; stepSize: 5
                                     value: pressed ? value : Math.max(5, root.rgbBrillo)
@@ -1939,6 +1976,12 @@ PlasmoidItem {
                                             timerRgbLive.stop()
                                             root.rgbBrilloPrevio = root.rgbBrillo
                                             root.aplicarRgb()
+                                        }
+                                    }
+                                    Connections {
+                                        target: root
+                                        function onRgbBrilloChanged() {
+                                            if (!sliderRgbBrillo.pressed) sliderRgbBrillo.value = root.rgbBrillo
                                         }
                                     }
                                 }
@@ -1959,6 +2002,7 @@ PlasmoidItem {
                                     }
                                 }
                                 PlasmaComponents.Slider {
+                                    id: sliderRgbVel
                                     Layout.fillWidth: true
                                     from: 1; to: 3; stepSize: 1
                                     value: pressed ? value : root.rgbVel
@@ -1970,6 +2014,12 @@ PlasmoidItem {
                                         root.arrastrandoControl = pressed
                                         root.pausarSync()
                                         if (!pressed) root.aplicarRgb()
+                                    }
+                                    Connections {
+                                        target: root
+                                        function onRgbVelChanged() {
+                                            if (!sliderRgbVel.pressed) sliderRgbVel.value = root.rgbVel
+                                        }
                                     }
                                 }
                                 RowLayout {
@@ -2030,6 +2080,7 @@ PlasmoidItem {
                                         spacing: 6
                                         PlasmaComponents.Label { text: modelData.label; color: modelData.col; font.bold: true; font.pointSize: 8.5; Layout.preferredWidth: 14 }
                                         PlasmaComponents.Slider {
+                                            id: sliderRgbCanal
                                             Layout.fillWidth: true; Layout.preferredHeight: 18
                                             from: 0; to: 255; stepSize: 5
                                             value: pressed ? value : root[modelData.prop]
@@ -2043,6 +2094,12 @@ PlasmoidItem {
                                                 root.pausarSync()
                                                 if (!pressed) root.aplicarRgb()
                                             }
+                                        }
+                                        Connections {
+                                            target: root
+                                            function onRgbRChanged() { if (modelData.prop === "rgbR" && !sliderRgbCanal.pressed) sliderRgbCanal.value = root.rgbR }
+                                            function onRgbGChanged() { if (modelData.prop === "rgbG" && !sliderRgbCanal.pressed) sliderRgbCanal.value = root.rgbG }
+                                            function onRgbBChanged() { if (modelData.prop === "rgbB" && !sliderRgbCanal.pressed) sliderRgbCanal.value = root.rgbB }
                                         }
                                         PlasmaComponents.Label { text: root[modelData.prop]; font.pointSize: 8; Layout.preferredWidth: 24; horizontalAlignment: Text.AlignRight }
                                     }
@@ -2129,6 +2186,12 @@ PlasmoidItem {
                                             if (value !== valorAlEmpezar) {
                                                 root.aplicarVibracion("ambos")
                                             }
+                                    }
+                                }
+                                Connections {
+                                    target: root
+                                    function onVibPctChanged() {
+                                        if (!sliderVib.pressed) sliderVib.value = Math.max(10, root.vibPct)
                                     }
                                 }
                             }

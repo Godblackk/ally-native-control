@@ -231,38 +231,60 @@ async def ejecutar_ally_async(args, modo="game"):
     ULTIMO_CMD_TS = time.monotonic()
     await asyncio.to_thread(ejecutar_ally, args, modo)
     ULTIMO_CMD_TS = time.monotonic()
+    invalidar_cache_estado_sh()
+
 
 JUEGO_ACTUAL_ID = ""
 JUEGO_ICONO_B64 = ""
+_CACHE_BASE_SH = None
+_CACHE_BASE_SH_TS = 0.0
+
+def invalidar_cache_estado_sh():
+    global _CACHE_BASE_SH_TS
+    _CACHE_BASE_SH_TS = 0.0
 
 def leer_estado_str():
-    res_sh = subprocess.run(["/bin/bash", SCRIPT_ESTADO], capture_output=True, text=True)
-    datos = json.loads(res_sh.stdout.strip() or "{}")
+    global _CACHE_BASE_SH, _CACHE_BASE_SH_TS
+    ahora = time.monotonic()
+    if _CACHE_BASE_SH is None or (ahora - _CACHE_BASE_SH_TS) > 15.0:
+        res_sh = subprocess.run(["/bin/bash", SCRIPT_ESTADO], capture_output=True, text=True)
+        _CACHE_BASE_SH = json.loads(res_sh.stdout.strip() or "{}")
+        _CACHE_BASE_SH_TS = ahora
+    datos = dict(_CACHE_BASE_SH)
     try:
+        live_st = _leer_live_state()
+        if isinstance(live_st, dict) and live_st:
+            for k_live in (
+                "cpu_mhz", "gpu_mhz", "cpu_uso", "gpu_uso",
+                "cpu_rpm", "gpu_rpm", "temp", "watts",
+                "ac_conectado", "bat_pct", "bat_watts", "bat_tiempo",
+                "gpu_min_mhz", "gpu_max_mhz"
+            ):
+                if k_live in live_st:
+                    datos[k_live] = live_st[k_live]
         with open(CONFIG_SISTEMA, "r") as f:
             cfg = json.load(f)
-            datos["sync_modos"] = cfg.get("sync_modos", True)
-            datos["sonido_ui"] = cfg.get("sonido_ui", True)
-            fuente = cfg if datos["sync_modos"] else cfg.get("perfiles_modo", {}).get("game", cfg)
-            jid = JUEGO_ACTUAL_ID
-            datos["juego_activo_id"] = jid
-            datos["juego_icono_b64"] = JUEGO_ICONO_B64 if jid else ""
-            pj = cfg.get("perfiles_juego", {}).get(jid) if jid else None
-            datos["juego_tiene_perfil"] = isinstance(pj, dict)
-            datos["juego_perfil_activo"] = bool(pj.get("activo", False)) if isinstance(pj, dict) else False
-            if datos["juego_perfil_activo"] and isinstance(pj, dict):
-                fuente = dict(fuente)
-                fuente.update(pj)
+        datos["sync_modos"] = cfg.get("sync_modos", True)
+        datos["sonido_ui"] = cfg.get("sonido_ui", True)
+        fuente = cfg if datos["sync_modos"] else cfg.get("perfiles_modo", {}).get("game", cfg)
+        jid = JUEGO_ACTUAL_ID
+        datos["juego_activo_id"] = jid
+        datos["juego_icono_b64"] = JUEGO_ICONO_B64 if jid else ""
+        pj = cfg.get("perfiles_juego", {}).get(jid) if jid else None
+        datos["juego_tiene_perfil"] = isinstance(pj, dict)
+        datos["juego_perfil_activo"] = bool(pj.get("activo", False)) if isinstance(pj, dict) else False
+        if datos["juego_perfil_activo"] and isinstance(pj, dict):
+            fuente = dict(fuente)
+            fuente.update(pj)
+        datos["tactil"] = True
+        for k in ("curva", "tdp_manual", "tdp", "tdp_boost", "perfil", "boost", "bateria_80", "rgb_modo", "rgb", "rgb_brillo", "rgb_vel", "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "smt", "gpu_manual", "gpu_mhz_max", "vib_pct", "vib_activa", "tactil"):
+            if k in fuente:
+                datos[k] = fuente[k]
+        if not jid:
             datos["tactil"] = True
-            for k in ("curva", "tdp_manual", "tdp", "tdp_boost", "perfil", "boost", "bateria_80", "rgb_modo", "rgb", "rgb_brillo", "rgb_vel", "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "smt", "gpu_manual", "gpu_max", "vib_pct", "vib_activa", "tactil"):
-                if k in fuente:
-                    datos[k] = fuente[k]
-            if not jid:
-                datos["tactil"] = True
-            live_st = _leer_live_state()
-            datos["soporta_tactil"] = bool(live_st.get("soporta_tactil", False))
-            if jid and not datos.get("juego_perfil_activo", False) and "tactil" in live_st:
-                datos["tactil"] = bool(live_st["tactil"])
+        datos["soporta_tactil"] = bool(live_st.get("soporta_tactil", False))
+        if jid and not datos.get("juego_perfil_activo", False) and "tactil" in live_st:
+            datos["tactil"] = bool(live_st["tactil"])
     except Exception:
         pass
     return json.dumps(datos)
@@ -913,12 +935,13 @@ try {
         const ws = new WebSocket("ws://127.0.0.1:" + ALLY_WS_PORT);
         window.__allyWsLocal = ws;
         ws.onopen = () => {
-          ws.send(JSON.stringify({ token: ALLY_WS_TOKEN }));
-          ws.send(JSON.stringify({ cmd: "visibilidad_overlay", target: document.title || "overlay", visible: !document.hidden }));
-          const pendientes = __allyColaPendiente.splice(0, __allyColaPendiente.length);
-          for (const item of pendientes) {
-            try { ws.send(item); } catch (e) {}
-          }
+            ws.send(JSON.stringify({ token: ALLY_WS_TOKEN }));
+            ws.send(JSON.stringify({ cmd: "visibilidad_overlay", target: document.title || "overlay", visible: !document.hidden }));
+            ws.send(JSON.stringify({ cmd: "estado" }));
+            const pendientes = __allyColaPendiente.splice(0, __allyColaPendiente.length);
+            for (const item of pendientes) {
+                try { ws.send(item); } catch (e) {}
+            }
         };
         ws.onmessage = (ev) => {
           try {
@@ -3048,7 +3071,7 @@ try {
         const maxHw = estado.tdp_max || 30;
         const pMax = estado.ac_conectado ? `${maxHw}W` : "25W";
         const nombres = { 0: `${t("quiet")} (13W)`, 1: `${t("balanced")} (17W)`, 2: `${t("performance")} (${pMax})` };
-        const elPerfilTxt = sec.querySelector("#ally-perfil-texto");
+        const elPerfilTxt = sec.querySelector("#ally-perfil-badge");
         if (elPerfilTxt) elPerfilTxt.textContent = (nombres[estado.perfil] ?? `${t("performance")} (${pMax})`) + " ▾";
         const optRend = sec.querySelector('.ally-perfil-opt[data-val="2"]');
         if (optRend) optRend.textContent = `${t("performance")} (${pMax})`;
@@ -4198,6 +4221,9 @@ try {
                 estado.cpu_rpm = nuevo.cpu_rpm;
                 estado.gpu_rpm = nuevo.gpu_rpm;
                 estado.ac_conectado = nuevo.ac_conectado;
+                if (nuevo.bat_pct !== undefined) estado.bat_pct = nuevo.bat_pct;
+                if (nuevo.bat_watts !== undefined) estado.bat_watts = nuevo.bat_watts;
+                if (nuevo.bat_tiempo !== undefined) estado.bat_tiempo = nuevo.bat_tiempo;
                 if (nuevo.hw_tdp !== undefined) estado.hw_tdp = nuevo.hw_tdp;
                 if (nuevo.hw_fan !== undefined) estado.hw_fan = nuevo.hw_fan;
                 if (nuevo.hw_rgb !== undefined) estado.hw_rgb = nuevo.hw_rgb;
@@ -4227,13 +4253,15 @@ try {
 
         } catch (e) {}
     };
-
-    if (window.__allyTelTimer) clearInterval(window.__allyTelTimer);
-    window.__allyTelTimer = setInterval(() => {
-        if (!document.hidden && document.getElementById("ally-center-qam-section")) {
+    let __allyEstadoEnCurso = false;
+    window.__allyIntervaloEstado = setInterval(() => {
+        const sec = document.getElementById("ally-center-qam-section");
+        if (sec && sec.__allyVisible && !__allyEstadoEnCurso) {
+            __allyEstadoEnCurso = true;
             enviarComando({ cmd: "estado" });
+            setTimeout(() => { __allyEstadoEnCurso = false; }, 350);
         }
-    }, 2000);
+    }, 1000);
 
     let _allyUltimoRefreshTs = 0;
     function notificarVisibilidadYRefrescar(visible) {
@@ -4280,6 +4308,7 @@ try {
             } else {
                 if (sec.parentElement !== destino || destino.lastElementChild !== sec) {
                     destino.appendChild(sec);
+                    if (typeof actualizarUI === "function") actualizarUI();
                 }
                 const rect = sec.getBoundingClientRect();
                 const visibleAhora = !document.hidden && sec.offsetParent !== null && rect.width > 0 && rect.height > 0 && rect.left < window.innerWidth && rect.right > 0;
@@ -4296,6 +4325,7 @@ try {
         sec = crearSeccionAlly();
         sec.__allyVisible = true;
         destino.appendChild(sec);
+        if (typeof actualizarUI === "function") actualizarUI();
         __allyInstalarTopeScroll(sec);
 
         const obsVis = new IntersectionObserver((entries) => {
@@ -4509,7 +4539,14 @@ async def procesar_comando_bridge(payload, responder_fn):
     elif cmd == "tactil":
         val_t = str(payload.get("val", "1")).strip()
         if val_t in ("0", "1", "overlay_on", "overlay_off"):
-            await ejecutar_ally_async(["tactil", val_t], modo="game")
+            if val_t == "overlay_on":
+                async def _push_ram_al_abrir():
+                    st = await asyncio.to_thread(leer_estado_str)
+                    if st:
+                        await empujar_estado_ws_local(json.loads(st))
+                asyncio.create_task(_push_ram_al_abrir())
+
+
 
 
 def construir_js_inyectable():
@@ -4572,7 +4609,7 @@ async def _enviar_js_cortina(ws_url, js_code):
     ws = _kb_ws_cache.get(ws_url)
     for _ in range(2):
         try:
-            if ws is None or ws.closed:
+            if ws is None or getattr(ws, "closed", False) or (hasattr(ws, "state") and getattr(ws.state, "name", "") != "OPEN"):
                 ws = await websockets.connect(ws_url, open_timeout=1.0)
                 _kb_ws_cache[ws_url] = ws
             return await _cdp_eval(ws, js_code)
@@ -4605,7 +4642,8 @@ async def sincronizar_teclado_virtual_ws(targets, juego_activo=False):
     if tactil_activo and not _teclado_virtual_previo:
         return
     ahora = time.monotonic()
-    if ahora - _ultimo_check_kb < 0.4:
+    intervalo_kb = 0.12 if _teclado_virtual_previo else 0.4
+    if ahora - _ultimo_check_kb < intervalo_kb:
         return
     _ultimo_check_kb = ahora
 
@@ -5229,7 +5267,6 @@ async def bucle_principal():
     entorno_actual = "desktop"
     juego_anterior = ""
     gamescope_anterior = None
-    global JUEGO_ACTUAL_ID, JUEGO_ICONO_B64
     prev_wall = time.time()
     prev_mono = time.monotonic()
     _ultimo_intento_inyect = 0.0
@@ -5344,7 +5381,7 @@ async def bucle_principal():
         except Exception as e:
             print(f"[ALLY-BRIDGE ERROR] {e}", flush=True)
 
-        await asyncio.sleep(0.35 if entorno_actual == "game" else 1.5)
+        await asyncio.sleep(0.2 if entorno_actual == "game" else 1.5)
 
 
 if __name__ == "__main__":
