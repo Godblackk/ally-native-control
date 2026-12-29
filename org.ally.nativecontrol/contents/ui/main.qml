@@ -2279,15 +2279,19 @@ PlasmoidItem {
             }
             Item { Layout.fillHeight: true }
         }
+        //SECCION VENTANITA DE HW
         // Ventanita flotante de diagnóstico HW (3 cuadros si amarillo, aviso de reinicio si rojo)
         Rectangle {
             id: ventanaDiagHw
             visible: root.hwTieneFalloParcial && root.hwMenuAbierto
             z: 999
-            anchors.top: parent.top
-            anchors.topMargin: 108
-            anchors.right: parent.right
-            anchors.rightMargin: 12
+            onVisibleChanged: {
+                if (visible && ventanaDiagHw.parent && btnAlertaHw) {
+                    let p = btnAlertaHw.mapToItem(ventanaDiagHw.parent, btnAlertaHw.width, btnAlertaHw.height);
+                    x = Math.max(8, p.x - width);
+                    y = p.y + 4;
+                }
+            }
             width: (root.hwTieneErrorCritico ? rowDiagReboot.implicitWidth : rowDiagIcons.implicitWidth) + 14
             height: 28
             radius: 7
@@ -2378,6 +2382,9 @@ PlasmoidItem {
                 }
             }
         }
+
+
+        //SECCION DE GRAFICOS
         // Cerrar gráficas al hacer clic fuera de la ventana flotante
         MouseArea {
             visible: root.graficasAbiertas

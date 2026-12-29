@@ -1128,7 +1128,6 @@ def verificar_salud_hardware(actualizar_ram=True):
                 HW_INTENTOS[sub] = 0
             elif HW_SALUD[sub] != "reparando":
                 HW_SALUD[sub] = "error" if HW_INTENTOS[sub] >= 2 else "alerta"
-
     if actualizar_ram:
         volcar_estado_vivo_ram()
     return dict(HW_SALUD)

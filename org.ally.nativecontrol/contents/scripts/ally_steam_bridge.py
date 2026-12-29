@@ -1114,7 +1114,8 @@ try {
                     box-shadow: none !important;
                 }
 
-                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]):not(#ally-row-smt):not(#ally-row-boost):not(#ally-row-tactil):not(#ally-row-descarga):not(#ally-row-bat80):not(#ally-row-viaje):not(#ally-row-dl-susp):not(.ally-g60-tab):not(#ally-tel-card) {
+                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]):not(#ally-row-smt):not(#ally-row-boost):not(#ally-row-tactil):not(#ally-row-descarga):not(#ally-row-bat80):not(#ally-row-viaje):not(#ally-row-dl-susp):not(.ally-g60-tab):not(#ally-tel-card):not(.ally-subtab):not(.ally-rgb-cat-btn):not(.ally-rgb-modo-btn)
+{
                     background-color: rgba(255, 255, 255, 0.14) !important;
                     outline: 1.5px solid rgba(255, 255, 255, 0.75) !important;
                     box-shadow: none !important;
