@@ -299,132 +299,139 @@ PlasmoidItem {
             if (sourceName.indexOf("estado") !== -1) {
                 root.estadoEnCurso = false
                 watchdogEstado.stop()
-            }
-            if (sourceName.indexOf("estado") !== -1 && data.stdout) {
-                try {
-                    let info = JSON.parse(data.stdout)
-                    if (info.daemon_ok !== undefined) root.daemonOk = Boolean(info.daemon_ok)
-                    if (info.socket_ok !== undefined) root.socketOk = Boolean(info.socket_ok)
-                    if (info.hw_incompatible !== undefined) root.hwIncompatible = Boolean(info.hw_incompatible)
-                    if (info.hw_tdp !== undefined) {
-                        root.hwTdp = info.hw_tdp
-                        if (info.hw_tdp === "ok") {
-                            if (timerTimeoutHw.subEnCurso === "tdp") timerTimeoutHw.stop()
-                            if (root.hwTimeoutLocal.tdp) { let c = Object.assign({}, root.hwTimeoutLocal); c.tdp = false; root.hwTimeoutLocal = c }
-                        }
+                if (data.stdout && data.stdout.trim().length > 2) {
+                    if (!root.procesarEstadoJson(data.stdout)) {
+                        ejecutarEstadoFallback()
                     }
-                    if (info.hw_fan !== undefined) {
-                        root.hwFan = info.hw_fan
-                        if (info.hw_fan === "ok") {
-                            if (timerTimeoutHw.subEnCurso === "fan") timerTimeoutHw.stop()
-                            if (root.hwTimeoutLocal.fan) { let c = Object.assign({}, root.hwTimeoutLocal); c.fan = false; root.hwTimeoutLocal = c }
-                        }
-                    }
-                    if (info.hw_rgb !== undefined) {
-                        root.hwRgb = info.hw_rgb
-                        if (info.hw_rgb === "ok") {
-                            if (timerTimeoutHw.subEnCurso === "rgb") timerTimeoutHw.stop()
-                            if (root.hwTimeoutLocal.rgb) { let c = Object.assign({}, root.hwTimeoutLocal); c.rgb = false; root.hwTimeoutLocal = c }
-                        }
-                    }
-                    if (!root.hwTieneFalloParcial) {
-                        root.hwMenuAbierto = false
-                        root.hwSubSeleccionado = ""
-                    }
-                    if (!root.socketOk) {
-                        root.cpuMhz = 0
-                        root.gpuMhz = 0
-                        root.cpuUso = 0
-                        root.gpuUso = 0
-                        root.cpuRpm = 0
-                        root.gpuRpm = 0
-                        root.cpuTemp = 0
-                        root.apuWatts = "0.0"
-                        disconnectSource(sourceName)
-                        return
-                    }
-                    if (info.sync_modos === false && info.perfiles_modo && info.perfiles_modo.desktop) {
-                        Object.assign(info, info.perfiles_modo.desktop)
-                    }
-                    if (info.modelo) root.tituloConsola = info.modelo
-                    if (info.soporta_rgb !== undefined) root.soportaRgb = Boolean(info.soporta_rgb)
-                    if (info.soporta_vib !== undefined) root.soportaVib = Boolean(info.soporta_vib)
-                    if (!root.soportaRgb && !root.soportaVib && root.tabActual === 2) {
-                        root.tabActual = 0
-                    }
-                    root.cpuMhz = info.cpu_mhz || 0
-                    root.gpuMhz = info.gpu_mhz || 0
-                    root.cpuUso = info.cpu_uso || 0
-                    root.gpuUso = info.gpu_uso || 0
-                    root.cpuRpm = info.cpu_rpm || 0
-                    root.gpuRpm = info.gpu_rpm || 0
-                    root.cpuTemp = info.temp || 0
-                    root.apuWatts = info.watts || "0.0"
-                    if (info.bat_pct !== undefined) root.batPct = info.bat_pct
-                    if (info.bat_watts !== undefined) root.batWatts = info.bat_watts
-                    if (info.bat_tiempo !== undefined) root.batTiempo = info.bat_tiempo
-                    if (info.tdp_max !== undefined && info.tdp_max > 0) root.maxTdpHw = info.tdp_max
-                    if (!root.bloqueadoSync && !root.arrastrandoControl) {
-                        if (info.tdp !== undefined) root.tdpWatts = info.tdp
-                        if (info.tdp_manual !== undefined) root.tdpManual = info.tdp_manual
-                        if (info.perfil !== undefined) {
-                            var pSys = parseInt(info.perfil)
-                            root.perfilEnergia = pSys
-                        }
-                        if (!root.tdpManual) root.tdpWatts = (root.perfilEnergia === 0) ? 13 : (root.perfilEnergia === 1 ? 17 : (root.acConectado ? root.maxTdpHw : 25))
-                        if (info.tdp_boost !== undefined) root.tdpBoost = info.tdp_boost
-                        if (info.boost !== undefined) root.cpuBoost = info.boost
-                        if (info.bateria_80 !== undefined) root.cuidadoBateria = info.bateria_80
-                        if (info.modo_viaje !== undefined) root.modoViaje = info.modo_viaje
-                        if (info.curva && info.curva.length === 8) {
-                            root.curvaPuntos = info.curva.slice()
-                            root.curvaActualizada()
-                        }
-                        if (info.modo_fan !== undefined) {
-                            root.modoActual = (info.modo_fan === "auto") ? 0 : (info.modo_fan === "manual" ? 1 : 2)
-                        }
-                        if (info.vincular_fans !== undefined) root.vincularFans = info.vincular_fans
-                        if (info.fan_pct !== undefined) root.velAmbos = info.fan_pct
-                        if (info.cpu_pct !== undefined) root.velCpu = info.cpu_pct
-                        if (info.gpu_pct !== undefined) root.velGpu = info.gpu_pct
-                        if (info.rgb_modo !== undefined) root.rgbModo = info.rgb_modo
-                        if (info.rgb && info.rgb.length === 3) {
-                            root.rgbR = info.rgb[0]; root.rgbG = info.rgb[1]; root.rgbB = info.rgb[2]
-                        }
-                        if (info.rgb_brillo !== undefined) root.rgbBrillo = info.rgb_brillo
-                        if (info.rgb_vel !== undefined) root.rgbVel = info.rgb_vel
-                        if (info.sync_modos !== undefined) root.syncModos = info.sync_modos
-                        if (info.smt !== undefined) root.smtActivo = info.smt
-                        if (info.gpu_manual !== undefined) root.gpuManual = info.gpu_manual
-                        if (info.gpu_max !== undefined) root.gpuMaxMhz = info.gpu_max
-                        if (info.vib_activa !== undefined) root.vibActiva = info.vib_activa
-                        if (info.vib_pct !== undefined) root.vibPct = info.vib_pct
-
-
-
-                    }
-                    if (info.smt_soporta !== undefined) root.smtSoporta = info.smt_soporta
-                    if (info.gpu_min_mhz !== undefined) root.gpuMinHw = info.gpu_min_mhz
-                    if (info.gpu_max_mhz !== undefined) root.gpuMaxHw = info.gpu_max_mhz
-                    if (info.ac_conectado !== undefined) {
-                        let cambioAc = (root.acConectado !== info.ac_conectado)
-                        root.acConectado = info.ac_conectado
-                        if (!root.acConectado && root.maxTdpHw <= 30 && root.tdpWatts > 25) {
-                            root.tdpWatts = 25
-                        }
-                        if (cambioAc) {
-                            if (!root.tdpManual && root.perfilEnergia === 2) {
-                                root.tdpWatts = root.acConectado ? root.maxTdpHw : 25
-                            }
-                        }
-                    }
-                } catch (e) {
-                    console.warn("AllyNativeControl error:", e)
+                } else {
+                    ejecutarEstadoFallback()
                 }
             }
             disconnectSource(sourceName)
         }
     }
+
+    function procesarEstadoJson(rawStdout) {
+        try {
+            let info = JSON.parse(rawStdout)
+            if (info.daemon_ok !== undefined) root.daemonOk = Boolean(info.daemon_ok)
+            if (info.socket_ok !== undefined) root.socketOk = Boolean(info.socket_ok)
+            if (info.hw_incompatible !== undefined) root.hwIncompatible = Boolean(info.hw_incompatible)
+            if (info.hw_tdp !== undefined) {
+                root.hwTdp = info.hw_tdp
+                if (info.hw_tdp === "ok") {
+                    if (timerTimeoutHw.subEnCurso === "tdp") timerTimeoutHw.stop()
+                    if (root.hwTimeoutLocal.tdp) { let c = Object.assign({}, root.hwTimeoutLocal); c.tdp = false; root.hwTimeoutLocal = c }
+                }
+            }
+            if (info.hw_fan !== undefined) {
+                root.hwFan = info.hw_fan
+                if (info.hw_fan === "ok") {
+                    if (timerTimeoutHw.subEnCurso === "fan") timerTimeoutHw.stop()
+                    if (root.hwTimeoutLocal.fan) { let c = Object.assign({}, root.hwTimeoutLocal); c.fan = false; root.hwTimeoutLocal = c }
+                }
+            }
+            if (info.hw_rgb !== undefined) {
+                root.hwRgb = info.hw_rgb
+                if (info.hw_rgb === "ok") {
+                    if (timerTimeoutHw.subEnCurso === "rgb") timerTimeoutHw.stop()
+                    if (root.hwTimeoutLocal.rgb) { let c = Object.assign({}, root.hwTimeoutLocal); c.rgb = false; root.hwTimeoutLocal = c }
+                }
+            }
+            if (!root.hwTieneFalloParcial) {
+                root.hwMenuAbierto = false
+                root.hwSubSeleccionado = ""
+            }
+            if (!root.socketOk) {
+                root.cpuMhz = 0
+                root.gpuMhz = 0
+                root.cpuUso = 0
+                root.gpuUso = 0
+                root.cpuRpm = 0
+                root.gpuRpm = 0
+                root.cpuTemp = 0
+                root.apuWatts = "0.0"
+                return true
+            }
+            if (info.sync_modos === false && info.perfiles_modo && info.perfiles_modo.desktop) {
+                Object.assign(info, info.perfiles_modo.desktop)
+            }
+            if (info.modelo) root.tituloConsola = info.modelo
+            if (info.soporta_rgb !== undefined) root.soportaRgb = Boolean(info.soporta_rgb)
+            if (info.soporta_vib !== undefined) root.soportaVib = Boolean(info.soporta_vib)
+            if (!root.soportaRgb && !root.soportaVib && root.tabActual === 2) {
+                root.tabActual = 0
+                }
+            root.cpuMhz = info.cpu_mhz || 0
+            root.gpuMhz = info.gpu_mhz || 0
+            root.cpuUso = info.cpu_uso || 0
+            root.gpuUso = info.gpu_uso || 0
+            root.cpuRpm = info.cpu_rpm || 0
+            root.gpuRpm = info.gpu_rpm || 0
+            root.cpuTemp = info.temp || 0
+            root.apuWatts = info.watts || "0.0"
+            if (info.bat_pct !== undefined) root.batPct = info.bat_pct
+            if (info.bat_watts !== undefined) root.batWatts = info.bat_watts
+            if (info.bat_tiempo !== undefined) root.batTiempo = info.bat_tiempo
+            if (info.tdp_max !== undefined && info.tdp_max > 0) root.maxTdpHw = info.tdp_max
+            if (!root.bloqueadoSync && !root.arrastrandoControl) {
+                if (info.tdp !== undefined) root.tdpWatts = info.tdp
+                if (info.tdp_manual !== undefined) root.tdpManual = info.tdp_manual
+                if (info.perfil !== undefined) {
+                    var pSys = parseInt(info.perfil)
+                    root.perfilEnergia = pSys
+                }
+                if (!root.tdpManual) root.tdpWatts = (root.perfilEnergia === 0) ? 13 : (root.perfilEnergia === 1 ? 17 : (root.acConectado ? root.maxTdpHw : 25))
+                if (info.tdp_boost !== undefined) root.tdpBoost = info.tdp_boost
+                if (info.boost !== undefined) root.cpuBoost = info.boost
+                if (info.bateria_80 !== undefined) root.cuidadoBateria = info.bateria_80
+                if (info.modo_viaje !== undefined) root.modoViaje = info.modo_viaje
+                if (info.curva && info.curva.length === 8) {
+                    root.curvaPuntos = info.curva.slice()
+                    root.curvaActualizada()
+                }
+                if (info.modo_fan !== undefined) {
+                    root.modoActual = (info.modo_fan === "auto") ? 0 : (info.modo_fan === "manual" ? 1 : 2)
+                }
+                if (info.vincular_fans !== undefined) root.vincularFans = info.vincular_fans
+                if (info.fan_pct !== undefined) root.velAmbos = info.fan_pct
+                if (info.cpu_pct !== undefined) root.velCpu = info.cpu_pct
+                if (info.gpu_pct !== undefined) root.velGpu = info.gpu_pct
+                if (info.rgb_modo !== undefined) root.rgbModo = info.rgb_modo
+                if (info.rgb && info.rgb.length === 3) {
+                    root.rgbR = info.rgb[0]; root.rgbG = info.rgb[1]; root.rgbB = info.rgb[2]
+                }
+                if (info.rgb_brillo !== undefined) root.rgbBrillo = info.rgb_brillo
+                if (info.rgb_vel !== undefined) root.rgbVel = info.rgb_vel
+                if (info.sync_modos !== undefined) root.syncModos = info.sync_modos
+                if (info.smt !== undefined) root.smtActivo = info.smt
+                if (info.gpu_manual !== undefined) root.gpuManual = info.gpu_manual
+                if (info.gpu_max !== undefined) root.gpuMaxMhz = info.gpu_max
+                if (info.vib_activa !== undefined) root.vibActiva = info.vib_activa
+                if (info.vib_pct !== undefined) root.vibPct = info.vib_pct
+            }
+            if (info.smt_soporta !== undefined) root.smtSoporta = info.smt_soporta
+            if (info.gpu_min_mhz !== undefined) root.gpuMinHw = info.gpu_min_mhz
+            if (info.gpu_max_mhz !== undefined) root.gpuMaxHw = info.gpu_max_mhz
+            if (info.ac_conectado !== undefined) {
+                let cambioAc = (root.acConectado !== info.ac_conectado)
+                root.acConectado = info.ac_conectado
+                if (!root.acConectado && root.maxTdpHw <= 30 && root.tdpWatts > 25) {
+                    root.tdpWatts = 25
+                }
+                if (cambioAc) {
+                    if (!root.tdpManual && root.perfilEnergia === 2) {
+                        root.tdpWatts = root.acConectado ? root.maxTdpHw : 25
+                    }
+                }
+            }
+            return true
+        } catch (e) {
+            console.warn("AllyNativeControl error:", e)
+            return false
+        }
+    }
+
     property bool estadoEnCurso: false
 
     Timer {
@@ -438,13 +445,17 @@ PlasmoidItem {
         }
     }
 
+    function ejecutarEstadoFallback() {
+        let rutaSh = scriptPath.toString().replace("file://", "")
+        ejecutor.connectSource('/bin/bash "' + rutaSh + '" ' + Date.now())
+    }
+
     function ejecutarComando(args) {
         if (args === "estado") {
             if (root.estadoEnCurso) return
                 root.estadoEnCurso = true
                 watchdogEstado.restart()
-                let rutaSh = scriptPath.toString().replace("file://", "")
-                ejecutor.connectSource('/bin/bash "' + rutaSh + '" ' + Date.now())
+                ejecutor.connectSource('/usr/bin/cat /run/ally-native-control/live_state.json #estado_' + Date.now())
         } else {
             let rutaPy = scriptPath.toString().replace("file://", "").replace("estado.sh", "ally_native_control.py")
             ejecutor.connectSource('/usr/bin/python3 "' + rutaPy + '" ' + args + ' #' + Date.now())

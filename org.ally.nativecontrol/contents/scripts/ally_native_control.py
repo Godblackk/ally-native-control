@@ -1012,12 +1012,28 @@ def leer_telemetrias_vivo_ram():
 
 
 _RAM_LOCK = threading.Lock()
-
 def volcar_estado_vivo_ram():
     global _ULTIMO_LIVE_STATE
     with _RAM_LOCK:
         try:
+            st_global = cargar_estado_sistema()
+            cfg = resolver_config_efectiva()
             restante = max(0, int(round(SLEEP_FIN_MONOTONIC - time.monotonic()))) if SLEEP_FIN_MONOTONIC is not None else 0
+            b_dir = _CACHE_RUTAS_HW.get("bat")
+            bat_80 = False
+            if b_dir:
+                th_f = os.path.join(b_dir, "charge_control_end_threshold")
+                if os.path.exists(th_f):
+                    with open(th_f, "r") as fb:
+                        bat_80 = (fb.read().strip() == "80")
+            max_tdp_hw = 30
+            p_max_f = "/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/max_value"
+            if os.path.exists(p_max_f):
+                with open(p_max_f, "r") as fm:
+                    vm = int(fm.read().strip())
+                    if vm > 0:
+                        max_tdp_hw = max(30, min(65, vm))
+
             datos = {
                 "sleep_activo": bool(SLEEP_FIN_MONOTONIC is not None and restante > 0),
                 "sleep_restante_seg": restante,
@@ -1029,8 +1045,49 @@ def volcar_estado_vivo_ram():
                 "hw_incompatible": all(v != "ok" for v in HW_SALUD.values()),
                 "modo_viaje": bool(MODO_VIAJE_ACTIVO),
                 "soporta_tactil": bool(soporta_tactil()),
-                "tactil": bool(resolver_config_efectiva().get("tactil", True)),
+                "tactil": bool(cfg.get("tactil", True)),
                 "tactil_hw": bool(tactil_hardware_activo()),
+                "modo_actual": str(MODO_ACTUAL or "desktop"),
+                "juego_activo_id": str(JUEGO_ACTIVO_ID or ""),
+                "tdp": int(cfg.get("tdp", 17) or 17),
+                "tdp_max": max_tdp_hw,
+                "tdp_manual": bool(cfg.get("tdp_manual", False)),
+                "perfil": int(cfg.get("perfil", 1) if cfg.get("perfil") is not None else 1),
+                "modo_fan": str(cfg.get("modo_fan", "auto") or "auto"),
+                "fan_pct": int(cfg.get("fan_pct", 50) if cfg.get("fan_pct") is not None else 50),
+                "cpu_pct": int(cfg.get("cpu_pct", 50) if cfg.get("cpu_pct") is not None else 50),
+                "gpu_pct": int(cfg.get("gpu_pct", 50) if cfg.get("gpu_pct") is not None else 50),
+                "vincular_fans": bool(cfg.get("vincular_fans", True)),
+                "gpu_max": int(cfg.get("gpu_max", 2700) or 2700),
+                "bateria_80": bat_80,
+                "rgb_modo": str(cfg.get("rgb_modo", "static") or "static"),
+                "rgb": list(cfg.get("rgb", [255, 0, 0]) or [255, 0, 0]),
+                "rgb_brillo": int(cfg.get("rgb_brillo", 100) if cfg.get("rgb_brillo") is not None else 100),
+                "rgb_vel": int(cfg.get("rgb_vel", 1) if cfg.get("rgb_vel") is not None else 1),
+                "vib_pct": int(cfg.get("vib_pct", 100) if cfg.get("vib_pct") is not None else 100),
+                "vib_activa": bool(cfg.get("vib_activa", True)),
+                "tdp_boost": bool(cfg.get("tdp_boost", False)),
+                "boost": bool(cfg.get("boost", True)),
+                "curva": list(cfg.get("curva", [30, 35, 45, 55, 65, 75, 85, 95]) or [30, 35, 45, 55, 65, 75, 85, 95]),
+                "sync_modos": bool(st_global.get("sync_modos", True)),
+                "perfiles_modo": st_global.get("perfiles_modo", {}),
+                "smt": bool(cfg.get("smt", True)),
+                "gpu_manual": bool(cfg.get("gpu_manual", False)),
+                "daemon_ok": True,
+                "socket_ok": os.path.exists(SOCKET_PATH),
+                "smt_soporta": os.path.exists("/sys/devices/system/cpu/smt/control"),
+                "soporta_rgb": HW_INFO["soporta_rgb"],
+                "soporta_vib": True,
+                "hw_tdp": str(HW_SALUD.get("tdp", "ok")),
+                "hw_fan": str(HW_SALUD.get("fan", "ok")),
+                "hw_rgb": str(HW_SALUD.get("rgb", "ok")),
+                "modelo": HW_INFO["modelo"],
+                "soporta_rgb": HW_INFO["soporta_rgb"],
+                "rgb_activo": bool(cfg.get("rgb_activo", True)),
+                "alerta_termica_activa": bool(ALERTA_TERMICA_ACTIVA),
+                "proteccion_termica": bool(st_global.get("proteccion_termica", True)),
+                "sonido_ui": bool(st_global.get("sonido_ui", True)),
+                "perfiles_juego": st_global.get("perfiles_juego", {}),
                 **leer_telemetrias_vivo_ram(),
             }
             if datos == _ULTIMO_LIVE_STATE:
@@ -1039,6 +1096,7 @@ def volcar_estado_vivo_ram():
             _ULTIMO_LIVE_STATE = datos
         except Exception:
             pass
+
 
 
 
@@ -1433,11 +1491,11 @@ def restaurar_boot():
                 cambiar_modo(carpeta_curva, "auto")
             elif modo_fan == "manual":
                 if estado.get("vincular_fans", True):
-                    pct = max(25, min(100, int(estado.get("fan_pct", 50))))
-                    aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), [pct] * 8)
+                    pct = max(0, min(100, int(estado.get("fan_pct", 50))))
+                    aplicar_puntos_separados(carpeta_curva, [pct] * 8, [pct] * 8)
                 else:
-                    cpu_pct = max(25, min(100, int(estado.get("cpu_pct", estado.get("fan_pct", 50)))))
-                    gpu_pct = max(25, min(100, int(estado.get("gpu_pct", estado.get("fan_pct", 50)))))
+                    cpu_pct = max(0, min(100, int(estado.get("cpu_pct", estado.get("fan_pct", 50)))))
+                    gpu_pct = max(0, min(100, int(estado.get("gpu_pct", estado.get("fan_pct", 50)))))
                     aplicar_puntos_separados(carpeta_curva, [cpu_pct] * 8, [gpu_pct] * 8)
             elif modo_fan == "curva" and "curva" in estado:
                 puntos = estado["curva"]
@@ -2184,6 +2242,7 @@ def vigilar_hardware():
     _hw_fan_cache = None
     _prev_firma_mem = ""
     _prev_live_tuple = None
+    _prev_ac_vigilancia = None
 
     while DEMONIO_ACTIVO:
         t_wall_antes = time.time()
@@ -2293,6 +2352,11 @@ def vigilar_hardware():
                         with open(os.path.join(_hw_fan_cache, "pwm1_enable"), "r") as f:
                             if f.read().strip() != "1":
                                 reaplicar_dl = True
+                        p1_dl = os.path.join(_hw_fan_cache, "pwm1_auto_point1_pwm")
+                        if not reaplicar_dl and os.path.exists(p1_dl):
+                            with open(p1_dl, "r") as fp:
+                                if fp.read().strip() != "0":
+                                    reaplicar_dl = True
                     if reaplicar_dl:
                         aplicar_hardware_descarga(incluir_rgb=False)
                 except Exception:
@@ -2433,7 +2497,12 @@ def vigilar_hardware():
                         w_perfil = 13 if idx_p == 0 else (17 if idx_p == 1 else (30 if ac_actual else 25))
                         with open(ruta_spl, "r") as f:
                             if int(f.read().strip()) != w_perfil:
-                                necesita_restaurar = True
+                                    necesita_restaurar = True
+
+            if _prev_ac_vigilancia is not None and ac_actual != _prev_ac_vigilancia:
+                necesita_restaurar = True
+            _prev_ac_vigilancia = ac_actual
+
             if _est_fan != "error":
                 if _hw_fan_cache is None or not os.path.exists(_hw_fan_cache):
                     _hw_fan_cache = buscar_hwmon("asus_custom_fan_curve")
@@ -2443,6 +2512,12 @@ def vigilar_hardware():
                         en1 = f.read().strip()
                     if (mf == "auto" and en1 != "2") or (mf in ("manual", "curva") and en1 != "1"):
                         necesita_restaurar = True
+                    elif mf == "manual" and int(st.get("fan_pct", 50)) == 0:
+                        p1_path = os.path.join(_hw_fan_cache, "pwm1_auto_point1_pwm")
+                        if os.path.exists(p1_path):
+                            with open(p1_path, "r") as fp:
+                                if fp.read().strip() != "0":
+                                    necesita_restaurar = True
 
             if necesita_restaurar and (time.monotonic() - ULTIMA_ACCION_MANUAL >= GRACIA_MANUAL_SEG):
                 restaurar_boot()

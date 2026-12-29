@@ -245,49 +245,23 @@ def invalidar_cache_estado_sh():
 
 def leer_estado_str():
     global _CACHE_BASE_SH, _CACHE_BASE_SH_TS
+    live_st = _leer_live_state()
+    if isinstance(live_st, dict) and live_st:
+        datos = dict(live_st)
+        jid = JUEGO_ACTUAL_ID or datos.get("juego_activo_id", "")
+        datos["juego_activo_id"] = jid
+        datos["juego_icono_b64"] = JUEGO_ICONO_B64 if jid else ""
+        pj = datos.get("perfiles_juego", {}).get(jid) if jid else None
+        datos["juego_tiene_perfil"] = isinstance(pj, dict)
+        datos["juego_perfil_activo"] = bool(pj.get("activo", False)) if isinstance(pj, dict) else False
+        return json.dumps(datos)
+
     ahora = time.monotonic()
     if _CACHE_BASE_SH is None or (ahora - _CACHE_BASE_SH_TS) > 15.0:
         res_sh = subprocess.run(["/bin/bash", SCRIPT_ESTADO], capture_output=True, text=True)
         _CACHE_BASE_SH = json.loads(res_sh.stdout.strip() or "{}")
         _CACHE_BASE_SH_TS = ahora
-    datos = dict(_CACHE_BASE_SH)
-    try:
-        live_st = _leer_live_state()
-        if isinstance(live_st, dict) and live_st:
-            for k_live in (
-                "cpu_mhz", "gpu_mhz", "cpu_uso", "gpu_uso",
-                "cpu_rpm", "gpu_rpm", "temp", "watts",
-                "ac_conectado", "bat_pct", "bat_watts", "bat_tiempo",
-                "gpu_min_mhz", "gpu_max_mhz"
-            ):
-                if k_live in live_st:
-                    datos[k_live] = live_st[k_live]
-        with open(CONFIG_SISTEMA, "r") as f:
-            cfg = json.load(f)
-        datos["sync_modos"] = cfg.get("sync_modos", True)
-        datos["sonido_ui"] = cfg.get("sonido_ui", True)
-        fuente = cfg if datos["sync_modos"] else cfg.get("perfiles_modo", {}).get("game", cfg)
-        jid = JUEGO_ACTUAL_ID
-        datos["juego_activo_id"] = jid
-        datos["juego_icono_b64"] = JUEGO_ICONO_B64 if jid else ""
-        pj = cfg.get("perfiles_juego", {}).get(jid) if jid else None
-        datos["juego_tiene_perfil"] = isinstance(pj, dict)
-        datos["juego_perfil_activo"] = bool(pj.get("activo", False)) if isinstance(pj, dict) else False
-        if datos["juego_perfil_activo"] and isinstance(pj, dict):
-            fuente = dict(fuente)
-            fuente.update(pj)
-        datos["tactil"] = True
-        for k in ("curva", "tdp_manual", "tdp", "tdp_boost", "perfil", "boost", "bateria_80", "rgb_modo", "rgb", "rgb_brillo", "rgb_vel", "modo_fan", "fan_pct", "vincular_fans", "cpu_pct", "gpu_pct", "smt", "gpu_manual", "gpu_mhz_max", "vib_pct", "vib_activa", "tactil"):
-            if k in fuente:
-                datos[k] = fuente[k]
-        if not jid:
-            datos["tactil"] = True
-        datos["soporta_tactil"] = bool(live_st.get("soporta_tactil", False))
-        if jid and not datos.get("juego_perfil_activo", False) and "tactil" in live_st:
-            datos["tactil"] = bool(live_st["tactil"])
-    except Exception:
-        pass
-    return json.dumps(datos)
+    return json.dumps(_CACHE_BASE_SH)
 
 
 def _dimensiones_imagen(ruta):
