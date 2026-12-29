@@ -110,7 +110,17 @@ var STRINGS = {
         backup_exported: "✔ Respaldo exportado",
         backup_imported: "✔ Respaldo importado",
         backup_err_export: "✖ Error al exportar",
-        backup_err_invalid: "✖ Archivo de respaldo inválido"
+        backup_err_invalid: "✖ Archivo de respaldo inválido",
+        graph_tab_thermal: "Térmica / W",
+        graph_tab_load: "CPU / GPU",
+        graph_tab_mem: "RAM / VRAM",
+        graph_temp_apu: "Temp APU",
+        graph_power_apu: "Consumo APU",
+        graph_bat_short: "Bat",
+        graph_usage_gpu: "Uso GPU",
+        graph_usage_cpu: "Uso CPU",
+        graph_min: "Mín",
+        graph_max: "Máx"
     },
     en: {
         sync_on: "Sync ON",
@@ -221,7 +231,17 @@ var STRINGS = {
         backup_exported: "✔ Backup exported",
         backup_imported: "✔ Backup imported",
         backup_err_export: "✖ Export failed",
-        backup_err_invalid: "✖ Invalid backup file"
+        backup_err_invalid: "✖ Invalid backup file",
+        graph_tab_thermal: "Thermal / W",
+        graph_tab_load: "CPU / GPU",
+        graph_tab_mem: "RAM / VRAM",
+        graph_temp_apu: "APU Temp",
+        graph_power_apu: "APU Power",
+        graph_bat_short: "Bat",
+        graph_usage_gpu: "GPU Usage",
+        graph_usage_cpu: "CPU Usage",
+        graph_min: "Min",
+        graph_max: "Max"
     },
     pt: {
         sync_on: "Sync ON",
@@ -332,7 +352,17 @@ var STRINGS = {
         backup_exported: "✔ Backup exportado",
         backup_imported: "✔ Backup importado",
         backup_err_export: "✖ Erro ao exportar",
-        backup_err_invalid: "✖ Arquivo de backup inválido"
+        backup_err_invalid: "✖ Arquivo de backup inválido",
+        graph_tab_thermal: "Térmica / W",
+        graph_tab_load: "CPU / GPU",
+        graph_tab_mem: "RAM / VRAM",
+        graph_temp_apu: "Temp APU",
+        graph_power_apu: "Consumo APU",
+        graph_bat_short: "Bat",
+        graph_usage_gpu: "Uso GPU",
+        graph_usage_cpu: "Uso CPU",
+        graph_min: "Mín",
+        graph_max: "Máx"
     },
     fr: {
         sync_on: "Sync ON",
@@ -443,7 +473,17 @@ var STRINGS = {
         backup_exported: "✔ Sauvegarde exportée",
         backup_imported: "✔ Sauvegarde importée",
         backup_err_export: "✖ Échec de l'exportation",
-        backup_err_invalid: "✖ Fichier de sauvegarde invalide"
+        backup_err_invalid: "✖ Fichier de sauvegarde invalide",
+        graph_tab_thermal: "Thermique / W",
+        graph_tab_load: "CPU / GPU",
+        graph_tab_mem: "RAM / VRAM",
+        graph_temp_apu: "Temp APU",
+        graph_power_apu: "Conso APU",
+        graph_bat_short: "Bat",
+        graph_usage_gpu: "Usage GPU",
+        graph_usage_cpu: "Usage CPU",
+        graph_min: "Min",
+        graph_max: "Max"
     },
     de: {
         sync_on: "Sync ON",
@@ -554,7 +594,17 @@ var STRINGS = {
         backup_exported: "✔ Backup exportiert",
         backup_imported: "✔ Backup importiert",
         backup_err_export: "✖ Export fehlgeschlagen",
-        backup_err_invalid: "✖ Ungültige Backup-Datei"
+        backup_err_invalid: "✖ Ungültige Backup-Datei",
+        graph_tab_thermal: "Thermik / W",
+        graph_tab_load: "CPU / GPU",
+        graph_tab_mem: "RAM / VRAM",
+        graph_temp_apu: "APU-Temp",
+        graph_power_apu: "APU-Verbrauch",
+        graph_bat_short: "Akku",
+        graph_usage_gpu: "GPU-Last",
+        graph_usage_cpu: "CPU-Last",
+        graph_min: "Min",
+        graph_max: "Max"
     },
     ja: {
         sync_on: "Sync ON",
@@ -665,7 +715,17 @@ var STRINGS = {
         backup_exported: "✔ バックアップを書き出しました",
         backup_imported: "✔ バックアップを読み込みました",
         backup_err_export: "✖ 書き出しに失敗しました",
-        backup_err_invalid: "✖ 無効なバックアップファイルです"
+        backup_err_invalid: "✖ 無効なバックアップファイルです",
+        graph_tab_thermal: "温度 / W",
+        graph_tab_load: "CPU / GPU",
+        graph_tab_mem: "RAM / VRAM",
+        graph_temp_apu: "APU温度",
+        graph_power_apu: "APU消費電力",
+        graph_bat_short: "バッテリー",
+        graph_usage_gpu: "GPU使用率",
+        graph_usage_cpu: "CPU使用率",
+        graph_min: "最小",
+        graph_max: "最大"
     },
     zh: {
         sync_on: "Sync ON",
@@ -776,7 +836,17 @@ var STRINGS = {
         backup_exported: "✔ 备份已导出",
         backup_imported: "✔ 备份已导入",
         backup_err_export: "✖ 导出失败",
-        backup_err_invalid: "✖ 无效的备份文件"
+        backup_err_invalid: "✖ 无效的备份文件",
+        graph_tab_thermal: "温度 / W",
+        graph_tab_load: "CPU / GPU",
+        graph_tab_mem: "RAM / VRAM",
+        graph_temp_apu: "APU 温度",
+        graph_power_apu: "APU 功耗",
+        graph_bat_short: "电池",
+        graph_usage_gpu: "GPU 占用",
+        graph_usage_cpu: "CPU 占用",
+        graph_min: "最低",
+        graph_max: "最高"
     }
 };
 

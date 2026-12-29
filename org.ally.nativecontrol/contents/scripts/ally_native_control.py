@@ -18,7 +18,7 @@ import select
 import re
 import copy
 import stat
-
+import collections
 
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
 RUN_DIR = "/run/ally-native-control"
@@ -2797,11 +2797,74 @@ def esperar_hardware_listo(timeout=10.0):
     return False
 
 
+HISTORY_60S_RUN = os.path.join(RUN_DIR, "history_60s.json")
+_HIST_60S = {
+    "temp": collections.deque(maxlen=60),
+    "watts": collections.deque(maxlen=60),
+    "bat_watts": collections.deque(maxlen=60),
+    "cpu_uso": collections.deque(maxlen=60),
+    "gpu_uso": collections.deque(maxlen=60),
+    "ram_gb": collections.deque(maxlen=60),
+    "vram_gb": collections.deque(maxlen=60),
+}
+
+def _leer_ram_vram_gb():
+    ram_usada, ram_tot, vram_usada, vram_tot = 0.0, 0.0, 0.0, 0.0
+    try:
+        m_tot = m_avail = 0
+        with open("/proc/meminfo", "r") as fm:
+            for linea in fm:
+                if linea.startswith("MemTotal:"):
+                    m_tot = int(linea.split()[1])
+                elif linea.startswith("MemAvailable:"):
+                    m_avail = int(linea.split()[1])
+                if m_tot and m_avail:
+                    break
+        if m_tot > 0:
+            ram_tot = round(m_tot / 1048576.0, 1)
+            ram_usada = round(max(0, m_tot - m_avail) / 1048576.0, 1)
+    except Exception:
+        pass
+    try:
+        gpu_dir = _CACHE_RUTAS_HW.get("amdgpu")
+        if gpu_dir:
+            dev_dir = os.path.join(gpu_dir, "device")
+            vu_p = os.path.join(dev_dir, "mem_info_vram_used")
+            vt_p = os.path.join(dev_dir, "mem_info_vram_total")
+            if os.path.exists(vu_p) and os.path.exists(vt_p):
+                with open(vu_p, "r") as f1, open(vt_p, "r") as f2:
+                    vram_usada = round(int(f1.read().strip()) / 1073741824.0, 1)
+                    vram_tot = round(int(f2.read().strip()) / 1073741824.0, 1)
+    except Exception:
+        pass
+    return ram_usada, ram_tot, vram_usada, vram_tot
+
 def bucle_telemetria_ram():
+    ultimo_hist_ts = 0.0
     while DEMONIO_ACTIVO:
         if not SUSPENDIENDO_SISTEMA:
             volcar_estado_vivo_ram()
+            ahora = time.monotonic()
+            if (ahora - ultimo_hist_ts) >= 1.0 and isinstance(_ULTIMO_LIVE_STATE, dict):
+                ultimo_hist_ts = ahora
+                try:
+                    _HIST_60S["temp"].append(int(_ULTIMO_LIVE_STATE.get("temp", 0) or 0))
+                    _HIST_60S["watts"].append(round(float(_ULTIMO_LIVE_STATE.get("watts", 0.0) or 0.0), 1))
+                    bw = 0.0 if _ULTIMO_LIVE_STATE.get("ac_conectado", True) else round(float(_ULTIMO_LIVE_STATE.get("bat_watts", 0.0) or 0.0), 1)
+                    _HIST_60S["bat_watts"].append(bw)
+                    _HIST_60S["cpu_uso"].append(int(_ULTIMO_LIVE_STATE.get("cpu_uso", 0) or 0))
+                    _HIST_60S["gpu_uso"].append(int(_ULTIMO_LIVE_STATE.get("gpu_uso", 0) or 0))
+                    r_u, r_t, v_u, v_t = _leer_ram_vram_gb()
+                    _HIST_60S["ram_gb"].append(r_u)
+                    _HIST_60S["vram_gb"].append(v_u)
+                    payload = {k: list(v) for k, v in _HIST_60S.items()}
+                    payload["ram_total_gb"] = r_t
+                    payload["vram_total_gb"] = v_t
+                    escribir_json_atomico(HISTORY_60S_RUN, payload, 0o644)
+                except Exception:
+                    pass
         time.sleep(0.8)
+
 
 
 def iniciar_demonio():

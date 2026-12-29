@@ -20,6 +20,7 @@ PlasmoidItem {
         } else {
             root.backupMenuAbierto = false
             root.hwMenuAbierto = false
+            root.graficasAbiertas = false
         }
     }
 
@@ -54,6 +55,18 @@ PlasmoidItem {
     property string hwRgb: "ok"
     property bool hwIncompatible: false
     property bool hwMenuAbierto: false
+    property bool graficasAbiertas: false
+    property int graficaVista: 0   // 0: Térmica/W | 1: CPU/GPU | 2: RAM/VRAM
+    property var histTemp: []
+    property var histWatts: []
+    property var histBatWatts: []
+    property var histCpuUso: []
+    property var histGpuUso: []
+    property var histRamGb: []
+    property var histVramGb: []
+    property real histRamTotal: 16.0
+    property real histVramTotal: 4.0
+    property int histTick: 0
     property string hwSubSeleccionado: ""
     property bool backupMenuAbierto: false
     property bool backupPrevHide: true
@@ -307,6 +320,23 @@ PlasmoidItem {
                     ejecutarEstadoFallback()
                 }
             }
+            if (sourceName.indexOf("hist60s") !== -1) {
+                if (data.stdout && data.stdout.trim().length > 2) {
+                    try {
+                        let h = JSON.parse(data.stdout)
+                        root.histTemp = h.temp || []
+                        root.histWatts = h.watts || []
+                        root.histBatWatts = h.bat_watts || []
+                        root.histCpuUso = h.cpu_uso || []
+                        root.histGpuUso = h.gpu_uso || []
+                        root.histRamGb = h.ram_gb || []
+                        root.histVramGb = h.vram_gb || []
+                        if (h.ram_total_gb > 0) root.histRamTotal = h.ram_total_gb
+                            if (h.vram_total_gb > 0) root.histVramTotal = h.vram_total_gb
+                                root.histTick++
+                    } catch (e) {}
+                }
+            }
             disconnectSource(sourceName)
         }
     }
@@ -456,6 +486,10 @@ PlasmoidItem {
                 root.estadoEnCurso = true
                 watchdogEstado.restart()
                 ejecutor.connectSource('/usr/bin/cat /run/ally-native-control/live_state.json #estado_' + Date.now())
+                if (root.graficasAbiertas) {
+                    ejecutor.connectSource('/usr/bin/cat /run/ally-native-control/history_60s.json #hist60s_' + Date.now())
+                }
+
         } else {
             let rutaPy = scriptPath.toString().replace("file://", "").replace("estado.sh", "ally_native_control.py")
             ejecutor.connectSource('/usr/bin/python3 "' + rutaPy + '" ' + args + ' #' + Date.now())
@@ -652,6 +686,7 @@ PlasmoidItem {
 
             // Tarjeta unificada de telemetría + batería en KDE Plasma
             Rectangle {
+                id: tarjetaTelemetriaTop
                 Layout.fillWidth: true
                 implicitHeight: telWrapper.implicitHeight + 12
                 radius: 6
@@ -665,60 +700,92 @@ PlasmoidItem {
                     anchors.margins: 6
                     spacing: 6
 
-                    // 1. Fila superior: 6 columnas de métricas
-                    GridLayout {
+                    Item {
                         Layout.fillWidth: true
-                        columns: 6
-                        columnSpacing: 6
-                        rowSpacing: 2
+                        Layout.preferredHeight: gridTelemetria.implicitHeight + 4
+                        implicitHeight: gridTelemetria.implicitHeight + 4
 
-                        // Títulos
-                        PlasmaComponents.Label { text: "CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: "GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: "APU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: t("consumption"); opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: "Fan CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: "Fan GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
 
-                        // Valores
-                        ColumnLayout {
-                            spacing: 0
-                            Layout.fillWidth: true
-                            PlasmaComponents.Label { text: root.cpuUso + "%"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                            PlasmaComponents.Label { text: (root.cpuMhz / 1000).toFixed(1) + " GHz"; font.pointSize: 7.2; opacity: 0.7; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -3
+                            radius: 5
+                            color: root.graficasAbiertas
+                            ? Qt.rgba(56/255, 189/255, 248/255, 0.14)
+                            : (maTelemetriaTop.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
+                            border.width: root.graficasAbiertas ? 1 : 0
+                            border.color: Qt.rgba(56/255, 189/255, 248/255, 0.35)
                         }
-                        ColumnLayout {
-                            spacing: 0
-                            Layout.fillWidth: true
-                            PlasmaComponents.Label { text: root.gpuUso + "%"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                            PlasmaComponents.Label { text: (root.gpuMhz / 1000).toFixed(1) + " GHz"; font.pointSize: 7.2; opacity: 0.7; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        }
-                        PlasmaComponents.Label {
-                            text: root.cpuTemp + " °C"
-                            font.pointSize: 10.5
-                            font.bold: true
-                            color: {
-                                if (root.rgbModo === "temp" && root.rgbBrillo > 0) {
-                                    let tr = rgbIndicadorCirculo.tramoTemp
-                                    if (tr === 0) return "#38bdf8"
-                                    if (tr === 1) return "#22c55e"
-                                    if (tr === 2) return "#eab308"
-                                    if (tr === 3) return "#f97316"
-                                    return "#ef4444"
-                                }
-                                return root.cpuTemp >= 85 ? "#ef4444" :
-                                root.cpuTemp >= 75 ? "#f97316" :
-                                root.cpuTemp >= 65 ? "#eab308" :
-                                root.cpuTemp >= 49 ? "#22c55e" :
-                                "#38bdf8"
+
+
+                        // 1. Fila superior: 6 columnas de métricas
+                        GridLayout {
+                            id: gridTelemetria
+                            width: parent.width
+                            columns: 6
+                            columnSpacing: 6
+                            rowSpacing: 2
+
+                            // Títulos
+                            PlasmaComponents.Label { text: "CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: "GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: "APU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: t("consumption"); opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: "Fan CPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: "Fan GPU"; opacity: 0.6; font.pointSize: 7.5; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+
+                            // Valores
+                            ColumnLayout {
+                                spacing: 0
+                                Layout.fillWidth: true
+                                PlasmaComponents.Label { text: root.cpuUso + "%"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                                PlasmaComponents.Label { text: (root.cpuMhz / 1000).toFixed(1) + " GHz"; font.pointSize: 7.2; opacity: 0.7; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
                             }
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                        }
+                            ColumnLayout {
+                                spacing: 0
+                                Layout.fillWidth: true
+                                PlasmaComponents.Label { text: root.gpuUso + "%"; font.pointSize: 8.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                                PlasmaComponents.Label { text: (root.gpuMhz / 1000).toFixed(1) + " GHz"; font.pointSize: 7.2; opacity: 0.7; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            }
+                            PlasmaComponents.Label {
+                                text: root.cpuTemp + " °C"
+                                font.pointSize: 10.5
+                                font.bold: true
+                                color: {
+                                    if (root.rgbModo === "temp" && root.rgbBrillo > 0) {
+                                        let tr = rgbIndicadorCirculo.tramoTemp
+                                        if (tr === 0) return "#38bdf8"
+                                        if (tr === 1) return "#22c55e"
+                                        if (tr === 2) return "#eab308"
+                                        if (tr === 3) return "#f97316"
+                                        return "#ef4444"
+                                    }
+                                    return root.cpuTemp >= 85 ? "#ef4444" :
+                                    root.cpuTemp >= 75 ? "#f97316" :
+                                    root.cpuTemp >= 65 ? "#eab308" :
+                                    root.cpuTemp >= 49 ? "#22c55e" :
+                                    "#38bdf8"
+                                }
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                            }
 
-                        PlasmaComponents.Label { text: root.apuWatts + " W"; font.pointSize: 10.5; font.bold: true; color: Kirigami.Theme.positiveTextColor; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: root.cpuRpm + " RPM"; font.pointSize: 9.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                        PlasmaComponents.Label { text: root.gpuRpm + " RPM"; font.pointSize: 9.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: root.apuWatts + " W"; font.pointSize: 10.5; font.bold: true; color: Kirigami.Theme.positiveTextColor; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: root.cpuRpm + " RPM"; font.pointSize: 9.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                            PlasmaComponents.Label { text: root.gpuRpm + " RPM"; font.pointSize: 9.5; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+                        }
+                        MouseArea {
+                            id: maTelemetriaTop
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.graficasAbiertas = !root.graficasAbiertas
+                                if (root.graficasAbiertas) {
+                                    ejecutor.connectSource('/usr/bin/cat /run/ally-native-control/history_60s.json #hist60s_' + Date.now())
+                                }
+                            }
+                        }
                     }
 
                     // Línea divisoria sutil (igual que en Gamescope)
@@ -2308,6 +2375,283 @@ PlasmoidItem {
                     font.pointSize: 8
                     font.bold: true
                     color: "#ef4444"
+                }
+            }
+        }
+        // Cerrar gráficas al hacer clic fuera de la ventana flotante
+        MouseArea {
+            visible: root.graficasAbiertas
+            anchors.fill: parent
+            z: 849
+            onClicked: root.graficasAbiertas = false
+        }
+        // Ventanita flotante de Historial 60s (Térmica/W, CPU/GPU, RAM/VRAM)
+        Rectangle {
+            id: ventanaGraficas60s
+            visible: root.graficasAbiertas
+            z: 850
+            x: tarjetaTelemetriaTop.mapToItem(ventanaGraficas60s.parent, 0, 0).x
+            y: tarjetaTelemetriaTop.mapToItem(ventanaGraficas60s.parent, 0, tarjetaTelemetriaTop.height).y + 2
+            width: tarjetaTelemetriaTop.width
+            height: 226
+            radius: 10
+            color: Qt.rgba(22/255, 25/255, 30/255, 0.97)
+            border.width: 1
+            border.color: Qt.rgba(56/255, 189/255, 248/255, 0.35)
+            Connections {
+                target: root
+                function onHistTickChanged() {
+                    if (ventanaGraficas60s.visible) {
+                        canvasGrafica1.requestPaint()
+                        canvasGrafica2.requestPaint()
+                    }
+                }
+            }
+
+            function statsLista(arr) {
+                if (!arr || arr.length === 0) return { min: 0, max: 0, act: 0 }
+                let mn = arr[0], mx = arr[0]
+                for (let i = 1; i < arr.length; i++) {
+                    if (arr[i] < mn) mn = arr[i]
+                        if (arr[i] > mx) mx = arr[i]
+                }
+                return { min: mn, max: mx, act: arr[arr.length - 1] }
+            }
+
+            function dibujarLinea(ctx, arr, w, h, minV, maxV, colorLinea, colorRelleno, punteada, etiquetaPunta) {
+                if (!arr || arr.length < 2) return
+                    let rango = (maxV - minV) > 0.1 ? (maxV - minV) : 1
+                    let ultX = 0, ultY = 0
+                    ctx.save()
+                    ctx.beginPath()
+                    if (punteada) ctx.setLineDash([4, 3])
+                        for (let i = 0; i < arr.length; i++) {
+                            let x = (i / 59.0) * (w - 10) + 5
+                            let norm = Math.max(0, Math.min(1, (arr[i] - minV) / rango))
+                            let y = h - 7 - norm * (h - 16)
+                            if (i === 0) ctx.moveTo(x, y)
+                                else ctx.lineTo(x, y)
+                                    ultX = x
+                                    ultY = y
+                        }
+                        ctx.strokeStyle = colorLinea
+                        ctx.lineWidth = 1.8
+                        ctx.stroke()
+                        if (colorRelleno) {
+                            ctx.lineTo(ultX, h)
+                            ctx.lineTo(5, h)
+                            ctx.closePath()
+                            ctx.fillStyle = colorRelleno
+                            ctx.fill()
+                        }
+                        // Puntito y pastilla legible en el valor actual
+                        if (etiquetaPunta) {
+                            ctx.setLineDash([])
+                            ctx.beginPath()
+                            ctx.arc(ultX, ultY, 3.2, 0, Math.PI * 2)
+                            ctx.fillStyle = colorLinea
+                            ctx.fill()
+                            ctx.lineWidth = 1.2
+                            ctx.strokeStyle = "#16191e"
+                            ctx.stroke()
+
+                            ctx.font = "bold 9.5px sans-serif"
+                            let tw = ctx.measureText(etiquetaPunta).width
+                            let boxW = tw + 8
+                            let boxH = 14
+                            // Horizontal: a la derecha si cabe, a la izquierda si llega al borde
+                            let bx = (ultX + 6 + boxW <= w - 3) ? (ultX + 6) : (ultX - 6 - boxW)
+                            // Vertical: si está cerca del borde derecho, desplazar arriba/abajo de la línea para no pisarla
+                            let by = ultY - boxH / 2
+                            if (ultX + 6 + boxW > w - 3) {
+                                by = (ultY > h * 0.45) ? (ultY - boxH - 5) : (ultY + 6)
+                            }
+                            by = Math.max(2, Math.min(h - boxH - 2, by))
+
+                            ctx.beginPath()
+                            ctx.roundedRect(bx, by, boxW, boxH, 3, 3)
+                            ctx.fillStyle = "rgba(18, 21, 26, 0.92)"
+                            ctx.fill()
+                            ctx.lineWidth = 1
+                            ctx.strokeStyle = colorLinea
+                            ctx.stroke()
+
+                            ctx.fillStyle = colorLinea
+                            ctx.fillText(etiquetaPunta, bx + 4, by + 10.5)
+                        }
+                        ctx.restore()
+            }
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 5
+
+                // Cabecera con selector de 3 vistas y cerrar
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 22
+                    spacing: 4
+
+                    Repeater {
+                        model: [t("graph_tab_thermal"), t("graph_tab_load"), t("graph_tab_mem")]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            height: 22
+                            radius: 5
+                            color: root.graficaVista === index ? Qt.rgba(56/255, 189/255, 248/255, 0.25) : Qt.rgba(1, 1, 1, 0.05)
+                            border.width: root.graficaVista === index ? 1 : 0
+                            border.color: "#38bdf8"
+                            PlasmaComponents.Label {
+                                anchors.centerIn: parent
+                                text: modelData
+                                font.pointSize: 7.5
+                                font.bold: root.graficaVista === index
+                                color: root.graficaVista === index ? "#38bdf8" : "#cbd5e1"
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.graficaVista = index
+                                    canvasGrafica1.requestPaint()
+                                    canvasGrafica2.requestPaint()
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 22; height: 22; radius: 5
+                        color: maCerrarGraf.containsMouse ? Qt.rgba(239/255, 68/255, 68/255, 0.25) : Qt.rgba(1, 1, 1, 0.05)
+                        PlasmaComponents.Label {
+                            anchors.centerIn: parent
+                            text: "✕"
+                            font.pointSize: 8
+                            color: "#94a3b8"
+                        }
+                        MouseArea {
+                            id: maCerrarGraf
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.graficasAbiertas = false
+                        }
+                    }
+                }
+
+                // Etiquetas Gráfica 1
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 16
+                    implicitHeight: 16
+                    property var s1: root.graficaVista === 0 ? ventanaGraficas60s.statsLista(root.histTemp)
+                    : (root.graficaVista === 1 ? ventanaGraficas60s.statsLista(root.histGpuUso)
+                    : ventanaGraficas60s.statsLista(root.histRamGb))
+                    PlasmaComponents.Label {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.graficaVista === 0 ? (t("graph_temp_apu") + ": " + parent.s1.act + " °C")
+                        : (root.graficaVista === 1 ? (t("graph_usage_gpu") + ": " + parent.s1.act + "%")
+                        : ("RAM: " + parent.s1.act + " / " + root.histRamTotal + " GB"))
+                        font.pointSize: 8; font.bold: true
+                        color: root.graficaVista === 0 ? "#fb7185" : (root.graficaVista === 1 ? "#a855f7" : "#38bdf8")
+                    }
+                    PlasmaComponents.Label {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.graficaVista === 0 ? (t("graph_min") + " " + parent.s1.min + "° · " + t("graph_max") + " " + parent.s1.max + "°")
+                        : (root.graficaVista === 1 ? (t("graph_min") + " " + parent.s1.min + "% · " + t("graph_max") + " " + parent.s1.max + "%")
+                        : (t("graph_min") + " " + parent.s1.min + " · " + t("graph_max") + " " + parent.s1.max + " GB"))
+                        font.pointSize: 7.5; opacity: 0.85
+                    }
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 6
+                    color: Qt.rgba(0, 0, 0, 0.28)
+                    Canvas {
+                        id: canvasGrafica1
+                        anchors.fill: parent
+                        onVisibleChanged: if (visible) requestPaint()
+                        onWidthChanged: if (width > 0) requestPaint()
+                        onHeightChanged: if (height > 0) requestPaint()
+                        onPaint: {
+                            let ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            if (root.graficaVista === 0) {
+                                let v = root.histTemp.length > 0 ? (root.histTemp[root.histTemp.length - 1] + "°") : ""
+                                ventanaGraficas60s.dibujarLinea(ctx, root.histTemp, width, height, 30, 95, "#fb7185", "rgba(251, 113, 133, 0.18)", false, v)
+                            } else if (root.graficaVista === 1) {
+                                let v = root.histGpuUso.length > 0 ? (root.histGpuUso[root.histGpuUso.length - 1] + "%") : ""
+                                ventanaGraficas60s.dibujarLinea(ctx, root.histGpuUso, width, height, 0, 100, "#a855f7", "rgba(168, 85, 247, 0.18)", false, v)
+                            } else {
+                                let v = root.histRamGb.length > 0 ? (root.histRamGb[root.histRamGb.length - 1] + "G") : ""
+                                ventanaGraficas60s.dibujarLinea(ctx, root.histRamGb, width, height, 0, root.histRamTotal, "#38bdf8", "rgba(56, 189, 248, 0.18)", false, v)
+                            }
+                        }
+                    }
+                }
+
+                // Etiquetas Gráfica 2
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 16
+                    implicitHeight: 16
+                    property var s2: root.graficaVista === 0 ? ventanaGraficas60s.statsLista(root.histWatts)
+                    : (root.graficaVista === 1 ? ventanaGraficas60s.statsLista(root.histCpuUso)
+                    : ventanaGraficas60s.statsLista(root.histVramGb))
+                    property var sBat: ventanaGraficas60s.statsLista(root.histBatWatts)
+                    PlasmaComponents.Label {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.graficaVista === 0
+                        ? (t("graph_power_apu") + ": " + parent.s2.act + " W" + (!root.acConectado && parent.sBat.act > 0 ? ("  |  " + t("graph_bat_short") + ": " + parent.sBat.act + " W") : ""))
+                        : (root.graficaVista === 1 ? (t("graph_usage_cpu") + ": " + parent.s2.act + "%")
+                        : ("VRAM: " + parent.s2.act + " / " + root.histVramTotal + " GB"))
+                        font.pointSize: 8; font.bold: true
+                        color: root.graficaVista === 0 ? "#22c55e" : (root.graficaVista === 1 ? "#38bdf8" : "#facc15")
+                    }
+                    PlasmaComponents.Label {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.graficaVista === 0 ? (t("graph_min") + " " + parent.s2.min + "W · " + t("graph_max") + " " + parent.s2.max + "W")
+                        : (root.graficaVista === 1 ? (t("graph_min") + " " + parent.s2.min + "% · " + t("graph_max") + " " + parent.s2.max + "%")
+                        : (t("graph_min") + " " + parent.s2.min + " · " + t("graph_max") + " " + parent.s2.max + " GB"))
+                        font.pointSize: 7.5; opacity: 0.85
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 6
+                    color: Qt.rgba(0, 0, 0, 0.28)
+                    Canvas {
+                        id: canvasGrafica2
+                        anchors.fill: parent
+                        onVisibleChanged: if (visible) requestPaint()
+                        onWidthChanged: if (width > 0) requestPaint()
+                        onHeightChanged: if (height > 0) requestPaint()
+                        onPaint: {
+                            let ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            if (root.graficaVista === 0) {
+                                let v = root.histWatts.length > 0 ? (root.histWatts[root.histWatts.length - 1] + "W") : ""
+                                ventanaGraficas60s.dibujarLinea(ctx, root.histWatts, width, height, 0, root.maxTdpHw + 5, "#22c55e", "rgba(34, 197, 94, 0.18)", false, v)
+                                if (!root.acConectado) {
+                                    let vb = root.histBatWatts.length > 0 ? (root.histBatWatts[root.histBatWatts.length - 1] + "W") : ""
+                                    ventanaGraficas60s.dibujarLinea(ctx, root.histBatWatts, width, height, 0, root.maxTdpHw + 15, "#facc15", "", true, vb)
+                                }
+                            } else if (root.graficaVista === 1) {
+                                let v = root.histCpuUso.length > 0 ? (root.histCpuUso[root.histCpuUso.length - 1] + "%") : ""
+                                ventanaGraficas60s.dibujarLinea(ctx, root.histCpuUso, width, height, 0, 100, "#38bdf8", "rgba(56, 189, 248, 0.18)", false, v)
+                            } else {
+                                let v = root.histVramGb.length > 0 ? (root.histVramGb[root.histVramGb.length - 1] + "G") : ""
+                                ventanaGraficas60s.dibujarLinea(ctx, root.histVramGb, width, height, 0, root.histVramTotal, "#facc15", "rgba(250, 204, 21, 0.18)", false, v)
+                            }
+                        }
+                    }
                 }
             }
         }
