@@ -18,17 +18,17 @@ Este documento describe el diseño interno, los protocolos de comunicación con 
 |                                                                             |
 |  +-----------------------------------+   +-------------------------------+  |
 |  |       Steam QAM (CEF UI)          |   |   Plasmoid KDE Plasma (QML)   |  |
-|  |  - Inyección One-Shot (:8080)     |   |  - Ejecuta estado.sh          |  |
+|  |  - Inyección One-Shot (:8080)     |   |  - Ejecuta estado.sh / hist60 |  |
 |  |  - WebSocket efímero + Token      |   |  - Envío órdenes vía CLI      |  |
 |  +-----------------+-----------------+   +-------+---------------+-------+  |
 +--------------------|-----------------------------|---------------|----------+
                      |                             |               ^
                      v                             |               | (JSON)
 +------------------------------------+             |               |
-
 |  PUENTE STEAM (ally-steam-bridge)  |-------------+---------------+
 |  - Ejecuta estado.sh / lee estado  |             |               |
 |  - Perfiles AppID + Audio en RAM   |             |               |
+|  - Stream bajo demanda history_60s |             |               |
 +--------------------+---------------+             |               |
                      |                             |               |
                      +--------------+--------------+               |
@@ -40,18 +40,20 @@ Este documento describe el diseño interno, los protocolos de comunicación con 
 |  +---------------------------------+     +-------------------------------+  |
 |  | Demonio Root (ally-native-ctrl) |     |          estado.sh            |  |
 |  | - Control TDP, Fans, RGB, S2idle|     |  - Une 3 fuentes en 1 JSON:   |  |
-|  | - Escribe variables volátiles   |     |    1. /sys y /proc (en vivo)  |  |
+|  | - Escribe RAM (live + hist_60s) |     |    1. /sys y /proc (en vivo)  |  |
 |  +----------------+----------------+     |    2. /etc/ally-native...json |  |
 |                   |                      |    3. live_state.json (RAM)   |  |
 |                   v                      +-------+---------------+-------+  |
 |  +---------------------------------+             |               ^          |
 |  |  /run/ally-native-control/      |-------------+               |          |
-|  |  live_state.json + alerta_term  |   (lee estado volátil)      |          |
+|  |  live_state + history_60s.json  |   (lee estado volátil)      |          |
+|  |  + alerta_termica               |                             |          |
 |  +---------------------------------+                             |          |
 +-------------------|----------------------------------------------|----------+
                     | (escritura/control)                          | (lectura)
                     v                                              |
        [ Hardware ASUS ROG Ally / Ally X / Xbox Ally (sysfs / hwmon) ]
+
 ```
 
 ---

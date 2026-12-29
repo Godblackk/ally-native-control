@@ -18,17 +18,17 @@ This document details the internal architecture, hardware interfaces, inter-proc
 |                                                                             |
 |  +-----------------------------------+   +-------------------------------+  |
 |  |       Steam QAM (CEF UI)          |   |   KDE Plasma Plasmoid (QML)   |  |
-|  |  - One-Shot Injection (:8080)     |   |  - Executes estado.sh         |  |
+|  |  - One-Shot Injection (:8080)     |   |  - Runs estado.sh / hist_60s  |  |
 |  |  - Ephemeral WebSocket + Token    |   |  - Sends commands via CLI     |  |
 |  +-----------------+-----------------+   +-------+---------------+-------+  |
 +--------------------|-----------------------------|---------------|----------+
                      |                             |               ^
                      v                             |               | (JSON)
 +------------------------------------+             |               |
-
 |  STEAM BRIDGE (ally-steam-bridge)  |-------------+---------------+
 |  - Runs estado.sh / reads state    |             |               |
 |  - AppID Profiles + In-RAM Audio   |             |               |
+|  - On-demand history_60s stream    |             |               |
 +--------------------+---------------+             |               |
                      |                             |               |
                      +--------------+--------------+               |
@@ -40,13 +40,14 @@ This document details the internal architecture, hardware interfaces, inter-proc
 |  +---------------------------------+     +-------------------------------+  |
 |  | Root Daemon (ally-native-ctrl)  |     |          estado.sh            |  |
 |  | - TDP, Fans, RGB, S2idle Ctrl   |     |  - Merges 3 sources into JSON:|  |
-|  | - Writes volatile state vars    |     |    1. /sys & /proc (live)     |  |
+|  | - Writes RAM (live + hist_60s)  |     |    1. /sys & /proc (live)     |  |
 |  +----------------+----------------+     |    2. /etc/ally-native...json |  |
 |                   |                      |    3. live_state.json (RAM)   |  |
 |                   v                      +-------+---------------+-------+  |
 |  +---------------------------------+             |               ^          |
 |  |  /run/ally-native-control/      |-------------+               |          |
-|  |  live_state.json + thermal_warn |   (reads volatile state)    |          |
+|  |  live_state + history_60s.json  |   (reads volatile state)    |          |
+|  |  + thermal_warn                 |                             |          |
 |  +---------------------------------+                             |          |
 +-------------------|----------------------------------------------|----------+
                     | (write/control)                              | (read)
