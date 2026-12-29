@@ -235,6 +235,7 @@ async def ejecutar_ally_async(args, modo="game"):
 
 
 JUEGO_ACTUAL_ID = ""
+GRAFICAS_QAM_ABIERTAS = False
 JUEGO_ICONO_B64 = ""
 _CACHE_BASE_SH = None
 _CACHE_BASE_SH_TS = 0.0
@@ -923,6 +924,9 @@ try {
             if (msg && msg.tipo === "estado" && msg.data && typeof window.__allyActualizarEstado === "function") {
               window.__allyActualizarEstado(msg.data);
             }
+            if (msg && msg.tipo === "hist_60s" && msg.data && typeof window.__allyRenderGraficas60s === "function") {
+                window.__allyRenderGraficas60s(msg.data);
+            }
             if (msg && msg.tipo === "cortina") {
                 let c = document.getElementById("ally-cortina-global");
                 if (!msg.mostrar) {
@@ -1111,7 +1115,7 @@ try {
                     box-shadow: none !important;
                 }
 
-                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]):not(#ally-row-smt):not(#ally-row-boost):not(#ally-row-tactil):not(#ally-row-descarga):not(#ally-row-bat80):not(#ally-row-viaje):not(#ally-row-dl-susp) {
+                #ally-center-qam-section .ally-gp-focus:not(.ally-rgb-swatch):not(#ally-game-rgb button):not(#ally-btn-game-toggle):not(#ally-btn-game-del):not(input[type="range"]):not(#ally-row-smt):not(#ally-row-boost):not(#ally-row-tactil):not(#ally-row-descarga):not(#ally-row-bat80):not(#ally-row-viaje):not(#ally-row-dl-susp):not(.ally-g60-tab):not(#ally-tel-card) {
                     background-color: rgba(255, 255, 255, 0.14) !important;
                     outline: 1.5px solid rgba(255, 255, 255, 0.75) !important;
                     box-shadow: none !important;
@@ -1334,6 +1338,26 @@ try {
                     border-color: #66c0f4 !important;
                     box-shadow: 0 0 0 2px #66c0f4, 0 0 8px rgba(102, 192, 244, 0.85) !important;
                 }
+                #ally-center-qam-section #ally-tel-card {
+                    cursor: pointer;
+                    border: 1px solid transparent;
+                    transition: border-color 0.15s, background 0.15s;
+                }
+                #ally-center-qam-section #ally-tel-card:hover,
+                #ally-center-qam-section #ally-tel-card.ally-gp-focus,
+                #ally-center-qam-section #ally-tel-card:focus {
+                    border-color: #38bdf8 !important;
+                    background: #182838 !important;
+                    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25) !important;
+                    outline: none !important;
+                }
+                #ally-center-qam-section #ally-graf60-popover .ally-g60-tab.ally-gp-focus,
+                #ally-center-qam-section #ally-graf60-popover .ally-g60-tab:focus,
+                #ally-center-qam-section #ally-graf60-popover #ally-g60-close.ally-gp-focus,
+                #ally-center-qam-section #ally-graf60-popover #ally-g60-close:focus {
+                    outline: 2px solid #ffffff !important;
+                    border-color: #38bdf8 !important;
+                }
                 #ally-center-qam-section #ally-pane-tdp.ally-pane-locked > div:not(.ally-pane-lock-banner),
                 #ally-center-qam-section #ally-pane-fan.ally-pane-locked > div:not(.ally-pane-lock-banner),
                 #ally-center-qam-section #ally-pane-rgb.ally-pane-locked > div:not(.ally-pane-lock-banner),
@@ -1418,35 +1442,61 @@ try {
                     </div>
                 </div>
             </div>
-            <div style="background: #1b2838; border-radius: 6px; padding: 7px 6px; margin-bottom: 10px;">
-                <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; text-align: center; align-items: start;">
-                    <div style="display: flex; flex-direction: column; align-items: center;">
-                        <div style="font-size: 9.5px; color: #8b929a;">CPU</div>
-                        <strong id="ally-tel-cpu-uso" style="font-size: 10.5px; color: #d6eaf8; line-height: 1.15;">0%</strong>
-                        <div id="ally-tel-cpu" style="font-size: 8.5px; color: #8b929a; line-height: 1.1;">0.0 GHz</div>
+            <div style="position: relative; margin-bottom: 10px;">
+                <div id="ally-tel-card" style="background: #1b2838; border-radius: 6px; padding: 7px 6px;">
+                    <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; text-align: center; align-items: start;">
+                        <div style="display: flex; flex-direction: column; align-items: center;">
+                            <div style="font-size: 9.5px; color: #8b929a;">CPU</div>
+                            <strong id="ally-tel-cpu-uso" style="font-size: 10.5px; color: #d6eaf8; line-height: 1.15;">0%</strong>
+                            <div id="ally-tel-cpu" style="font-size: 8.5px; color: #8b929a; line-height: 1.1;">0.0 GHz</div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; align-items: center;">
+                            <div style="font-size: 9.5px; color: #8b929a;">GPU</div>
+                            <strong id="ally-tel-gpu-uso" style="font-size: 10.5px; color: #d6eaf8; line-height: 1.15;">0%</strong>
+                            <div id="ally-tel-gpu" style="font-size: 8.5px; color: #8b929a; line-height: 1.1;">0.0 GHz</div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; align-items: center;">
+                            <div style="font-size: 9.5px; color: #8b929a;">APU</div>
+                            <strong id="ally-tel-temp" style="font-size: 13px; color: #f5b041;">-- °C</strong>
+                        </div>
+                        <div style="display: flex; flex-direction: column; align-items: center;">
+                            <div style="font-size: 9.5px; color: #8b929a;">Chip</div>
+                            <strong id="ally-tel-watts" style="font-size: 13px; color: #58d68d;">-- W</strong>
+                        </div>
+                        <div style="display: flex; flex-direction: column; align-items: center;">
+                            <div style="font-size: 9.5px; color: #8b929a;">Fans</div>
+                            <div id="ally-tel-fan-cpu" style="font-size: 8.5px; font-weight: 700; color: #d6eaf8; line-height: 1.25;">C: 0</div>
+                            <div id="ally-tel-fan-gpu" style="font-size: 8.5px; font-weight: 700; color: #d6eaf8; line-height: 1.25;">G: 0</div>
+                        </div>
                     </div>
-                    <div style="display: flex; flex-direction: column; align-items: center;">
-                        <div style="font-size: 9.5px; color: #8b929a;">GPU</div>
-                        <strong id="ally-tel-gpu-uso" style="font-size: 10.5px; color: #d6eaf8; line-height: 1.15;">0%</strong>
-                        <div id="ally-tel-gpu" style="font-size: 8.5px; color: #8b929a; line-height: 1.1;">0.0 GHz</div>
-                    </div>
-                    <div style="display: flex; flex-direction: column; align-items: center;">
-                        <div style="font-size: 9.5px; color: #8b929a;">APU</div>
-                        <strong id="ally-tel-temp" style="font-size: 13px; color: #f5b041;">-- °C</strong>
-                    </div>
-                    <div style="display: flex; flex-direction: column; align-items: center;">
-                        <div style="font-size: 9.5px; color: #8b929a;">Chip</div>
-                        <strong id="ally-tel-watts" style="font-size: 13px; color: #58d68d;">-- W</strong>
-                    </div>
-                    <div style="display: flex; flex-direction: column; align-items: center;">
-                        <div style="font-size: 9.5px; color: #8b929a;">Fans</div>
-                        <div id="ally-tel-fan-cpu" style="font-size: 8.5px; font-weight: 700; color: #d6eaf8; line-height: 1.25;">C: 0</div>
-                        <div id="ally-tel-fan-gpu" style="font-size: 8.5px; font-weight: 700; color: #d6eaf8; line-height: 1.25;">G: 0</div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.07); margin-top: 6px; padding-top: 5px; font-size: 11px;">
+                        <span style="color: #8b929a;"><span id="ally-tel-bat-lbl">🔋 ${t("consumption")}:</span> <strong id="ally-tel-bat-watts" style="color: #dcdedf;">0.0 W</strong></span>
+                        <span style="color: #8b929a;"><span id="ally-tel-tiempo-lbl">${t("remaining")}:</span> <strong id="ally-tel-bat-tiempo" style="color: #66c0f4;">AC</strong></span>
                     </div>
                 </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.07); margin-top: 6px; padding-top: 5px; font-size: 11px;">
-                    <span style="color: #8b929a;"><span id="ally-tel-bat-lbl">🔋 ${t("consumption")}:</span> <strong id="ally-tel-bat-watts" style="color: #dcdedf;">0.0 W</strong></span>
-                    <span style="color: #8b929a;"><span id="ally-tel-tiempo-lbl">${t("remaining")}:</span> <strong id="ally-tel-bat-tiempo" style="color: #66c0f4;">AC</strong></span>
+                <div id="ally-graf60-popover" style="display: none; position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 950; background: rgba(18, 22, 28, 0.98); border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 10px; padding: 10px; box-shadow: 0 10px 26px rgba(0,0,0,0.85);">
+                    <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 8px;">
+                        <span style="display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.22); color: #cbd5e1; font-size: 9px; font-weight: 800; flex-shrink: 0;">LB</span>
+                        <button type="button" class="ally-g60-tab" data-gvista="0" style="flex: 1; height: 24px; padding: 0 3px; white-space: nowrap; border-radius: 5px; border: 1px solid #38bdf8; background: rgba(56,189,248,0.22); color: #38bdf8; font-size: 9px; font-weight: 700; cursor: pointer;">${t('graph_tab_thermal') || 'Térmica / W'}</button>
+                        <button type="button" class="ally-g60-tab" data-gvista="1" style="flex: 1; height: 24px; padding: 0 3px; white-space: nowrap; border-radius: 5px; border: 1px solid transparent; background: rgba(255,255,255,0.06); color: #cbd5e1; font-size: 9px; font-weight: 600; cursor: pointer;">${t('graph_tab_load') || 'CPU / GPU'}</button>
+                        <button type="button" class="ally-g60-tab" data-gvista="2" style="flex: 1; height: 24px; padding: 0 3px; white-space: nowrap; border-radius: 5px; border: 1px solid transparent; background: rgba(255,255,255,0.06); color: #cbd5e1; font-size: 9px; font-weight: 600; cursor: pointer;">${t('graph_tab_mem') || 'RAM / VRAM'}</button>
+                        <span style="display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.22); color: #cbd5e1; font-size: 9px; font-weight: 800; flex-shrink: 0;">RB</span>
+                        <button type="button" id="ally-g60-close" style="width: 22px; height: 24px; border-radius: 5px; border: 1px solid transparent; background: rgba(255,255,255,0.06); color: #94a3b8; font-size: 10px; cursor: pointer; flex-shrink: 0; padding: 0;">✕</button>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-size: 10.5px;">
+                        <strong id="ally-g60-lbl1" style="color: #fb7185;">Temp APU: -- °C</strong>
+                        <span id="ally-g60-mm1" style="color: #94a3b8; font-size: 10px;">Mín -- · Máx --</span>
+                    </div>
+                    <div style="background: rgba(0,0,0,0.35); border-radius: 6px; height: 64px; margin-bottom: 7px; overflow: hidden;">
+                        <svg id="ally-g60-svg1" viewBox="0 0 300 64" preserveAspectRatio="none" style="width: 100%; height: 100%; display: block;"></svg>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-size: 10.5px;">
+                        <strong id="ally-g60-lbl2" style="color: #22c55e;">Consumo APU: -- W</strong>
+                        <span id="ally-g60-mm2" style="color: #94a3b8; font-size: 10px;">Mín -- · Máx --</span>
+                    </div>
+                    <div style="background: rgba(0,0,0,0.35); border-radius: 6px; height: 64px; overflow: hidden;">
+                        <svg id="ally-g60-svg2" viewBox="0 0 300 64" preserveAspectRatio="none" style="width: 100%; height: 100%; display: block;"></svg>
+                    </div>
                 </div>
             </div>
             <div id="ally-reboot-notice" style="display: none; background: rgba(245, 176, 65, 0.12); border: 1px solid #f5b041; border-radius: 8px; padding: 14px 12px; text-align: center; color: #fff; margin-top: 4px;">
@@ -2542,7 +2592,7 @@ try {
             }
             window.__allyNavActivo = true;
             box.classList.add("ally-gp-active");
-            const selAll = "#ally-btn-sync-modos, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-viaje, #ally-row-vincular, #ally-row-tactil, #ally-row-descarga, #ally-row-dl-susp, #ally-row-rgb-activa, #ally-row-vib-activa, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-dl-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
+            const selAll = "#ally-tel-card, #ally-btn-sync-modos, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-viaje, #ally-row-vincular, #ally-row-tactil, #ally-row-descarga, #ally-row-dl-susp, #ally-row-rgb-activa, #ally-row-vib-activa, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-dl-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
             const el = ev.target.closest(selAll);
             const sub = ev.target.closest("[data-subcard='1']");
             if (el && el !== sub && __allyEsEditable(el)) {
@@ -3472,14 +3522,189 @@ try {
         window.__allyNavActivo = false;
         window.__allyEstabaEnUltimoSteam = false;
         window.__allyEditandoGrafica = false;
-        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover", "ally-dl-accion-menu", "ally-hw-popover"].forEach(id => {
+        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover", "ally-dl-accion-menu", "ally-hw-popover", "ally-graf60-popover"].forEach(id => {
             const m = document.getElementById(id);
             if (m) m.style.display = "none";
         });
+        if (window.__allyWsLocal && window.__allyWsLocal.readyState === 1) {
+            window.__allyWsLocal.send(JSON.stringify({ cmd: "graficas_qam", abierto: false }));
+        }
         const sec = document.getElementById("ally-center-qam-section");
         if (sec) sec.classList.remove("ally-gp-active");
         if (typeof __allyLimpiarFoco === "function") __allyLimpiarFoco();
     };
+
+    window.__allyGraf60Vista = 0;
+    window.__allyGraf60Data = null;
+
+    function __allySvgCurva(svgId, arr, minV, maxV, color, fillRgba, etiqueta, punteada, arr2, maxV2, color2) {
+        const svg = document.getElementById(svgId);
+        if (!svg) return;
+        if (!arr || arr.length < 2) { svg.innerHTML = ""; return; }
+        const W = 300, H = 64;
+        const rango = (maxV - minV) > 0.1 ? (maxV - minV) : 1;
+        let pts = [], ultX = 0, ultY = 0;
+        for (let i = 0; i < arr.length; i++) {
+            const x = (i / 59.0) * (W - 10) + 5;
+            const norm = Math.max(0, Math.min(1, (arr[i] - minV) / rango));
+            const y = H - 7 - norm * (H - 16);
+            pts.push(x.toFixed(1) + "," + y.toFixed(1));
+            ultX = x; ultY = y;
+        }
+        let html = "";
+        if (fillRgba) {
+            html += '<polygon points="5,' + H + ' ' + pts.join(" ") + ' ' + ultX.toFixed(1) + ',' + H + '" fill="' + fillRgba + '"/>';
+        }
+        html += '<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + color + '" stroke-width="1.8" ' + (punteada ? 'stroke-dasharray="4,3"' : '') + '/>';
+        if (arr2 && arr2.length >= 2) {
+            const r2 = maxV2 > 0.1 ? maxV2 : 1;
+            let pts2 = [], uX2 = 0, uY2 = 0;
+            for (let i = 0; i < arr2.length; i++) {
+                const x = (i / 59.0) * (W - 10) + 5;
+                const norm = Math.max(0, Math.min(1, arr2[i] / r2));
+                const y = H - 7 - norm * (H - 16);
+                pts2.push(x.toFixed(1) + "," + y.toFixed(1));
+                uX2 = x; uY2 = y;
+            }
+            html += '<polyline points="' + pts2.join(" ") + '" fill="none" stroke="' + color2 + '" stroke-width="1.5" stroke-dasharray="4,3"/>';
+            html += '<circle cx="' + uX2.toFixed(1) + '" cy="' + uY2.toFixed(1) + '" r="2.8" fill="' + color2 + '"/>';
+        }
+        if (etiqueta) {
+            html += '<circle cx="' + ultX.toFixed(1) + '" cy="' + ultY.toFixed(1) + '" r="3.2" fill="' + color + '" stroke="#12161c" stroke-width="1.2"/>';
+            const bw = Math.max(30, etiqueta.length * 6.2 + 8), bh = 14;
+            let bx = (ultX + 6 + bw <= W - 3) ? (ultX + 6) : (ultX - 6 - bw);
+            let by = ultY - bh / 2;
+            if (ultX + 6 + bw > W - 3) by = (ultY > H * 0.45) ? (ultY - bh - 5) : (ultY + 6);
+            by = Math.max(2, Math.min(H - bh - 2, by));
+            html += '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh + '" rx="3" fill="rgba(18,21,26,0.94)" stroke="' + color + '" stroke-width="1"/>';
+            html += '<text x="' + (bx + 4).toFixed(1) + '" y="' + (by + 10.5).toFixed(1) + '" fill="' + color + '" font-size="9.5" font-weight="700" font-family="sans-serif">' + etiqueta + '</text>';
+        }
+        svg.innerHTML = html;
+    }
+
+    function __allyStatsArr(arr) {
+        if (!arr || !arr.length) return { min: 0, max: 0, act: 0 };
+        let mn = arr[0], mx = arr[0];
+        for (let i = 1; i < arr.length; i++) { if (arr[i] < mn) mn = arr[i]; if (arr[i] > mx) mx = arr[i]; }
+        return { min: mn, max: mx, act: arr[arr.length - 1] };
+    }
+
+    window.__allyRenderGraficas60s = function(d) {
+        if (d) window.__allyGraf60Data = d;
+        const h = window.__allyGraf60Data;
+        if (!h) return;
+        const v = parseInt(window.__allyGraf60Vista || 0, 10) || 0;
+        const l1 = document.getElementById("ally-g60-lbl1"), m1 = document.getElementById("ally-g60-mm1");
+        const l2 = document.getElementById("ally-g60-lbl2"), m2 = document.getElementById("ally-g60-mm2");
+        if (!l1 || !l2) return;
+        const tMin = t("graph_min") || "Mín", tMax = t("graph_max") || "Máx";
+        if (v === 0) {
+            const s1 = __allyStatsArr(h.temp), s2 = __allyStatsArr(h.watts), sb = __allyStatsArr(h.bat_watts);
+            l1.style.color = "#fb7185";
+            l1.textContent = (t("graph_temp_apu") || "Temp APU") + ": " + s1.act + " °C";
+            m1.textContent = tMin + " " + s1.min + "° · " + tMax + " " + s1.max + "°";
+            __allySvgCurva("ally-g60-svg1", h.temp, 30, 95, "#fb7185", "rgba(251,113,133,0.18)", s1.act + "°", false);
+
+            l2.style.color = "#22c55e";
+            const batTxt = (!estado.ac_conectado && sb.act > 0) ? ("  |  " + (t("graph_bat_short") || "Bat") + ": " + sb.act + " W") : "";
+            l2.textContent = (t("graph_power_apu") || "Consumo APU") + ": " + s2.act + " W" + batTxt;
+            m2.textContent = tMin + " " + s2.min + "W · " + tMax + " " + s2.max + "W";
+            const maxW = (estado.tdp_max || 30) + 5;
+            __allySvgCurva("ally-g60-svg2", h.watts, 0, maxW, "#22c55e", "rgba(34,197,94,0.18)", s2.act + "W", false,
+                           !estado.ac_conectado ? h.bat_watts : null, maxW + 10, "#facc15");
+        } else if (v === 1) {
+            const s1 = __allyStatsArr(h.gpu_uso), s2 = __allyStatsArr(h.cpu_uso);
+            l1.style.color = "#a855f7";
+            l1.textContent = (t("graph_usage_gpu") || "Uso GPU") + ": " + s1.act + "%";
+            m1.textContent = tMin + " " + s1.min + "% · " + tMax + " " + s1.max + "%";
+            __allySvgCurva("ally-g60-svg1", h.gpu_uso, 0, 100, "#a855f7", "rgba(168,85,247,0.18)", s1.act + "%", false);
+
+            l2.style.color = "#38bdf8";
+            l2.textContent = (t("graph_usage_cpu") || "Uso CPU") + ": " + s2.act + "%";
+            m2.textContent = tMin + " " + s2.min + "% · " + tMax + " " + s2.max + "%";
+            __allySvgCurva("ally-g60-svg2", h.cpu_uso, 0, 100, "#38bdf8", "rgba(56,189,248,0.18)", s2.act + "%", false);
+        } else {
+            const s1 = __allyStatsArr(h.ram_gb), s2 = __allyStatsArr(h.vram_gb);
+            const rTot = h.ram_total_gb || 16.0, vTot = h.vram_total_gb || 4.0;
+            l1.style.color = "#38bdf8";
+            l1.textContent = "RAM: " + s1.act + " / " + rTot + " GB";
+            m1.textContent = tMin + " " + s1.min + " · " + tMax + " " + s1.max + " GB";
+            __allySvgCurva("ally-g60-svg1", h.ram_gb, 0, rTot, "#38bdf8", "rgba(56,189,248,0.18)", s1.act + "G", false);
+
+            l2.style.color = "#facc15";
+            l2.textContent = "VRAM: " + s2.act + " / " + vTot + " GB";
+            m2.textContent = tMin + " " + s2.min + " · " + tMax + " " + s2.max + " GB";
+            __allySvgCurva("ally-g60-svg2", h.vram_gb, 0, vTot, "#facc15", "rgba(250,204,21,0.18)", s2.act + "G", false);
+        }
+    };
+
+    window.__allySetGraf60Vista = function(idx) {
+        window.__allyGraf60Vista = idx;
+        document.querySelectorAll("#ally-graf60-popover .ally-g60-tab").forEach((b, i) => {
+            const act = (i === idx);
+            b.style.borderColor = act ? "#38bdf8" : "transparent";
+            b.style.background = act ? "rgba(56,189,248,0.22)" : "rgba(255,255,255,0.06)";
+            b.style.color = act ? "#38bdf8" : "#cbd5e1";
+        });
+        window.__allyRenderGraficas60s();
+    };
+
+       window.__allyAbrirGraf60 = function() {
+        const pop = document.getElementById("ally-graf60-popover");
+        const card = document.getElementById("ally-tel-card");
+        if (!pop || !card) return;
+        pop.style.display = "block";
+        __allySubcardActiva = card;
+        if (window.__allyWsLocal && window.__allyWsLocal.readyState === 1) {
+            window.__allyWsLocal.send(JSON.stringify({ cmd: "graficas_qam", abierto: true }));
+        }
+        card.classList.remove("ally-gp-focus");
+        const tabs = Array.from(pop.querySelectorAll(".ally-g60-tab"));
+        const vIdx = parseInt(window.__allyGraf60Vista || 0, 10) || 0;
+        if (tabs[vIdx]) __allyEnfocarElemento(tabs[vIdx]);
+    };
+
+    window.__allyCerrarGraf60 = function(devolverFoco) {
+        const pop = document.getElementById("ally-graf60-popover");
+        if (!pop || pop.style.display === "none") return;
+        pop.style.display = "none";
+        if (__allySubcardActiva && __allySubcardActiva.id === "ally-tel-card") __allySubcardActiva = null;
+        if (window.__allyWsLocal && window.__allyWsLocal.readyState === 1) {
+            window.__allyWsLocal.send(JSON.stringify({ cmd: "graficas_qam", abierto: false }));
+        }
+        if (devolverFoco) {
+            const card = document.getElementById("ally-tel-card");
+            if (card) __allyEnfocarElemento(card);
+        }
+    };
+
+
+    if (!window.__allyGraf60ClickInstalled) {
+        window.__allyGraf60ClickInstalled = true;
+        document.addEventListener("click", (ev) => {
+            const pop = document.getElementById("ally-graf60-popover");
+            const card = document.getElementById("ally-tel-card");
+            if (!pop || !card) return;
+            if (ev.target.closest("#ally-tel-card")) {
+                if (pop.style.display === "none") window.__allyAbrirGraf60();
+                else window.__allyCerrarGraf60(true);
+                return;
+            }
+            const tabBtn = ev.target.closest("#ally-graf60-popover .ally-g60-tab");
+            if (tabBtn) {
+                window.__allySetGraf60Vista(parseInt(tabBtn.dataset.gvista || "0", 10) || 0);
+                return;
+            }
+            if (ev.target.closest("#ally-g60-close")) {
+                window.__allyCerrarGraf60(true);
+                return;
+            }
+            if (pop.style.display !== "none" && !ev.target.closest("#ally-graf60-popover")) {
+                window.__allyCerrarGraf60(false);
+            }
+        }, true);
+    }
+
 
     let __allySubcardActiva = null;
     let __allyHoldTimer = null;
@@ -3538,6 +3763,12 @@ try {
 
 
         const items = [];
+        if (subcard && subcard.id === "ally-tel-card") {
+            const gPop = document.getElementById("ally-graf60-popover");
+            if (gPop && gPop.style.display !== "none") {
+                return Array.from(gPop.querySelectorAll(".ally-g60-tab, #ally-g60-close")).filter(__allyEsEditable);
+            }
+        }
         const grpQuick = document.getElementById("ally-grp-quick");
         const btnSync = document.getElementById("ally-btn-sync-modos");
         if (grpQuick && __allyEsEditable(grpQuick)) items.push(grpQuick);
@@ -3642,6 +3873,7 @@ try {
         const items = __allyObtenerItemsNivel(null);
         const btnSync = document.getElementById("ally-btn-sync-modos");
         const grpQuick = document.getElementById("ally-grp-quick");
+        const telCard = document.getElementById("ally-tel-card");
         const gameBar = document.getElementById("ally-game-bar");
 
         const prim = items.find(el => el !== btnSync && el !== grpQuick && el !== gameBar) || items.at(0);
@@ -3714,7 +3946,21 @@ try {
             window.__allyNavActivo = false; if (sec) sec.classList.remove("ally-gp-active"); __allySubcardActiva = null; window.__allyEstabaEnUltimoSteam = false; __allyLimpiarFoco(); return;
         }
 
-
+        const g60Modal = document.getElementById("ally-graf60-popover");
+        if (g60Modal && g60Modal.style.display !== "none") {
+            if (accion === "LB" || accion === "RB") {
+                const vAct = parseInt(window.__allyGraf60Vista || 0, 10) || 0;
+                const vSig = accion === "RB" ? (vAct + 1) % 3 : (vAct - 1 + 3) % 3;
+                if (typeof window.__allySetGraf60Vista === "function") window.__allySetGraf60Vista(vSig);
+                const tabsG = Array.from(g60Modal.querySelectorAll(".ally-g60-tab"));
+                if (tabsG[vSig]) __allyEnfocarElemento(tabsG[vSig]);
+                reproducirSfx("nav");
+            } else if (accion === "B") {
+                if (typeof window.__allyCerrarGraf60 === "function") window.__allyCerrarGraf60(true);
+                reproducirSfx("back");
+            }
+            return;
+        }
         if (!window.__allyNavActivo) {
             if (estado.socket_ok === false) return;
             if (accion !== "DOWN") {
@@ -3747,6 +3993,16 @@ try {
 
 
         if (accion === "LB" || accion === "RB") {
+            const g60Open = document.getElementById("ally-graf60-popover");
+            if (g60Open && g60Open.style.display !== "none") {
+                const vAct = parseInt(window.__allyGraf60Vista || 0, 10) || 0;
+                const vSig = accion === "RB" ? (vAct + 1) % 3 : (vAct - 1 + 3) % 3;
+                if (typeof window.__allySetGraf60Vista === "function") window.__allySetGraf60Vista(vSig);
+                const tabsG = Array.from(g60Open.querySelectorAll(".ally-g60-tab"));
+                if (tabsG[vSig]) __allyEnfocarElemento(tabsG[vSig]);
+                reproducirSfx("nav");
+                return;
+            }
             const tabs = Array.from(sec.querySelectorAll(".ally-subtab")).filter(__allyEsEditable);
             if (tabs.length >= 2) {
                 __allySubcardActiva = null;
@@ -3782,14 +4038,17 @@ try {
             return;
         }
         let idx = (__allyElFoco && items.includes(__allyElFoco)) ? items.indexOf(__allyElFoco) : -1;
-        if (idx < 0) {
-            const bs = document.getElementById("ally-btn-sync-modos");
-            const bsfx = document.getElementById("ally-btn-sfx-mute");
-            const fb = (__allySubcardActiva && __allySubcardActiva.id === "ally-game-bar") ? (document.getElementById("ally-wrap-game-toggle") || items.at(0)): (items.find(e => e !== bs && e !== bsfx) || items.at(0));
-            idx = items.indexOf(fb);
-            __allyEnfocarElemento(fb);
+        let act = (__allyElFoco && __allyElFoco.id === "ally-tel-card") ? __allyElFoco : null;
+        if (!act) {
+            if (idx < 0) {
+                const bs = document.getElementById("ally-btn-sync-modos");
+                const bsfx = document.getElementById("ally-btn-sfx-mute");
+                const fb = (__allySubcardActivo && __allySubcardActivo.id === "ally-game-bar") ? (document.getElementById("ally-wrap-game-toggle") || items.at(0)) : (items.find(e => e !== bs && e !== bsfx) || items.at(0));
+                idx = items.indexOf(fb);
+                __allyEnfocarElemento(fb);
+            }
+            act = items.at(idx);
         }
-        const act = items.at(idx);
 
         if (accion === "B") {
             const cView = document.getElementById("ally-panic-confirm-view");
@@ -3851,6 +4110,12 @@ try {
                 reproducirSfx("back");
                 return;
             }
+            const g60P = document.getElementById("ally-graf60-popover");
+            if (g60P && g60P.style.display !== "none") {
+                if (typeof window.__allyCerrarGraf60 === "function") window.__allyCerrarGraf60(true);
+                reproducirSfx("back");
+                return;
+            }
             if (__allySubcardActiva) {
                 const prev = __allySubcardActiva;
                 __allySubcardActiva = null;
@@ -3879,6 +4144,11 @@ try {
 
         if (accion === "A") {
             if (act && act.tagName === "INPUT" && act.type === "range") {
+                return;
+            }
+            if (act && act.id === "ally-tel-card") {
+                if (typeof window.__allyAbrirGraf60 === "function") window.__allyAbrirGraf60();
+                reproducirSfx("ok");
                 return;
             }
             if (act && act.dataset && act.dataset.subcard === "1") {
@@ -4012,11 +4282,27 @@ try {
                 return;
             }
             if (window.__allyEditandoGrafica && window.__allyMoverNodoGrafica) { window.__allyMoverNodoGrafica(0, 5); return; }
+            if (act && act.id === "ally-tel-card") {
+                const grpTop = document.getElementById("ally-grp-quick");
+                if (grpTop && __allyEsEditable(grpTop)) {
+                    __allyEnfocarElemento(grpTop);
+                    reproducirSfx("nav");
+                } else {
+                    reproducirSfx("limite");
+                }
+                return;
+            }
             const rA = act.getBoundingClientRect();
             let movio = false;
             for (let i = idx - 1; i >= 0; i--) {
                 const cand = items.at(i);
                 if (cand.getBoundingClientRect().top < rA.top - 10) {
+                    const tCardMid = document.getElementById("ally-tel-card");
+                    if (tCardMid && __allyEsEditable(tCardMid) && rA.top > tCardMid.getBoundingClientRect().bottom - 4 && cand.getBoundingClientRect().top < tCardMid.getBoundingClientRect().top) {
+                        __allyEnfocarElemento(tCardMid);
+                        movio = true;
+                        break;
+                    }
                     const grpQuick = document.getElementById("ally-grp-quick");
                     if (cand.id === "ally-btn-sync-modos" && grpQuick && __allyEsEditable(grpQuick)) {
                         __allyEnfocarElemento(grpQuick);
@@ -4032,6 +4318,21 @@ try {
         }
 
         if (accion === "DOWN") {
+            const tCardDn = document.getElementById("ally-tel-card");
+            if (act && (act.id === "ally-grp-quick" || act.id === "ally-btn-sync-modos") && tCardDn && __allyEsEditable(tCardDn)) {
+                __allyEnfocarElemento(tCardDn);
+                reproducirSfx("nav");
+                return;
+            }
+            if (act && act.id === "ally-tel-card") {
+                const gBarDn = document.getElementById("ally-game-bar");
+                const destDn = (gBarDn && __allyEsEditable(gBarDn)) ? gBarDn : (items.find(e => e.id !== "ally-grp-quick" && e.id !== "ally-btn-sync-modos") || items.at(0));
+                if (destDn) {
+                    __allyEnfocarElemento(destDn);
+                    reproducirSfx("nav");
+                    return;
+                }
+            }
             const mDl = document.getElementById("ally-dl-accion-menu");
             if (mDl && __allyEsEditable(mDl) && items.length) {
                 __allyEnfocarElemento(items.at((idx + 1) % items.length));
@@ -4355,6 +4656,18 @@ async def empujar_estado_ws_local(data_dict):
             await cli.send(msg)
         except Exception:
             CLIENTES_WS_LOCAL.discard(cli)
+    if GRAFICAS_QAM_ABIERTAS:
+      try:
+          with open("/run/ally-native-control/history_60s.json", "r", encoding="utf-8") as fh:
+              msg_h = json.dumps({"tipo": "hist_60s", "data": json.load(fh)})
+          for cli in list(CLIENTES_WS_LOCAL):
+              try:
+                  await cli.send(msg_h)
+              except Exception:
+                  pass
+      except Exception:
+          pass
+
 
 async def manejar_cliente_ws_local(ws):
     autenticado = False
@@ -4401,6 +4714,30 @@ async def procesar_comando_bridge(payload, responder_fn):
         st_raw = await asyncio.to_thread(leer_estado_str)
         if st_raw:
             await responder_fn(st_raw)
+    elif cmd == "graficas_qam":
+        global GRAFICAS_QAM_ABIERTAS
+        GRAFICAS_QAM_ABIERTAS = bool(payload.get("abierto", False))
+        if GRAFICAS_QAM_ABIERTAS:
+            async def _empujar_hist60_loop():
+                ultimo_mtime = 0
+                while GRAFICAS_QAM_ABIERTAS and CLIENTES_WS_LOCAL:
+                    try:
+                        st_m = os.stat("/run/ally-native-control/history_60s.json").st_mtime_ns
+                        if st_m != ultimo_mtime:
+                            ultimo_mtime = st_m
+                            with open("/run/ally-native-control/history_60s.json", "r", encoding="utf-8") as fh:
+                                msg_h = json.dumps({"tipo": "hist_60s", "data": json.load(fh)})
+                            for cli in list(CLIENTES_WS_LOCAL):
+                                try:
+                                    await cli.send(msg_h)
+                                except Exception:
+                                    pass
+                    except Exception:
+                        pass
+                    await asyncio.sleep(0.2)
+            asyncio.create_task(_empujar_hist60_loop())
+
+
     elif cmd == "perfil":
         await ejecutar_ally_async(["perfil", str(payload.get("val", 1))])
     elif cmd == "tdp":
@@ -4519,6 +4856,10 @@ async def procesar_comando_bridge(payload, responder_fn):
                     if st:
                         await empujar_estado_ws_local(json.loads(st))
                 asyncio.create_task(_push_ram_al_abrir())
+            elif val_t == "overlay_off":
+                GRAFICAS_QAM_ABIERTAS = False
+
+
 
 
 

@@ -177,7 +177,7 @@
   * **Control de Intensidad de Vibración (`10%–100%` + ON/OFF):** Ajuste de ganancia hardware del controlador (`vibration_intensity` + `apply_all`) con pulso háptico instantáneo de prueba (`EV_FF` / `FF_RUMBLE`) al ajustar el deslizador y sincronización entre Escritorio y Modo Juego.
 * **🔋 Salud de Batería y Monitorización en Tiempo Real:**
   * Límite de carga al **80%** (Cuidado de batería), **100%** permanente o **Carga 100% Temporal (Modo Viaje)** con aviso informativo integrado en el QAM que carga al 100% por única vez y restaura automáticamente el cuidado al 80% al desenchufar el cargador.
-  * Telemetría en vivo: **uso (`%`) y frecuencias en GHz de CPU y GPU**, temperatura de la APU con sincronización RGB dinámica, RPM de ambos ventiladores, consumo de la APU y estado de la batería.
+  * **Telemetría Fluida y Desacoplada en Tiempo Real (`0.8 s`):** Uso (`%`) y frecuencias en GHz de CPU y GPU, temperatura de la APU con sincronización RGB dinámica, RPM de ambos ventiladores, consumo de la APU y estado de la batería mediante lectura directa en RAM sin bloquearse mientras ajustas deslizadores, además de soporte completo para los perfiles de hasta **35W** en **ROG Xbox Ally X**.
 * **📊 Telemetría Mejorada en Modo Juego (MangoHud Nivel 2):**
   * Enriquece automáticamente el Nivel 2 del monitor de rendimiento de Gamescope con **temperaturas de CPU y GPU en tiempo real, uso de VRAM, consumo de batería en vatios (`W`) y reloj (`HH:MM`)** junto a los FPS y la gráfica de *frametime*, manteniendo intactos los niveles 1, 3 y 4 oficiales y limpiando la configuración automáticamente al desinstalar.
 * **🌐 Soporte Multi-idioma Automático:**

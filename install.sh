@@ -158,6 +158,7 @@ fi
 mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"
 cp "$DIR_SCRIPT/$PLASMOID_ID/contents/icons/ally-center.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/ally-native-control.svg"
 gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+kbuildsycoca6 >/dev/null 2>&1 || true
 chmod +x "$PLASMOID_DIR/contents/scripts/"* 2>/dev/null || true
 echo "[55%] $(msg 'Configurando demonio sin sudo (grupo allycontrol y Unix Socket)...' 'Configuring sudo-less daemon (allycontrol group & Unix Socket)...')"
 sudo mkdir -p "$ALLY_SECURE_DIR"
@@ -202,6 +203,7 @@ KillMode=control-group
 [Install]
 WantedBy=multi-user.target
 " | sudo tee /etc/systemd/system/ally-native-control.service > /dev/null
+sudo mkdir -p /run/ally-native-control
 sudo systemctl daemon-reload
 sudo systemctl enable ally-native-control.service >/dev/null 2>&1
 sudo systemctl restart ally-native-control.service

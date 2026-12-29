@@ -32,7 +32,7 @@ fi
 # ÚNICO POPUP: CONFIRMACIÓN INICIAL
 # ==============================================================================
 CONFIRM_TXT=$(msg "¿Estás seguro de que deseas desinstalar Ally Native Control?" "Are you sure you want to uninstall Ally Native Control?")
-if command -v zenity >/dev/null 2>&1; then
+if command -v zenity >/dev/null 2>&1 && [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
     if ! zenity --question --title="Ally Native Control" --text="$CONFIRM_TXT" --width=350 2>/dev/null; then
         exit 0
     fi
@@ -96,6 +96,7 @@ rm -f "$HOME/.config/systemd/user/ally-steam-bridge.service"
 systemctl --user daemon-reload
 
 echo "[45%] $(msg 'Eliminando servicio de sistema y backend...' 'Removing system service and backend...')"
+sudo systemctl start ally-native-control.service 2>/dev/null || true
 sudo python3 /etc/ally-native-control/ally_native_control.py perfil 1 2>/dev/null || true
 sudo python3 /etc/ally-native-control/ally_native_control.py auto 2>/dev/null || true
 sudo python3 /etc/ally-native-control/ally_native_control.py bateria 0 2>/dev/null || true

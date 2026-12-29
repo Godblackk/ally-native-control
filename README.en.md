@@ -177,7 +177,7 @@
   * **Vibration Intensity Control (`10%–100%` + ON/OFF):** Hardware MCU gain adjustment (`vibration_intensity` + `apply_all`) with an instant haptic test pulse (`EV_FF` / `FF_RUMBLE`) when releasing the slider, fully synced between Desktop and Game Mode.
 * **🔋 Battery Health & Real-Time Monitoring:**
   * Charge limit set to **80%** (Battery Care), permanent **100%**, or **Temporary 100% Charge (Travel Mode)** with an inline QAM status notice that charges to 100% once and automatically restores 80% battery care when unplugged.
-  * Real-time telemetry: live **CPU and GPU utilization (`%`) and frequencies in GHz**, APU temperature with dynamic RGB matching, fan RPM, APU power draw, and battery status.
+  * **Smooth, Decoupled Real-Time Telemetry (`0.8 s`):** Live CPU and GPU utilization (`%`) and frequencies in GHz, APU temperature with dynamic RGB matching, fan RPM, APU power draw, and battery status read directly from RAM without stalling while dragging sliders, alongside full support for up to **35W** profiles on **ROG Xbox Ally X**.
 * **📊 Enhanced Game Mode Telemetry (MangoHud Level 2):**
   * Automatically upgrades Gamescope's Level 2 performance overlay with **real-time CPU & GPU temperatures, VRAM usage, battery wattage (`W`), and system clock (`HH:MM`)** alongside FPS and the frametime graph, while preserving official Levels 1, 3, and 4 and cleanly reverting upon uninstallation.
 * **🌐 Automatic Multi-Language Support:**
