@@ -768,18 +768,17 @@ try {
         timerAplicandoJuego = setTimeout(() => {
             aplicandoPerfilJuego = false;
             actualizarUI();
-        }, 4000);
+        }, 5000);
     }
     function finalizarBloqueoAplicando() {
         if (!aplicandoPerfilJuego) return;
-        const transcurrido = Date.now() - tsInicioAplicando;
-        const restante = Math.max(0, 1000 - transcurrido);
         if (timerAplicandoJuego) clearTimeout(timerAplicandoJuego);
         timerAplicandoJuego = setTimeout(() => {
             aplicandoPerfilJuego = false;
             actualizarUI();
-        }, restante);
+        }, 1000);
     }
+
 
     let estado = {
         modelo: "Ally X Native Control",
