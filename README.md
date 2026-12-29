@@ -79,6 +79,17 @@
     <td><img src="docs/capturas/game-rgb-sensor.png" width="230"></td>
     <td><img src="docs/capturas/game-venti-perfiles-bios.png" width="230"></td>
   </tr>
+  <tr>
+    <td align="center"><b>Perfiles Personalizada</b></td>
+    <td align="center"><b>Graficos Sensores</b></td>
+    <td align="center"><b>Cuidado HW</b></td>
+    <td></td>
+  </tr>
+  <tr>
+    <td><img src="docs/capturas/game-venti-perso-perfiles.png" width="230"></td>
+    <td><img src="docs/capturas/game-tdp-graficos.png" width="230"></td>
+    <td><img src="docs/capturas/game-noti-hw.png" width="230"></td>
+  </tr>
 </table>
 </div>
 </details>
@@ -144,6 +155,16 @@
     <td><img src="docs/capturas/kde-rgb-off.png" width="230"></td>
     <td><img src="docs/capturas/kde-tdp-auto.png" width="230"></td>
     <td><img src="docs/capturas/kde-tdp-gpu-manual.png" width="230"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Importación/Exportación</b></td>
+    <td align="center"><b>Graficos Sensores</b></td>
+    <td align="center"><b>Cuidado HW</b></td>
+  </tr>
+  <tr>
+    <td><img src="docs/capturas/kde-import-export.png" width="230"></td>
+    <td><img src="docs/capturas/kde-tdp-graficos.png" width="230"></td>
+    <td><img src="docs/capturas/kde-noti-hw.png" width="230"></td>
   </tr>
 </table>
 </div>
