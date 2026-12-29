@@ -60,19 +60,16 @@
     <td align="center"><b>Ventilador Vinculado</b></td>
     <td align="center"><b>Ventiladores Dual</b></td>
     <td align="center"><b>Ventiladores por Deslizadores</b></td>
-    <td></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-venti-perfiles-unico.png" width="230"></td>
     <td><img src="docs/capturas/game-venti-perfiles-dual.png" width="230"></td>
     <td><img src="docs/capturas/game-venti-perso-cascada.png" width="230"></td>
-    <td></td>
   </tr>
   <tr>
     <td align="center"><b>RGB Efectos</b></td>
     <td align="center"><b>RGB Sensores</b></td>
     <td align="center"><b>Modo BIOS</b></td>
-    <td></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-rgb-efecto.png" width="230"></td>
@@ -83,7 +80,6 @@
     <td align="center"><b>Perfiles Personalizada</b></td>
     <td align="center"><b>Graficos Sensores</b></td>
     <td align="center"><b>Cuidado HW</b></td>
-    <td></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-venti-perso-perfiles.png" width="230"></td>

@@ -60,19 +60,16 @@
     <td align="center"><b>Linked Fans</b></td>
     <td align="center"><b>Dual Fans</b></td>
     <td align="center"><b>Fans by Sliders</b></td>
-    <td></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-venti-perfiles-unico.png" width="230"></td>
     <td><img src="docs/capturas/game-venti-perfiles-dual.png" width="230"></td>
     <td><img src="docs/capturas/game-venti-perso-cascada.png" width="230"></td>
-    <td></td>
   </tr>
   <tr>
     <td align="center"><b>RGB Effects</b></td>
     <td align="center"><b>RGB Sensors</b></td>
     <td align="center"><b>BIOS Mode</b></td>
-    <td></td>
   </tr>
   <tr>
     <td><img src="docs/capturas/game-rgb-efecto.png" width="230"></td>
