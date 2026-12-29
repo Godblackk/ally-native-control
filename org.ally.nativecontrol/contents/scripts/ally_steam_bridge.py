@@ -1482,16 +1482,16 @@ try {
                         <span style="display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.22); color: #cbd5e1; font-size: 9px; font-weight: 800; flex-shrink: 0;">RB</span>
                         <button type="button" id="ally-g60-close" style="width: 22px; height: 24px; border-radius: 5px; border: 1px solid transparent; background: rgba(255,255,255,0.06); color: #94a3b8; font-size: 10px; cursor: pointer; flex-shrink: 0; padding: 0;">✕</button>
                     </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-size: 10.5px;">
-                        <strong id="ally-g60-lbl1" style="color: #fb7185;">Temp APU: -- °C</strong>
-                        <span id="ally-g60-mm1" style="color: #94a3b8; font-size: 10px;">Mín -- · Máx --</span>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 3px; font-size: 9px; white-space: nowrap;">
+                        <strong id="ally-g60-lbl1" style="color: #fb7185;">${t('graph_temp_apu')}: -- °C</strong>
+                        <span id="ally-g60-mm1" style="color: #94a3b8; font-size: 8.5px; white-space: nowrap;">${t('graph_min')} -- · ${t('graph_max')} --</span>
                     </div>
                     <div style="background: rgba(0,0,0,0.35); border-radius: 6px; height: 64px; margin-bottom: 7px; overflow: hidden;">
                         <svg id="ally-g60-svg1" viewBox="0 0 300 64" preserveAspectRatio="none" style="width: 100%; height: 100%; display: block;"></svg>
                     </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-size: 10.5px;">
-                        <strong id="ally-g60-lbl2" style="color: #22c55e;">Consumo APU: -- W</strong>
-                        <span id="ally-g60-mm2" style="color: #94a3b8; font-size: 10px;">Mín -- · Máx --</span>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 3px; font-size: 9px; white-space: nowrap;">
+                        <strong id="ally-g60-lbl2" style="color: #22c55e;">${t('graph_power_apu')}: -- W</strong>
+                        <span id="ally-g60-mm2" style="color: #94a3b8; font-size: 8.5px; white-space: nowrap;">${t('graph_min')} -- · ${t('graph_max')} --</span>
                     </div>
                     <div style="background: rgba(0,0,0,0.35); border-radius: 6px; height: 64px; overflow: hidden;">
                         <svg id="ally-g60-svg2" viewBox="0 0 300 64" preserveAspectRatio="none" style="width: 100%; height: 100%; display: block;"></svg>
@@ -3605,12 +3605,17 @@ try {
             __allySvgCurva("ally-g60-svg1", h.temp, 30, 95, "#fb7185", "rgba(251,113,133,0.18)", s1.act + "°", false);
 
             l2.style.color = "#22c55e";
-            const batTxt = (!estado.ac_conectado && sb.act > 0) ? ("  |  " + (t("graph_bat_short") || "Bat") + ": " + sb.act + " W") : "";
-            l2.textContent = (t("graph_power_apu") || "Consumo APU") + ": " + s2.act + " W" + batTxt;
+            const cargando = Boolean(estado.ac_conectado);
+            const colorBat = cargando ? "#38bdf8" : "#facc15";
+            const signoBat = cargando ? "+" : "-";
+            const batHtml = (sb.act > 0)
+                ? (` <span style="color: #64748b;">|</span> <span style="color: ${colorBat}; font-size: ${cargando ? '8.5px' : '9px'};">${t("graph_bat_short") || "Bat"}: ${signoBat}${sb.act} W</span>`)
+                : "";
+            l2.innerHTML = `${t("graph_power_apu") || "Consumo APU"}: ${s2.act} W${batHtml}`;
             m2.textContent = tMin + " " + s2.min + "W · " + tMax + " " + s2.max + "W";
-            const maxW = (estado.tdp_max || 30) + 5;
+            const maxW = Math.max((estado.tdp_max || 30) + 12, s2.max + 2, sb.max + 2);
             __allySvgCurva("ally-g60-svg2", h.watts, 0, maxW, "#22c55e", "rgba(34,197,94,0.18)", s2.act + "W", false,
-                           !estado.ac_conectado ? h.bat_watts : null, maxW + 10, "#facc15");
+                           (sb.act > 0 || !cargando) ? h.bat_watts : null, maxW, colorBat);
         } else if (v === 1) {
             const s1 = __allyStatsArr(h.gpu_uso), s2 = __allyStatsArr(h.cpu_uso);
             l1.style.color = "#a855f7";

@@ -2444,17 +2444,17 @@ PlasmoidItem {
                             ctx.fillStyle = colorRelleno
                             ctx.fill()
                         }
-                        // Puntito y pastilla legible en el valor actual
-                        if (etiquetaPunta) {
-                            ctx.setLineDash([])
-                            ctx.beginPath()
-                            ctx.arc(ultX, ultY, 3.2, 0, Math.PI * 2)
-                            ctx.fillStyle = colorLinea
-                            ctx.fill()
-                            ctx.lineWidth = 1.2
-                            ctx.strokeStyle = "#16191e"
-                            ctx.stroke()
 
+                        // Puntito y pastilla legible en el valor actual
+                        ctx.setLineDash([]);
+                        ctx.beginPath();
+                        ctx.arc(ultX, ultY, 3.2, 0, Math.PI * 2);
+                        ctx.fillStyle = colorLinea;
+                        ctx.fill();
+                        ctx.lineWidth = 1.2;
+                        ctx.strokeStyle = "#101316";
+                        ctx.stroke();
+                        if (etiquetaPunta) {
                             ctx.font = "bold 9.5px sans-serif"
                             let tw = ctx.measureText(etiquetaPunta).width
                             let boxW = tw + 8
@@ -2605,9 +2605,14 @@ PlasmoidItem {
                     PlasmaComponents.Label {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
+                        textFormat: Text.RichText
                         text: root.graficaVista === 0
-                        ? (t("graph_power_apu") + ": " + parent.s2.act + " W" + (!root.acConectado && parent.sBat.act > 0 ? ("  |  " + t("graph_bat_short") + ": " + parent.sBat.act + " W") : ""))
-                        : (root.graficaVista === 1 ? (t("graph_usage_cpu") + ": " + parent.s2.act + "%")
+                        ? (t("graph_power_apu") + ": " + parent.s2.act + " W"
+                        + (parent.sBat.act > 0
+                        ? (" <font color='#64748b'>|</font> <font color='" + (root.acConectado ? "#38bdf8" : "#facc15") + "'>"
+                        + t("graph_bat_short") + ": " + (root.acConectado ? "+" : "-") + parent.sBat.act + " W</font>")
+                        : ""))
+                        : (root.graficaVista === 1 ? (t("graph_usage_gpu") + ": " + parent.s2.act + "%")
                         : ("VRAM: " + parent.s2.act + " / " + root.histVramTotal + " GB"))
                         font.pointSize: 8; font.bold: true
                         color: root.graficaVista === 0 ? "#22c55e" : (root.graficaVista === 1 ? "#38bdf8" : "#facc15")
@@ -2637,12 +2642,14 @@ PlasmoidItem {
                             let ctx = getContext("2d")
                             ctx.clearRect(0, 0, width, height)
                             if (root.graficaVista === 0) {
-                                let v = root.histWatts.length > 0 ? (root.histWatts[root.histWatts.length - 1] + "W") : ""
-                                ventanaGraficas60s.dibujarLinea(ctx, root.histWatts, width, height, 0, root.maxTdpHw + 5, "#22c55e", "rgba(34, 197, 94, 0.18)", false, v)
-                                if (!root.acConectado) {
-                                    let vb = root.histBatWatts.length > 0 ? (root.histBatWatts[root.histBatWatts.length - 1] + "W") : ""
-                                    ventanaGraficas60s.dibujarLinea(ctx, root.histBatWatts, width, height, 0, root.maxTdpHw + 15, "#facc15", "", true, vb)
+                                let maxApu = root.histWatts.length > 0 ? Math.max.apply(null, root.histWatts) : 0;
+                                let maxBat = root.histBatWatts.length > 0 ? Math.max.apply(null, root.histBatWatts) : 0;
+                                let maxW = Math.max((root.maxTdpHw || 30) + 12, maxApu + 2, maxBat + 2);
+                                if (root.histBatWatts.length > 0 && (root.histBatWatts[root.histBatWatts.length - 1] > 0 || !root.acConectado)) {
+                                    ventanaGraficas60s.dibujarLinea(ctx, root.histBatWatts, width, height, 0, maxW, root.acConectado ? "#38bdf8" : "#facc15", "", true, "");
                                 }
+                                let v = root.histWatts.length > 0 ? (root.histWatts[root.histWatts.length - 1] + "W") : "";
+                                ventanaGraficas60s.dibujarLinea(ctx, root.histWatts, width, height, 0, maxW, "#22c55e", "rgba(34, 197, 94, 0.18)", false, v);
                             } else if (root.graficaVista === 1) {
                                 let v = root.histCpuUso.length > 0 ? (root.histCpuUso[root.histCpuUso.length - 1] + "%") : ""
                                 ventanaGraficas60s.dibujarLinea(ctx, root.histCpuUso, width, height, 0, 100, "#38bdf8", "rgba(56, 189, 248, 0.18)", false, v)

@@ -2850,7 +2850,7 @@ def bucle_telemetria_ram():
                 try:
                     _HIST_60S["temp"].append(int(_ULTIMO_LIVE_STATE.get("temp", 0) or 0))
                     _HIST_60S["watts"].append(round(float(_ULTIMO_LIVE_STATE.get("watts", 0.0) or 0.0), 1))
-                    bw = 0.0 if _ULTIMO_LIVE_STATE.get("ac_conectado", True) else round(float(_ULTIMO_LIVE_STATE.get("bat_watts", 0.0) or 0.0), 1)
+                    bw = round(float(_ULTIMO_LIVE_STATE.get("bat_watts", 0.0) or 0.0), 1)
                     _HIST_60S["bat_watts"].append(bw)
                     _HIST_60S["cpu_uso"].append(int(_ULTIMO_LIVE_STATE.get("cpu_uso", 0) or 0))
                     _HIST_60S["gpu_uso"].append(int(_ULTIMO_LIVE_STATE.get("gpu_uso", 0) or 0))
