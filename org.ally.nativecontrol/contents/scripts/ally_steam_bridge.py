@@ -18,13 +18,54 @@ import locale
 import zlib
 import secrets
 import select
+from collections import deque
 
 
 SCRIPT_ALLY = "/etc/ally-native-control/ally_native_control.py"
 SCRIPT_ESTADO = os.path.expanduser("~/.local/share/plasma/plasmoids/org.ally.nativecontrol/contents/scripts/estado.sh")
 CONFIG_SISTEMA = "/etc/ally-native-control.json"
+BRIDGE_DOCTOR_RUN = f"/run/user/{os.getuid()}/ally_steam_bridge_doctor.json"
 
 ULTIMO_CMD_TS = 0.0
+
+_BRIDGE_LOGS = deque(maxlen=100)
+_BRIDGE_DOC_CACHE = {}
+
+def registrar_log_bridge(nivel, msg, detalle=""):
+    ts_str = time.strftime("%H:%M:%S")
+    entrada = {
+        "ts": time.time(),
+        "hora": ts_str,
+        "servicio": "steam-bridge",
+        "nivel": str(nivel).upper(),
+        "msg": str(msg),
+        "detalle": str(detalle),
+    }
+    _BRIDGE_LOGS.append(entrada)
+
+def actualizar_doctor_bridge(forzar=False, **campos):
+    global _BRIDGE_DOC_CACHE
+    nuevo = dict(_BRIDGE_DOC_CACHE)
+    nuevo.update(campos)
+    if not forzar and nuevo == _BRIDGE_DOC_CACHE:
+        return
+    _BRIDGE_DOC_CACHE = nuevo
+    payload = dict(nuevo)
+    payload["pid"] = os.getpid()
+    payload["actualizado_ts"] = time.time()
+    payload["logs"] = list(_BRIDGE_LOGS)
+    try:
+        os.makedirs(os.path.dirname(BRIDGE_DOCTOR_RUN), exist_ok=True)
+        tmp = f"{BRIDGE_DOCTOR_RUN}.tmp.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, separators=(",", ":"), ensure_ascii=False)
+        os.replace(tmp, BRIDGE_DOCTOR_RUN)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except Exception:
+            pass
+
 
 HUD_NIVEL_2_ALLY = (
     "legacy_layout=0\n"
@@ -5583,6 +5624,16 @@ async def bucle_principal():
     servidor_ws_local = await websockets.serve(manejar_cliente_ws_local, "127.0.0.1", 0, max_size=None)
     PUERTO_WS_LOCAL = servidor_ws_local.sockets[0].getsockname()[1]
     print(f"ALLY-BRIDGE WS PRIVADO LISTO EN 127.0.0.1:{PUERTO_WS_LOCAL}", flush=True)
+    registrar_log_bridge("OK", f"Puente Steam listo en 127.0.0.1:{PUERTO_WS_LOCAL}")
+    actualizar_doctor_bridge(
+        forzar=True,
+        cef_targets_activos=0,
+        targets_inyectados=0,
+        clientes_ws_local=0,
+        entorno_actual="desktop",
+        gamescope_activo=False,
+        juego_actual_id="",
+    )
     entorno_anterior = None
     entorno_actual = "desktop"
     juego_anterior = ""
@@ -5627,7 +5678,6 @@ async def bucle_principal():
 
             entorno_actual = "game" if (ids_actuales or gamescope_actual) else "desktop"
 
-
             # Se dispara si cambió el entorno O si acaba de cerrarse la sesión de gamescope
             if entorno_actual != entorno_anterior or (gamescope_anterior is True and not gamescope_actual):
                 entorno_anterior = entorno_actual
@@ -5658,8 +5708,6 @@ async def bucle_principal():
                             _ultimo_intento_inyect = ahora_iny
                             tareas_activas[tid] = asyncio.create_task(inyectar_target_oneshot(tid, ws_url))
 
-
-
             juego_actual = await asyncio.to_thread(detectar_appid_en_proc) if entorno_actual == "game" else ""
             await sincronizar_alertas(targets, gamescope_actual or (entorno_actual == "game"))
             if entorno_actual == "game":
@@ -5669,6 +5717,7 @@ async def bucle_principal():
             if juego_actual != juego_anterior:
                 juego_anterior = juego_actual
                 JUEGO_ACTUAL_ID = juego_actual
+                registrar_log_bridge("OK", f"Cambio juego/entorno: {juego_actual or 'ninguno'} ({entorno_actual})")
 
                 async def _aplicar_transicion_juego(_jid=juego_actual, _entorno=entorno_actual):
                     global JUEGO_ICONO_B64, _tactil_overlay_previo
@@ -5690,16 +5739,24 @@ async def bucle_principal():
 
                 asyncio.create_task(_aplicar_transicion_juego())
 
-
-
             for tid in list(tareas_activas.keys()):
                 if tid not in ids_actuales or tareas_activas[tid].done():
                     tareas_activas.pop(tid, None)
             TARGETS_INYECTADOS.intersection_update(ids_actuales)
 
+            actualizar_doctor_bridge(
+                cef_targets_activos=len(ids_actuales),
+                targets_inyectados=len(TARGETS_INYECTADOS),
+                clientes_ws_local=len(CLIENTES_WS_LOCAL),
+                entorno_actual=str(entorno_actual),
+                gamescope_activo=bool(gamescope_actual),
+                juego_actual_id=str(juego_actual or ""),
+            )
+
             gamescope_anterior = gamescope_actual
         except Exception as e:
             print(f"[ALLY-BRIDGE ERROR] {e}", flush=True)
+            registrar_log_bridge("ERROR", "Excepción en bucle_principal", str(e)[:160])
 
         await asyncio.sleep(0.2 if entorno_actual == "game" else 1.5)
 

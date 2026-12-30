@@ -106,7 +106,9 @@ sudo rm -f /etc/systemd/system/ally-native-control.service
 sudo rm -f /etc/systemd/system-sleep/ally-native-control
 sudo rm -f /usr/lib/systemd/system-sleep/ally-center 2>/dev/null || true
 sudo rm -rf /etc/ally-native-control
+sudo rm -f /usr/local/bin/ally-ctl
 sudo systemctl daemon-reload
+
 
 echo "[70%] $(msg 'Limpiando permisos y configuraciones...' 'Cleaning up permissions and configurations...')"
 sudo rm -f /etc/sudoers.d/ally-native-control

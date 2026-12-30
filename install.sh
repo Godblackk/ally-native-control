@@ -169,6 +169,10 @@ sudo cp "$PLASMOID_DIR/contents/scripts/ally_native_control.py" "$ALLY_SCRIPT"
 sudo chown root:root "$ALLY_SCRIPT"
 sudo chmod 755 "$ALLY_SCRIPT"
 
+sudo mkdir -p /usr/local/bin
+printf '#!/usr/bin/env bash\nexec /usr/bin/python3 %s "$@"\n' "$ALLY_SCRIPT" | sudo tee /usr/local/bin/ally-ctl >/dev/null
+sudo chmod 755 /usr/local/bin/ally-ctl
+
 if [ ! -f "$ALLY_CONFIG" ]; then
     echo '{"sync_modos": true, "bateria_80": true, "perfiles_modo": {"desktop": {}, "game": {}}, "perfiles_juego": {}}' | sudo tee "$ALLY_CONFIG" >/dev/null
 fi

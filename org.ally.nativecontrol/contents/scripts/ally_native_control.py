@@ -94,8 +94,9 @@ COMANDOS_VALIDOS = {
     "boot", "vibracion", "tactil", "ayuda", "set_juego_activo", "toggle_perfil_juego",
     "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui", "proteccion_termica",
     "sleep_timer", "forzar_cierre_juego", "modo_descarga", "reparar_hw",
-    "exportar_backup", "importar_backup"
+    "exportar_backup", "importar_backup", "doctor", "logs"
 }
+
 
 
 CLAVES_PERFIL = (
@@ -845,12 +846,15 @@ def cargar_estado_sistema():
     return datos
 
 
-def escribir_json_atomico(ruta, datos, modo=0o644):
+def escribir_json_atomico(ruta, datos, modo=0o644, compacto=False):
     global _CFG_CACHE, _CFG_MTIME_NS
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     tmp = f"{ruta}.tmp.{os.getpid()}"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(datos, f, indent=2)
+        if compacto:
+            json.dump(datos, f, separators=(",", ":"))
+        else:
+            json.dump(datos, f, indent=2)
     os.chmod(tmp, modo)
     os.replace(tmp, ruta)
     if ruta == CONFIG_SISTEMA and isinstance(datos, dict):
@@ -959,13 +963,18 @@ def leer_telemetrias_vivo_ram():
                     res["temp"] = int(f.read().strip()) // 1000
 
         # 4. CPU MHz y Uso %
+        global _CACHE_CPU_FREQ_PATHS
+        if "_CACHE_CPU_FREQ_PATHS" not in globals() or not _CACHE_CPU_FREQ_PATHS:
+            _CACHE_CPU_FREQ_PATHS = glob.glob("/sys/devices/system/cpu/cpufreq/policy[0-9]*/scaling_cur_freq")
+
         freqs = []
-        for cf in glob.glob("/sys/devices/system/cpu/cpufreq/policy[0-9]*/scaling_cur_freq"):
+        for cf in _CACHE_CPU_FREQ_PATHS:
             try:
                 with open(cf, "r") as f:
                     freqs.append(int(f.read().strip()))
             except Exception:
                 pass
+
         if freqs:
             res["cpu_mhz"] = (sum(freqs) // len(freqs)) // 1000
 
@@ -1092,7 +1101,7 @@ def volcar_estado_vivo_ram():
             }
             if datos == _ULTIMO_LIVE_STATE:
                 return
-            escribir_json_atomico(LIVE_STATE_RUN, datos, 0o644)
+            escribir_json_atomico(LIVE_STATE_RUN, datos, 0o644, compacto=True)
             _ULTIMO_LIVE_STATE = datos
         except Exception:
             pass
@@ -2587,6 +2596,115 @@ def _extraer_uid_peer(conn):
         return uid
     except Exception:
         return None
+
+
+_DAEMON_LOGS = collections.deque(maxlen=100) if "collections" in globals() else __import__("collections").deque(maxlen=100)
+
+def registrar_log_demonio(nivel, msg, detalle=""):
+    _DAEMON_LOGS.append({
+        "ts": time.time(),
+        "hora": time.strftime("%H:%M:%S"),
+        "servicio": "daemon-root",
+        "nivel": str(nivel).upper(),
+        "msg": str(msg),
+        "detalle": str(detalle),
+    })
+
+def _leer_doctor_bridge_peer():
+    uid_p = getattr(_CONTEXTO_PEER, "uid", None)
+    candidatos = []
+    if uid_p is not None and uid_p != 0:
+        candidatos.append(f"/run/user/{uid_p}/ally_steam_bridge_doctor.json")
+    candidatos.extend(sorted(glob.glob("/run/user/*/ally_steam_bridge_doctor.json")))
+    for ruta in candidatos:
+        try:
+            if os.path.exists(ruta):
+                with open(ruta, "r", encoding="utf-8") as f:
+                    return json.load(f)
+        except Exception:
+            pass
+    return None
+
+def ejecutar_doctor_sistema():
+    print("==================================================")
+    print(f"  {detectar_modelo().upper()} - DIAGNOSTICO (DOCTOR)")
+    print("==================================================")
+
+    # 1. Demonio Root y Socket
+    sock_ok = os.path.exists(SOCKET_PATH)
+    live_ok = os.path.exists(LIVE_STATE_RUN)
+    hist_ok = os.path.exists(HISTORY_60S_RUN)
+    cfg_ok = os.path.exists(CONFIG_SISTEMA)
+    print(f"\n[1] DEMONIO ROOT (PID {os.getpid()})")
+    print(f"  [{'OK' if sock_ok else 'ERROR'}] Socket Unix: {SOCKET_PATH}")
+    print(f"  [{'OK' if live_ok else 'ALERTA'}] Telemetria en vivo: {LIVE_STATE_RUN}")
+    print(f"  [{'OK' if hist_ok else 'ALERTA'}] Historial 60s: {HISTORY_60S_RUN}")
+    print(f"  [{'OK' if cfg_ok else 'ERROR'}] Configuracion: {CONFIG_SISTEMA}")
+    print(f"  [INFO] Modo: {MODO_ACTUAL} | Juego ID: {JUEGO_ACTIVO_ID or 'ninguno'} | Temp: {_ULTIMO_LIVE_STATE.get('temp', 0)} C")
+
+    # 2. Salud de Subsistemas Hardware
+    with _SALUD_LOCK:
+        s_tdp = HW_SALUD.get("tdp", "desconocido")
+        s_fan = HW_SALUD.get("fan", "desconocido")
+        s_rgb = HW_SALUD.get("rgb", "desconocido")
+    print("\n[2] HARDWARE / SYSFS")
+    print(f"  [{'OK' if s_tdp == 'ok' else 'ERROR'}] Control TDP / Perfil: {s_tdp}")
+    print(f"  [{'OK' if s_fan == 'ok' else 'ERROR'}] Curva Ventiladores: {s_fan}")
+    if soporta_rgb():
+        print(f"  [{'OK' if s_rgb == 'ok' else 'ALERTA'}] Iluminacion RGB: {s_rgb}")
+    else:
+        print("  [INFO] Iluminacion RGB: no soportado en este modelo")
+    print(f"  [{'ALERTA' if ALERTA_TERMICA_ACTIVA else 'OK'}] Proteccion termica: {'ACTIVA (>90C)' if ALERTA_TERMICA_ACTIVA else 'normal'}")
+
+    # 3. Puente Steam (ally-steam-bridge)
+    br = _leer_doctor_bridge_peer()
+    print("\n[3] PUENTE STEAM (ally-steam-bridge)")
+    if not br:
+        print("  [ALERTA] Sin datos recientes de ally-steam-bridge (servicio detenido o sin cambios aun)")
+    else:
+        age = max(0.0, time.time() - float(br.get("actualizado_ts", 0)))
+        t_act = br.get("cef_targets_activos", 0)
+        t_iny = br.get("targets_inyectados", 0)
+        ws_loc = br.get("clientes_ws_local", 0)
+        print(f"  [OK] PID Puente: {br.get('pid')} (actualizado hace {age:.1f}s)")
+        print(f"  [{'OK' if t_act > 0 else 'ALERTA'}] Targets CEF Steam: {t_act} activos | {t_iny} inyectados")
+        print(f"  [{'OK' if ws_loc > 0 else 'INFO'}] Clientes WebSocket QAM conectados: {ws_loc}")
+        print(f"  [INFO] Entorno puente: {br.get('entorno_actual')} | Gamescope: {br.get('gamescope_activo')}")
+
+    # 4. Widget KDE Plasma
+    plasmoid_dir = os.path.expanduser("~/.local/share/plasma/plasmoids/org.ally.nativecontrol")
+    if getattr(_CONTEXTO_PEER, "uid", None):
+        try:
+            import pwd
+            plasmoid_dir = os.path.join(pwd.getpwuid(_CONTEXTO_PEER.uid).pw_dir, ".local/share/plasma/plasmoids/org.ally.nativecontrol")
+        except Exception:
+            pass
+    print("\n[4] WIDGET KDE PLASMA")
+    print(f"  [{'OK' if os.path.isdir(plasmoid_dir) else 'ALERTA'}] Plasmoid instalado: {plasmoid_dir}")
+    print("==================================================")
+
+def ejecutar_logs_sistema(args_extra):
+    filtro = args_extra[0].lower() if args_extra else ""
+    eventos = list(_DAEMON_LOGS)
+    br = _leer_doctor_bridge_peer()
+    if br and isinstance(br.get("logs"), list):
+        eventos.extend(br["logs"])
+    eventos.sort(key=lambda x: float(x.get("ts", 0)))
+    if filtro in ("daemon", "root"):
+        eventos = [e for e in eventos if "daemon" in e.get("servicio", "")]
+    elif filtro in ("bridge", "steam"):
+        eventos = [e for e in eventos if "bridge" in e.get("servicio", "")]
+    elif filtro in ("error", "alerta"):
+        eventos = [e for e in eventos if e.get("nivel", "").lower() in ("error", "alerta")]
+
+    print(f"=== LOGS RECIENTES ALLY X ({len(eventos)} eventos) ===")
+    if not eventos:
+        print("  (Sin eventos registrados en memoria aun)")
+        return
+    for ev in eventos[-40:]:
+        print(f"[{ev.get('hora', '--:--:--')}] [{ev.get('servicio', '?')}] [{ev.get('nivel', 'INFO')}] {ev.get('msg', '')} {('-> ' + ev['detalle']) if ev.get('detalle') else ''}")
+
+
 def _validar_bloque_perfil_estricto(raw_dict, claves_permitidas, max_tdp_hw):
     if not isinstance(raw_dict, dict):
         return None
@@ -2859,10 +2977,10 @@ def bucle_telemetria_ram():
                     payload = {k: list(v) for k, v in _HIST_60S.items()}
                     payload["ram_total_gb"] = r_t
                     payload["vram_total_gb"] = v_t
-                    escribir_json_atomico(HISTORY_60S_RUN, payload, 0o644)
+                    escribir_json_atomico(HISTORY_60S_RUN, payload, 0o644, compacto=True)
                 except Exception:
                     pass
-        time.sleep(0.8)
+        time.sleep(1.0)
 
 
 
@@ -2883,6 +3001,7 @@ def iniciar_demonio():
     os.chown(SOCKET_PATH, 0, obtener_gid_socket())
     os.chmod(SOCKET_PATH, 0o660)
     srv.listen(16)
+    registrar_log_demonio("OK", "Demonio root iniciado y escuchando en socket Unix")
     srv.settimeout(1.0)
     signal.signal(signal.SIGTERM, lambda s, f: globals().update(DEMONIO_ACTIVO=False))
     signal.signal(signal.SIGINT, lambda s, f: globals().update(DEMONIO_ACTIVO=False))
@@ -3392,6 +3511,13 @@ def ejecutar_cli():
             sys.exit(0)
         sys.exit(0)
 
+    elif comando == "doctor":
+        ejecutar_doctor_sistema()
+        sys.exit(0)
+
+    elif comando == "logs":
+        ejecutar_logs_sistema(args)
+        sys.exit(0)
 
     else:
         print("Uso: ally_native_control.py [--modo desktop|game] <comando> [args]")
@@ -3401,7 +3527,7 @@ def ejecutar_cli():
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--daemon":
         iniciar_demonio()
-    elif os.geteuid() != 0 and (len(sys.argv) <= 1 or sys.argv[1] not in ("ayuda", "--help", "-h")):
+    elif os.geteuid() != 0 and (len(sys.argv) <= 1 or sys.argv[1] not in ("ayuda", "help", "--help", "-h")):
         cliente_socket(sys.argv[1:])
     else:
         with CMD_LOCK:
