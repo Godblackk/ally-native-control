@@ -2426,14 +2426,14 @@ PlasmoidItem {
             }
 
             function dibujarLinea(ctx, arr, w, h, minV, maxV, colorLinea, colorRelleno, punteada, etiquetaPunta) {
-                if (!arr || arr.length < 2) return
+                if (!arr || arr.length < 2) return null
                     let rango = (maxV - minV) > 0.1 ? (maxV - minV) : 1
                     let ultX = 0, ultY = 0
                     ctx.save()
                     ctx.beginPath()
                     if (punteada) ctx.setLineDash([4, 3])
                         for (let i = 0; i < arr.length; i++) {
-                            let x = (i / 59.0) * (w - 10) + 5
+                            let x = (i / 59.0) * (w - 8) + 4
                             let norm = Math.max(0, Math.min(1, (arr[i] - minV) / rango))
                             let y = h - 7 - norm * (h - 16)
                             if (i === 0) ctx.moveTo(x, y)
@@ -2444,49 +2444,72 @@ PlasmoidItem {
                         ctx.strokeStyle = colorLinea
                         ctx.lineWidth = 1.8
                         ctx.stroke()
+                        ctx.setLineDash([])
                         if (colorRelleno) {
                             ctx.lineTo(ultX, h)
-                            ctx.lineTo(5, h)
+                            ctx.lineTo(4, h)
                             ctx.closePath()
                             ctx.fillStyle = colorRelleno
                             ctx.fill()
                         }
 
-                        // Puntito y pastilla legible en el valor actual
-                        ctx.setLineDash([]);
-                        ctx.beginPath();
-                        ctx.arc(ultX, ultY, 3.2, 0, Math.PI * 2);
-                        ctx.fillStyle = colorLinea;
-                        ctx.fill();
-                        ctx.lineWidth = 1.2;
-                        ctx.strokeStyle = "#101316";
-                        ctx.stroke();
-                        if (etiquetaPunta) {
-                            ctx.font = "bold 9.5px sans-serif"
-                            let tw = ctx.measureText(etiquetaPunta).width
-                            let boxW = tw + 8
-                            let boxH = 14
-                            // Horizontal: a la derecha si cabe, a la izquierda si llega al borde
-                            let bx = (ultX + 6 + boxW <= w - 3) ? (ultX + 6) : (ultX - 6 - boxW)
-                            // Vertical: si está cerca del borde derecho, desplazar arriba/abajo de la línea para no pisarla
-                            let by = ultY - boxH / 2
-                            if (ultX + 6 + boxW > w - 3) {
-                                by = (ultY > h * 0.45) ? (ultY - boxH - 5) : (ultY + 6)
-                            }
-                            by = Math.max(2, Math.min(h - boxH - 2, by))
-
-                            ctx.beginPath()
-                            ctx.roundedRect(bx, by, boxW, boxH, 3, 3)
-                            ctx.fillStyle = "rgba(18, 21, 26, 0.92)"
-                            ctx.fill()
-                            ctx.lineWidth = 1
-                            ctx.strokeStyle = colorLinea
-                            ctx.stroke()
-
-                            ctx.fillStyle = colorLinea
-                            ctx.fillText(etiquetaPunta, bx + 4, by + 10.5)
-                        }
+                        // Puntito en el valor actual
+                        ctx.beginPath()
+                        ctx.arc(ultX, ultY, 2.7, 0, Math.PI * 2)
+                        ctx.fillStyle = colorLinea
+                        ctx.fill()
+                        ctx.lineWidth = 1.2
+                        ctx.strokeStyle = "#111116"
+                        ctx.stroke()
                         ctx.restore()
+
+                        if (!etiquetaPunta) return null
+                            return { x: ultX, y: ultY, texto: etiquetaPunta, color: colorLinea }
+            }
+
+            function dibujarPastilla(ctx, info, w, h, evitarY) {
+                if (!info) return -1
+                    ctx.save()
+                    ctx.font = "bold 9.5px sans-serif"
+                    let tw = ctx.measureText(info.texto).width
+                    let boxW = tw + 8
+                    let boxH = 14
+                    let bx = (info.x + 5 + boxW <= w - 2) ? (info.x + 5) : (info.x - 6 - boxW)
+                    let by = Math.max(2, Math.min(h - boxH - 2, info.y - boxH / 2))
+
+                    // Anti-solapamiento con separación limpia (boxH + 4)
+                    if (evitarY !== undefined && evitarY >= 0 && Math.abs(by - evitarY) < (boxH + 4)) {
+                        if (by <= evitarY) {
+                            by = Math.max(2, evitarY - boxH - 4)
+                            if (Math.abs(by - evitarY) < (boxH + 4)) by = Math.min(h - boxH - 2, evitarY + boxH + 4)
+                        } else {
+                            by = Math.min(h - boxH - 2, evitarY + boxH + 4)
+                            if (Math.abs(by - evitarY) < (boxH + 4)) by = Math.max(2, evitarY - boxH - 4)
+                        }
+                    }
+
+                    let r = 3
+                    ctx.beginPath()
+                    ctx.moveTo(bx + r, by)
+                    ctx.lineTo(bx + boxW - r, by)
+                    ctx.arcTo(bx + boxW, by, bx + boxW, by + r, r)
+                    ctx.lineTo(bx + boxW, by + boxH - r)
+                    ctx.arcTo(bx + boxW, by + boxH, bx + boxW - r, by + boxH, r)
+                    ctx.lineTo(bx + r, by + boxH)
+                    ctx.arcTo(bx, by + boxH, bx, by + boxH - r, r)
+                    ctx.lineTo(bx, by + r)
+                    ctx.arcTo(bx, by, bx + r, by, r)
+                    ctx.closePath()
+                    ctx.fillStyle = "rgba(18, 22, 28, 0.95)"
+                    ctx.fill()
+                    ctx.lineWidth = 1
+                    ctx.strokeStyle = info.color
+                    ctx.stroke()
+
+                    ctx.fillStyle = info.color
+                    ctx.fillText(info.texto, bx + 4, by + 10.5)
+                    ctx.restore()
+                    return by
             }
             ColumnLayout {
                 anchors.fill: parent
@@ -2641,6 +2664,10 @@ PlasmoidItem {
                     color: Qt.rgba(0, 0, 0, 0.28)
                     Canvas {
                         id: canvasGrafica2
+                        property real dynMinW: 0
+                        property real dynMaxW: 15
+                        property bool dynInit: false
+
                         anchors.fill: parent
                         onVisibleChanged: if (visible) requestPaint()
                         onWidthChanged: if (width > 0) requestPaint()
@@ -2649,14 +2676,74 @@ PlasmoidItem {
                             let ctx = getContext("2d")
                             ctx.clearRect(0, 0, width, height)
                             if (root.graficaVista === 0) {
-                                let maxApu = root.histWatts.length > 0 ? Math.max.apply(null, root.histWatts) : 0;
-                                let maxBat = root.histBatWatts.length > 0 ? Math.max.apply(null, root.histBatWatts) : 0;
-                                let maxW = Math.max((root.maxTdpHw || 30) + 12, maxApu + 2, maxBat + 2);
-                                if (root.histBatWatts.length > 0 && (root.histBatWatts[root.histBatWatts.length - 1] > 0 || !root.acConectado)) {
-                                    ventanaGraficas60s.dibujarLinea(ctx, root.histBatWatts, width, height, 0, maxW, root.acConectado ? "#38bdf8" : "#facc15", "", true, "");
+                                // 1. Reunir datos activos para el encuadre (APU + Descarga de batería)
+                                let datos = []
+                                for (let i = 0; i < root.histWatts.length; i++) {
+                                    if (root.histWatts[i] > 0) datos.push(root.histWatts[i])
                                 }
-                                let v = root.histWatts.length > 0 ? (root.histWatts[root.histWatts.length - 1] + "W") : "";
-                                ventanaGraficas60s.dibujarLinea(ctx, root.histWatts, width, height, 0, maxW, "#22c55e", "rgba(34, 197, 94, 0.18)", false, v);
+                                if (!root.acConectado) {
+                                    for (let j = 0; j < root.histBatWatts.length; j++) {
+                                        if (root.histBatWatts[j] > 0) datos.push(root.histBatWatts[j])
+                                    }
+                                }
+
+                                let minW = 0
+                                let maxW = 15
+
+                                if (datos.length > 0) {
+                                    // 2. Percentil 5 y Percentil 95 para ignorar picos aislados de 1-2 segundos
+                                    datos.sort(function(a, b) { return a - b })
+                                    let p5 = datos[Math.floor(datos.length * 0.05)]
+                                    let p95 = datos[Math.floor(datos.length * 0.95)]
+
+                                    // 3. Ventana mínima de 6W y 15% de aire arriba/abajo
+                                    let rango = Math.max(p95 - p5, 6.0)
+                                    let centro = (p95 + p5) / 2.0
+                                    let objMin = Math.max(0, centro - (rango * 0.575))
+                                    let objMax = objMin + (rango * 1.15)
+
+                                    // 4. Inicializar sin salto la primera vez, luego aplicar inercia suave
+                                    if (!canvasGrafica2.dynInit) {
+                                        canvasGrafica2.dynMinW = objMin
+                                        canvasGrafica2.dynMaxW = objMax
+                                        canvasGrafica2.dynInit = true
+                                    } else {
+                                        let velMax = (objMax > canvasGrafica2.dynMaxW) ? 0.35 : 0.08
+                                        let velMin = (objMin < canvasGrafica2.dynMinW) ? 0.35 : 0.08
+                                        canvasGrafica2.dynMaxW += (objMax - canvasGrafica2.dynMaxW) * velMax
+                                        canvasGrafica2.dynMinW += (objMin - canvasGrafica2.dynMinW) * velMin
+                                    }
+
+                                    minW = canvasGrafica2.dynMinW
+                                    maxW = canvasGrafica2.dynMaxW
+                                }
+                                // 5. Dibujar ambas líneas primero y ambas pastillas al frente al final
+                                let pBat = null
+                                if (root.histBatWatts.length > 0 && (root.histBatWatts[root.histBatWatts.length - 1] > 0 || !root.acConectado)) {
+                                    let valBat = root.histBatWatts[root.histBatWatts.length - 1]
+                                    let vBat = (valBat > 0) ? ((root.acConectado ? "+" : "-") + valBat + "W") : ""
+                                    pBat = ventanaGraficas60s.dibujarLinea(ctx, root.histBatWatts, width, height, minW, maxW, root.acConectado ? "#38bdf8" : "#facc15", "", true, vBat)
+                                }
+                                let pApu = null
+                                if (root.histWatts.length > 0) {
+                                    let v = root.histWatts[root.histWatts.length - 1] + "W"
+                                    pApu = ventanaGraficas60s.dibujarLinea(ctx, root.histWatts, width, height, minW, maxW, "#22c55e", "rgba(34, 197, 94, 0.18)", false, v)
+                                }
+
+                                // Dibujar pastillas siempre por encima de las líneas y ordenadas verticalmente
+                                if (pBat && pApu) {
+                                    if (pBat.y <= pApu.y) {
+                                        let y1 = ventanaGraficas60s.dibujarPastilla(ctx, pBat, width, height, -1)
+                                        ventanaGraficas60s.dibujarPastilla(ctx, pApu, width, height, y1)
+                                    } else {
+                                        let y1 = ventanaGraficas60s.dibujarPastilla(ctx, pApu, width, height, -1)
+                                        ventanaGraficas60s.dibujarPastilla(ctx, pBat, width, height, y1)
+                                    }
+                                } else if (pBat) {
+                                    ventanaGraficas60s.dibujarPastilla(ctx, pBat, width, height, -1)
+                                } else if (pApu) {
+                                    ventanaGraficas60s.dibujarPastilla(ctx, pApu, width, height, -1)
+                                }
                             } else if (root.graficaVista === 1) {
                                 let v = root.histCpuUso.length > 0 ? (root.histCpuUso[root.histCpuUso.length - 1] + "%") : ""
                                 ventanaGraficas60s.dibujarLinea(ctx, root.histCpuUso, width, height, 0, 100, "#38bdf8", "rgba(56, 189, 248, 0.18)", false, v)

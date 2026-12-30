@@ -1515,6 +1515,7 @@ try {
                         <span style="color: #8b929a;"><span id="ally-tel-tiempo-lbl">${t("remaining")}:</span> <strong id="ally-tel-bat-tiempo" style="color: #66c0f4;">AC</strong></span>
                     </div>
                 </div>
+
                 <div id="ally-graf60-popover" style="display: none; position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 950; background: rgba(18, 22, 28, 0.98); border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 10px; padding: 10px; box-shadow: 0 10px 26px rgba(0,0,0,0.85);">
                     <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 8px;">
                         <span style="display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.22); color: #cbd5e1; font-size: 9px; font-weight: 800; flex-shrink: 0;">LB</span>
@@ -1539,6 +1540,7 @@ try {
                         <svg id="ally-g60-svg2" viewBox="0 0 300 64" preserveAspectRatio="none" style="width: 100%; height: 100%; display: block;"></svg>
                     </div>
                 </div>
+
             </div>
             <div id="ally-reboot-notice" style="display: none; background: rgba(245, 176, 65, 0.12); border: 1px solid #f5b041; border-radius: 8px; padding: 14px 12px; text-align: center; color: #fff; margin-top: 4px;">
                 <div style="font-size: 20px; margin-bottom: 4px;">🔄</div>
@@ -3549,79 +3551,102 @@ try {
         const pct = max > min ? ((val - min) * 100) / (max - min) : 0;
         sl.style.background = `linear-gradient(to right, #66c0f4 0%, #66c0f4 ${pct}%, #2a475e ${pct}%, #2a475e 100%)`;
     }
-     /////////////////////////////////////////////////////////////
-    //--- MOTOR DE NAVEGACION CON MANDO (ESTILO STEAM NATIVO) ---
-    //////////////////////////////////////////////////////////////
-
-    window.__allyNavActivo = false;
-    window.__allyResetFocoGlobal = function() {
-        if (hwHayReparacionEnCurso()) return;
-        if (typeof __allyDetenerHold === "function") __allyDetenerHold();
-        __allySubcardActiva = null;
-        hwMenuAbierto = false;
-        hwSubSeleccionado = "";
-        window.__allyNavActivo = false;
-        window.__allyEstabaEnUltimoSteam = false;
-        window.__allyEditandoGrafica = false;
-        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover", "ally-dl-accion-menu", "ally-hw-popover", "ally-graf60-popover"].forEach(id => {
-            const m = document.getElementById(id);
-            if (m) m.style.display = "none";
-        });
-        if (window.__allyWsLocal && window.__allyWsLocal.readyState === 1) {
-            window.__allyWsLocal.send(JSON.stringify({ cmd: "graficas_qam", abierto: false }));
-        }
-        const sec = document.getElementById("ally-center-qam-section");
-        if (sec) sec.classList.remove("ally-gp-active");
-        if (typeof __allyLimpiarFoco === "function") __allyLimpiarFoco();
-    };
-
+    //-- GRAFICAS --
     window.__allyGraf60Vista = 0;
     window.__allyGraf60Data = null;
+    window.__allyDynMinW = 0;
+    window.__allyDynMaxW = 15;
+    window.__allyDynInit = false;
 
-    function __allySvgCurva(svgId, arr, minV, maxV, color, fillRgba, etiqueta, punteada, arr2, maxV2, color2) {
+    function __allySvgPastilla(info, W, H, evitarY) {
+        if (!info) return { html: "", by: -1 };
+        const bw = Math.max(28, info.texto.length * 6.2 + 8), bh = 14;
+        let bx = (info.x + 5 + bw <= W - 2) ? (info.x + 5) : (info.x - 6 - bw);
+        let by = Math.max(2, Math.min(H - bh - 2, info.y - bh / 2));
+
+        if (evitarY !== undefined && evitarY >= 0 && Math.abs(by - evitarY) < (bh + 4)) {
+            if (by <= evitarY) {
+                by = Math.max(2, evitarY - bh - 4);
+                if (Math.abs(by - evitarY) < (bh + 4)) by = Math.min(H - bh - 2, evitarY + bh + 4);
+            } else {
+                by = Math.min(H - bh - 2, evitarY + bh + 4);
+                if (Math.abs(by - evitarY) < (bh + 4)) by = Math.max(2, evitarY - bh - 4);
+            }
+        }
+
+        let hPastilla = `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh}" rx="3" fill="rgba(18,22,28,0.95)" stroke="${info.color}" stroke-width="1"/>`;
+        hPastilla += `<text x="${(bx + 4).toFixed(1)}" y="${(by + 10.5).toFixed(1)}" fill="${info.color}" font-size="9.5" font-weight="700" font-family="sans-serif">${info.texto}</text>`;
+        return { html: hPastilla, by: by };
+    }
+
+    function __allySvgCurva(svgId, arr, minV, maxV, color, fillRgba, etiqueta, punteada, arr2, minV2, maxV2, color2, etiqueta2) {
         const svg = document.getElementById(svgId);
         if (!svg) return;
         if (!arr || arr.length < 2) { svg.innerHTML = ""; return; }
         const W = 300, H = 64;
         const rango = (maxV - minV) > 0.1 ? (maxV - minV) : 1;
-        let pts = [], ultX = 0, ultY = 0;
+        const pts = [];
+        let uX = 0, uY = 0;
         for (let i = 0; i < arr.length; i++) {
-            const x = (i / 59.0) * (W - 10) + 5;
+            const x = (i / 59.0) * (W - 8) + 4;
             const norm = Math.max(0, Math.min(1, (arr[i] - minV) / rango));
             const y = H - 7 - norm * (H - 16);
             pts.push(x.toFixed(1) + "," + y.toFixed(1));
-            ultX = x; ultY = y;
+            uX = x;
+            uY = y;
         }
+
         let html = "";
-        if (fillRgba) {
-            html += '<polygon points="5,' + H + ' ' + pts.join(" ") + ' ' + ultX.toFixed(1) + ',' + H + '" fill="' + fillRgba + '"/>';
-        }
-        html += '<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + color + '" stroke-width="1.8" ' + (punteada ? 'stroke-dasharray="4,3"' : '') + '/>';
+        let info2 = null;
+
         if (arr2 && arr2.length >= 2) {
-            const r2 = maxV2 > 0.1 ? maxV2 : 1;
-            let pts2 = [], uX2 = 0, uY2 = 0;
+            const rMin2 = (minV2 !== undefined && minV2 !== null) ? minV2 : 0;
+            const rMax2 = (maxV2 !== undefined && maxV2 !== null) ? maxV2 : 1;
+            const r2 = (rMax2 - rMin2) > 0.1 ? (rMax2 - rMin2) : 1;
+            const pts2 = [];
+            let uX2 = 0, uY2 = 0;
             for (let i = 0; i < arr2.length; i++) {
-                const x = (i / 59.0) * (W - 10) + 5;
-                const norm = Math.max(0, Math.min(1, arr2[i] / r2));
+                const x = (i / 59.0) * (W - 8) + 4;
+                const norm = Math.max(0, Math.min(1, (arr2[i] - rMin2) / r2));
                 const y = H - 7 - norm * (H - 16);
                 pts2.push(x.toFixed(1) + "," + y.toFixed(1));
-                uX2 = x; uY2 = y;
+                uX2 = x;
+                uY2 = y;
             }
-            html += '<polyline points="' + pts2.join(" ") + '" fill="none" stroke="' + color2 + '" stroke-width="1.5" stroke-dasharray="4,3"/>';
-            html += '<circle cx="' + uX2.toFixed(1) + '" cy="' + uY2.toFixed(1) + '" r="2.8" fill="' + color2 + '"/>';
+            html += `<polyline points="${pts2.join(" ")}" fill="none" stroke="${color2}" stroke-width="1.8" stroke-dasharray="4,3"/>`;
+            html += `<circle cx="${uX2.toFixed(1)}" cy="${uY2.toFixed(1)}" r="2.7" fill="${color2}" stroke="#111116" stroke-width="1.2"/>`;
+            if (etiqueta2) {
+                info2 = { x: uX2, y: uY2, texto: etiqueta2, color: color2 };
+            }
         }
-        if (etiqueta) {
-            html += '<circle cx="' + ultX.toFixed(1) + '" cy="' + ultY.toFixed(1) + '" r="3.2" fill="' + color + '" stroke="#12161c" stroke-width="1.2"/>';
-            const bw = Math.max(30, etiqueta.length * 6.2 + 8), bh = 14;
-            let bx = (ultX + 6 + bw <= W - 3) ? (ultX + 6) : (ultX - 6 - bw);
-            let by = ultY - bh / 2;
-            if (ultX + 6 + bw > W - 3) by = (ultY > H * 0.45) ? (ultY - bh - 5) : (ultY + 6);
-            by = Math.max(2, Math.min(H - bh - 2, by));
-            html += '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh + '" rx="3" fill="rgba(18,21,26,0.94)" stroke="' + color + '" stroke-width="1"/>';
-            html += '<text x="' + (bx + 4).toFixed(1) + '" y="' + (by + 10.5).toFixed(1) + '" fill="' + color + '" font-size="9.5" font-weight="700" font-family="sans-serif">' + etiqueta + '</text>';
+
+        if (fillRgba) {
+            html += `<polygon points="4,${H} ${pts.join(" ")} ${uX.toFixed(1)},${H}" fill="${fillRgba}"/>`;
         }
+        html += `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="1.8" ${punteada ? 'stroke-dasharray="4,3"' : ''}/>`;
+        html += `<circle cx="${uX.toFixed(1)}" cy="${uY.toFixed(1)}" r="2.7" fill="${color}" stroke="#111116" stroke-width="1.2"/>`;
+
+        const info1 = etiqueta ? { x: uX, y: uY, texto: etiqueta, color: color } : null;
+
+        if (info1 && info2) {
+            if (info2.y <= info1.y) {
+                const p2 = __allySvgPastilla(info2, W, H, -1);
+                const p1 = __allySvgPastilla(info1, W, H, p2.by);
+                html += p2.html + p1.html;
+            } else {
+                const p1 = __allySvgPastilla(info1, W, H, -1);
+                const p2 = __allySvgPastilla(info2, W, H, p1.by);
+                html += p1.html + p2.html;
+            }
+        } else if (info2) {
+            html += __allySvgPastilla(info2, W, H, -1).html;
+        } else if (info1) {
+            html += __allySvgPastilla(info1, W, H, -1).html;
+        }
+
         svg.innerHTML = html;
     }
+
 
     function __allyStatsArr(arr) {
         if (!arr || !arr.length) return { min: 0, max: 0, act: 0 };
@@ -3640,24 +3665,67 @@ try {
         if (!l1 || !l2) return;
         const tMin = t("graph_min") || "Mín", tMax = t("graph_max") || "Máx";
         if (v === 0) {
+            try {
             const s1 = __allyStatsArr(h.temp), s2 = __allyStatsArr(h.watts), sb = __allyStatsArr(h.bat_watts);
             l1.style.color = "#fb7185";
-            l1.textContent = (t("graph_temp_apu") || "Temp APU") + ": " + s1.act + " °C";
+            l1.textContent = (t("graph_temp_apu") || "Temp APU") + ": " + s1.act + "°C";
             m1.textContent = tMin + " " + s1.min + "° · " + tMax + " " + s1.max + "°";
             __allySvgCurva("ally-g60-svg1", h.temp, 30, 95, "#fb7185", "rgba(251,113,133,0.18)", s1.act + "°", false);
 
             l2.style.color = "#22c55e";
-            const cargando = Boolean(estado.ac_conectado);
+            const cargando = Boolean(typeof estado !== "undefined" && estado && estado.ac_conectado);
             const colorBat = cargando ? "#38bdf8" : "#facc15";
             const signoBat = cargando ? "+" : "-";
+            const fSizeBat = cargando ? "8.5px" : "9px";
             const batHtml = (sb.act > 0)
-                ? (` <span style="color: #64748b;">|</span> <span style="color: ${colorBat}; font-size: ${cargando ? '8.5px' : '9px'};">${t("graph_bat_short") || "Bat"}: ${signoBat}${sb.act} W</span>`)
+                ? `<span style="color:#64748b;"> | </span><span style="color:${colorBat}; font-size:${fSizeBat};">${t("graph_bat_short") || "Bat"}: ${signoBat}${sb.act} W</span>`
                 : "";
-            l2.innerHTML = `${t("graph_power_apu") || "Consumo APU"}: ${s2.act} W${batHtml}`;
+            l2.innerHTML = (t("graph_power_apu") || "Consumo APU") + `: ${s2.act} W${batHtml}`;
             m2.textContent = tMin + " " + s2.min + "W · " + tMax + " " + s2.max + "W";
-            const maxW = Math.max((estado.tdp_max || 30) + 12, s2.max + 2, sb.max + 2);
-            __allySvgCurva("ally-g60-svg2", h.watts, 0, maxW, "#22c55e", "rgba(34,197,94,0.18)", s2.act + "W", false,
-                           (sb.act > 0 || !cargando) ? h.bat_watts : null, maxW, colorBat);
+
+            const datos = [];
+            if (h.watts) {
+                for (let i = 0; i < h.watts.length; i++) {
+                if (h.watts[i] > 0) datos.push(h.watts[i]);
+                }
+            }
+            if (!cargando && h.bat_watts) {
+                for (let j = 0; j < h.bat_watts.length; j++) {
+                if (h.bat_watts[j] > 0) datos.push(h.bat_watts[j]);
+                }
+            }
+
+            let minW = 0, maxW = 15;
+            if (datos.length > 0) {
+                datos.sort(function(a, b) { return a - b; });
+                const p5 = datos[Math.floor(datos.length * 0.05)];
+                const p95 = datos[Math.floor(datos.length * 0.95)];
+                const rango = Math.max(p95 - p5, 6.0);
+                const centro = (p95 + p5) / 2.0;
+                const objMin = Math.max(0, centro - (rango * 0.575));
+                const objMax = objMin + (rango * 1.15);
+
+                if (!window.__allyDynInit) {
+                window.__allyDynMinW = objMin;
+                window.__allyDynMaxW = objMax;
+                window.__allyDynInit = true;
+                } else {
+                const velMax = (objMax > window.__allyDynMaxW) ? 0.35 : 0.08;
+                const velMin = (objMin < window.__allyDynMinW) ? 0.35 : 0.08;
+                window.__allyDynMaxW += (objMax - window.__allyDynMaxW) * velMax;
+                window.__allyDynMinW += (objMin - window.__allyDynMinW) * velMin;
+                }
+                minW = window.__allyDynMinW;
+                maxW = window.__allyDynMaxW;
+            }
+
+            const arrBat = (sb.act > 0 || !cargando) ? h.bat_watts : null;
+            const etiqBat = (arrBat && sb.act > 0) ? (signoBat + sb.act + "W") : "";
+            __allySvgCurva("ally-g60-svg2", h.watts, minW, maxW, "#22c55e", "rgba(34,197,94,0.18)", s2.act + "W", false, arrBat, minW, maxW, colorBat, etiqBat);
+            } catch (err) {
+                l2.style.color = "#ef4444";
+                l2.textContent = "ERR: " + (err && err.message ? err.message : err);
+            }
         } else if (v === 1) {
             const s1 = __allyStatsArr(h.gpu_uso), s2 = __allyStatsArr(h.cpu_uso);
             l1.style.color = "#a855f7";
@@ -3751,6 +3819,31 @@ try {
         }, true);
     }
 
+     /////////////////////////////////////////////////////////////
+    //--- MOTOR DE NAVEGACION CON MANDO (ESTILO STEAM NATIVO) ---
+    //////////////////////////////////////////////////////////////
+
+    window.__allyNavActivo = false;
+    window.__allyResetFocoGlobal = function() {
+        if (hwHayReparacionEnCurso()) return;
+        if (typeof __allyDetenerHold === "function") __allyDetenerHold();
+        __allySubcardActiva = null;
+        hwMenuAbierto = false;
+        hwSubSeleccionado = "";
+        window.__allyNavActivo = false;
+        window.__allyEstabaEnUltimoSteam = false;
+        window.__allyEditandoGrafica = false;
+        ["ally-perfil-menu", "ally-fan-modo-menu", "ally-curva-vista-menu", "ally-sleep-popover", "ally-dl-accion-menu", "ally-hw-popover", "ally-graf60-popover"].forEach(id => {
+            const m = document.getElementById(id);
+            if (m) m.style.display = "none";
+        });
+        if (window.__allyWsLocal && window.__allyWsLocal.readyState === 1) {
+            window.__allyWsLocal.send(JSON.stringify({ cmd: "graficas_qam", abierto: false }));
+        }
+        const sec = document.getElementById("ally-center-qam-section");
+        if (sec) sec.classList.remove("ally-gp-active");
+        if (typeof __allyLimpiarFoco === "function") __allyLimpiarFoco();
+    };
 
     let __allySubcardActiva = null;
     let __allyHoldTimer = null;
