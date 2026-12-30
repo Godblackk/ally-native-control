@@ -2601,14 +2601,19 @@ def _extraer_uid_peer(conn):
 _DAEMON_LOGS = collections.deque(maxlen=100) if "collections" in globals() else __import__("collections").deque(maxlen=100)
 
 def registrar_log_demonio(nivel, msg, detalle=""):
+    nivel_up = str(nivel).upper()
     _DAEMON_LOGS.append({
         "ts": time.time(),
         "hora": time.strftime("%H:%M:%S"),
         "servicio": "daemon-root",
-        "nivel": str(nivel).upper(),
+        "nivel": nivel_up,
         "msg": str(msg),
         "detalle": str(detalle),
     })
+    if nivel_up in ("OK", "INFO", "WARN", "ERROR"):
+        extra = f" | {detalle}" if detalle else ""
+        print(f"[{nivel_up}] {msg}{extra}", flush=True)
+
 
 def _leer_doctor_bridge_peer():
     uid_p = getattr(_CONTEXTO_PEER, "uid", None)
@@ -3058,19 +3063,32 @@ def iniciar_demonio():
         if os.path.exists(SOCKET_PATH):
             try:
                 os.unlink(SOCKET_PATH)
-            except Exception:
-                pass
+            except Exception as e:
+                registrar_log_demonio("WARN", f"No se pudo borrar socket al salir: {e}")
         if MODO_DESCARGA_ACTIVO:
-            desactivar_modo_descarga(restaurar=False)
+            try:
+                desactivar_modo_descarga(restaurar=False)
+            except Exception as e:
+                registrar_log_demonio("ERROR", f"Fallo al desactivar modo descarga al salir: {e}")
         try:
-            if CMD_LOCK.acquire(timeout=1.5):
-                try:
-                    preparar_hardware_suspension()
-                finally:
-                    CMD_LOCK.release()
-        except Exception:
-            pass
-
+            estado = subprocess.run(
+                ["systemctl", "is-system-running"],
+                capture_output=True,
+                text=True,
+                timeout=1.0
+            ).stdout.strip()
+            if estado != "stopping":
+                if CMD_LOCK.acquire(timeout=1.5):
+                    try:
+                        preparar_hardware_suspension()
+                    finally:
+                        CMD_LOCK.release()
+                else:
+                    registrar_log_demonio("WARN", "Timeout esperando CMD_LOCK al cerrar demonio")
+            else:
+                registrar_log_demonio("INFO", "Apagado/reinicio del sistema detectado; omitiendo reset de hardware")
+        except Exception as e:
+            registrar_log_demonio("ERROR", f"Error en limpieza final del demonio: {e}")
 
 
 def cliente_socket(argv):
