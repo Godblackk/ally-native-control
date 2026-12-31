@@ -748,6 +748,12 @@ try {
     let sleepEsperado = null;
     let sleepConfirmadoTs = 0;
     let sleepMaxTimer = null;
+    let autoAcAplicando = false;
+    let autoAcEsperado = null;
+    let autoAcConfirmadoTs = 0;
+    let autoAcMaxTimer = null;
+
+
 
     function iniciarTransicionSleep(esperado) {
         sleepAplicando = true;
@@ -763,6 +769,19 @@ try {
         actualizarUI();
     }
 
+    function iniciarTransicionAutoAc(esperado) {
+        autoAcAplicando = true;
+        autoAcEsperado = esperado;
+        autoAcConfirmadoTs = 0;
+        if (autoAcMaxTimer) clearTimeout(autoAcMaxTimer);
+        autoAcMaxTimer = setTimeout(() => {
+            autoAcAplicando = false;
+            autoAcEsperado = null;
+            autoAcConfirmadoTs = 0;
+            actualizarUI();
+        }, 8000);
+        actualizarUI();
+    }
 
     let desactivandoDescargaActivo = false;
     let desactivandoDescargaTimer = null;
@@ -828,6 +847,7 @@ try {
         vib_activa: true,
         vib_pct: 100,
         sync_modos: true,
+        auto_ac_bat: false,
         sonido_ui: true,
         proteccion_termica: true,
         alerta_termica_activa: false,
@@ -1022,9 +1042,10 @@ try {
         }
         const cmdsPermitidosEnDescarga = new Set([
             "estado", "sfx", "js_err", "modo_descarga",
-            "bateria", "proteccion_termica", "sync_modos", "sonido_ui",
+            "bateria", "proteccion_termica", "sync_modos", "auto_ac_bat", "sonido_ui",
             "vibracion", "viaje", "tactil"
         ]);
+
         if (obj && obj.cmd && estado.modo_descarga && !cmdsPermitidosEnDescarga.has(obj.cmd)) {
             iniciarBloqueoDesactivandoDescarga();
         }
@@ -1207,7 +1228,8 @@ try {
                     outline-offset: 1px !important;
                     box-shadow: none !important;
                 }
-                #ally-center-qam-section #ally-btn-sync-modos.ally-gp-focus {
+                #ally-center-qam-section #ally-btn-sync-modos.ally-gp-focus,
+                #ally-center-qam-section #ally-tel-ac.ally-gp-focus {
                     background: #c0392b !important;
                     color: #ffffff !important;
                     border-color: #ff6b6b !important;
@@ -1465,7 +1487,8 @@ try {
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px;">
                     <button id="ally-btn-sync-modos" style="display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 135px; height: 26px; padding: 3px 8px; box-sizing: border-box; border-radius: 6px; border: 1px solid #f5b041; background: rgba(245, 176, 65, 0.14); color: #f5b041; font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🔗 ${t("sync_on")}</button>
-                    <span id="ally-tel-ac" style="display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; height: 26px; padding: 3px 7px; box-sizing: border-box; border-radius: 6px; border: 1px solid #58d68d; background: rgba(88, 214, 141, 0.14); color: #58d68d; font-size: 10.5px; font-weight: 700; white-space: nowrap;">🔌 AC • 80%</span>
+                    <button id="ally-tel-ac" style="display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; width: 68px; min-width: 68px; height: 26px; padding: 3px 6px; box-sizing: border-box; border-radius: 6px; border: 1px solid #66c0f4; background: rgba(102, 192, 244, 0.16); color: #58d68d; font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap;">🔌 80%</button>
+
                 </div>
             </div>
             <div style="background: #1b2838; border-radius: 6px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; position: relative;">
@@ -2430,11 +2453,22 @@ try {
         };
 
         box.querySelector("#ally-btn-sync-modos").onclick = () => {
-            if (estado.modo_descarga) return;
+            if (estado.modo_descarga || estado.juego_perfil_activo || aplicandoPerfilJuego || cerrandoJuegoActivo) return;
             estado.sync_modos = !(estado.sync_modos !== false);
             actualizarUI();
             enviarComando({ cmd: "sync_modos", val: estado.sync_modos ? "1" : "0" });
         };
+
+        const btnAutoAc = box.querySelector("#ally-tel-ac");
+        if (btnAutoAc) {
+            btnAutoAc.onclick = () => {
+            if (autoAcAplicando || estado.modo_descarga || estado.juego_perfil_activo || aplicandoPerfilJuego || cerrandoJuegoActivo) return;
+            const nuevoVal = !(estado.auto_ac_bat === true);
+            iniciarTransicionAutoAc(nuevoVal);
+            enviarComando({ cmd: "auto_ac_bat", val: nuevoVal ? "1" : "0" });
+            reproducirSfx("ok");
+            };
+        }
 
         const btnSfx = box.querySelector("#ally-btn-sfx-mute");
         if (btnSfx) {
@@ -2635,7 +2669,7 @@ try {
             }
             window.__allyNavActivo = true;
             box.classList.add("ally-gp-active");
-            const selAll = "#ally-tel-card, #ally-btn-sync-modos, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-viaje, #ally-row-vincular, #ally-row-tactil, #ally-row-descarga, #ally-row-dl-susp, #ally-row-rgb-activa, #ally-row-vib-activa, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-dl-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
+            const selAll = "#ally-btn-sync-modos, #ally-tel-ac, #ally-perfil-badge, #ally-row-fan-modo, .ally-perfil-opt, .ally-fan-modo-opt, #ally-row-manual, #ally-row-tdp-boost, #ally-row-boost, #ally-row-bat80, #ally-row-viaje, #ally-row-vincular, #ally-row-tactil, #ally-row-descarga, #ally-row-dl-susp, #ally-row-rgb-activa, #ally-row-vib-activa, #ally-row-smt, #ally-row-gpu-manual, #ally-row-curva-vista, .ally-curva-vista-opt, .ally-dl-opt, .ally-rgb-swatch, button, input[type='range'], [data-subcard='1']";
             const el = ev.target.closest(selAll);
             const sub = ev.target.closest("[data-subcard='1']");
             if (el && el !== sub && __allyEsEditable(el)) {
@@ -2683,7 +2717,7 @@ try {
         const btnGameToggle = box.querySelector("#ally-wrap-game-toggle");
         if (btnGameToggle) {
             btnGameToggle.onclick = () => {
-                if (aplicandoPerfilJuego) return;
+                if (aplicandoPerfilJuego || autoAcAplicando || cerrandoJuegoActivo) return;
                 if (!estado.juego_activo_id) return;
                 const nuevoAct = !estado.juego_perfil_activo;
                 estado.juego_perfil_activo = nuevoAct;
@@ -2705,7 +2739,7 @@ try {
         const btnGameDel = box.querySelector("#ally-btn-game-del");
         if (btnGameDel) {
             btnGameDel.onclick = () => {
-                if (aplicandoPerfilJuego) return;
+                if (aplicandoPerfilJuego || autoAcAplicando || cerrandoJuegoActivo) return;
                 if (!estado.juego_activo_id) return;
                 estado.juego_perfil_activo = false;
                 estado.juego_tiene_perfil = false;
@@ -2756,6 +2790,8 @@ try {
         const bloquearUI = !sockOk || incomp;
         const rebootBox = sec.querySelector("#ally-reboot-notice");
         const btnSyncEl = sec.querySelector("#ally-btn-sync-modos");
+        const btnAutoAcEl = sec.querySelector("#ally-tel-ac");
+
 
         if (rebootBox) {
             rebootBox.style.display = bloquearUI ? "block" : "none";
@@ -2783,6 +2819,7 @@ try {
         }
         [
             btnSyncEl,
+            btnAutoAcEl,
             sec.querySelector("#ally-btn-sfx-mute"),
             sec.querySelector("#ally-btn-prot"),
             sec.querySelector("#ally-btn-sleep")
@@ -2951,7 +2988,7 @@ try {
             btnSync.style.borderColor = sOn ? "#66c0f4" : "#f5b041";
             btnSync.style.background = sOn ? "rgba(102, 192, 244, 0.18)" : "rgba(245, 176, 65, 0.16)";
             btnSync.style.color = sOn ? "#66c0f4" : "#f5b041";
-            const blqSync = perfilJuegoOn || !!estado.modo_descarga;
+            const blqSync = perfilJuegoOn || !!estado.modo_descarga || aplicandoPerfilJuego || cerrandoJuegoActivo || autoAcAplicando;
             btnSync.style.opacity = blqSync ? "0.4" : "1";
             btnSync.style.pointerEvents = blqSync ? "none" : "auto";
         }
@@ -3096,17 +3133,43 @@ try {
         if (fanGpuEl) fanGpuEl.textContent = `G: ${estado.gpu_rpm ?? 0}`;
         const acEl = sec.querySelector("#ally-tel-ac");
         const pctBat = estado.bat_pct ?? 100;
-        if (estado.ac_conectado) {
-            acEl.textContent = `🔌 AC · ${pctBat}%`;
-            acEl.style.background = "rgba(88, 214, 141, 0.18)";
-            acEl.style.borderColor = "#58d68d";
-            acEl.style.color = "#58d68d";
-        } else {
-            acEl.textContent = `🔋 BAT · ${pctBat}%`;
-            acEl.style.background = "rgba(245, 176, 65, 0.18)";
-            acEl.style.borderColor = "#f5b041";
-            acEl.style.color = "#f5b041";
+        if (acEl) {
+            const enJuegoPerfil = Boolean(estado.juego_perfil_activo);
+            const autoOn = Boolean(estado.auto_ac_bat);
+            if (autoAcAplicando && autoAcEsperado !== null && autoOn === autoAcEsperado && !autoAcConfirmadoTs) {
+                autoAcConfirmadoTs = Date.now();
+                if (autoAcMaxTimer) clearTimeout(autoAcMaxTimer);
+                    autoAcMaxTimer = setTimeout(() => {
+                    autoAcAplicando = false;
+                    autoAcEsperado = null;
+                    autoAcConfirmadoTs = 0;
+                    actualizarUI();
+                }, 1000);
+            }
+
+            const autoVisual = (autoAcAplicando && autoAcEsperado !== null) ? autoAcEsperado : autoOn;
+            const blqAc = enJuegoPerfil || !!estado.modo_descarga || autoAcAplicando || aplicandoPerfilJuego || cerrandoJuegoActivo;
+
+
+            if (enJuegoPerfil) {
+                acEl.textContent = "🎮 " + pctBat + "%";
+                acEl.style.borderColor = "#a855f7";
+                acEl.style.background = "rgba(168, 85, 247, 0.18)";
+                acEl.style.color = "#d8b4fe";
+            } else {
+                if (autoAcAplicando) {
+                acEl.innerHTML = `<span class="ally-spin-hourglass">⏳</span> ${pctBat}%`;
+                } else {
+                acEl.textContent = (estado.ac_conectado ? "🔌 " : "🔋 ") + pctBat + "%";
+                }
+                acEl.style.borderColor = autoVisual ? "#f5b041" : "#66c0f4";
+                acEl.style.background = autoVisual ? "rgba(245, 176, 65, 0.16)" : "rgba(102, 192, 244, 0.16)";
+                acEl.style.color = estado.ac_conectado ? "#58d68d" : "#f5b041";
+            }
+            acEl.style.opacity = (enJuegoPerfil || !!estado.modo_descarga || aplicandoPerfilJuego || cerrandoJuegoActivo) ? "0.6" : (autoAcAplicando ? "0.75" : "1");
+            acEl.style.pointerEvents = blqAc ? "none" : "auto";
         }
+
         const batLbl = sec.querySelector("#ally-tel-bat-lbl");
         const batWattsEl = sec.querySelector("#ally-tel-bat-watts");
         const tiempoLbl = sec.querySelector("#ally-tel-tiempo-lbl");
@@ -3481,7 +3544,7 @@ try {
             } else {
                 gameBar.classList.remove("ally-game-bar-applying");
             }
-            const barActiva = hayJuego || cerrandoJuegoActivo;
+            const barActiva = (hayJuego || cerrandoJuegoActivo) && !autoAcAplicando;
             gameBar.style.opacity = barActiva ? "1" : "0.45";
             gameBar.style.pointerEvents = barActiva ? "auto" : "none";
             gameBar.style.borderColor = "rgba(255,255,255,0.08)";
@@ -3522,23 +3585,27 @@ try {
 
             const btnTog = sec.querySelector("#ally-btn-game-toggle");
             if (btnTog) {
-                btnTog.style.pointerEvents = "auto";
+                btnTog.style.pointerEvents = autoAcAplicando ? "none" : "auto";
+                btnTog.style.opacity = autoAcAplicando ? "0.55" : "1";
                 btnTog.style.background = perfilJuegoOn ? "#66c0f4" : "#3d5a73";
                 btnTog.style.color = perfilJuegoOn ? "#0e141b" : "#dbeafe";
                 if (cerrandoJuegoActivo) {
                     btnTog.style.pointerEvents = "none";
                     btnTog.innerHTML = `<span class="ally-spinner"></span>${t("closing")}`;
                 } else if (aplicandoPerfilJuego) {
+                    btnTog.style.pointerEvents = "none";
                     btnTog.innerHTML = `<span class="ally-spinner"></span>${t("applying") || "Aplicando..."}`;
                 } else {
                     btnTog.textContent = perfilJuegoOn ? "ON" : "OFF";
                 }
             }
+
             const btnDel = sec.querySelector("#ally-btn-game-del");
             if (btnDel) {
+                const blqDel = aplicandoPerfilJuego || autoAcAplicando;
                 btnDel.style.display = (hayJuego && estado.juego_tiene_perfil) ? "inline-block" : "none";
-                btnDel.style.pointerEvents = aplicandoPerfilJuego ? "none" : "auto";
-                btnDel.style.opacity = aplicandoPerfilJuego ? "0.45" : "1";
+                btnDel.style.pointerEvents = blqDel ? "none" : "auto";
+                btnDel.style.opacity = blqDel ? "0.45" : "1";
             }
         }
     }
@@ -3912,6 +3979,8 @@ try {
         const btnSync = document.getElementById("ally-btn-sync-modos");
         if (grpQuick && __allyEsEditable(grpQuick)) items.push(grpQuick);
         if (btnSync && __allyEsEditable(btnSync)) items.push(btnSync);
+        const btnAutoAc = document.getElementById("ally-tel-ac");
+        if (btnAutoAc && __allyEsEditable(btnAutoAc)) items.push(btnAutoAc);
         const btnHwAlerta = document.getElementById("ally-btn-hw-alerta");
         if (btnHwAlerta && __allyEsEditable(btnHwAlerta)) items.push(btnHwAlerta);
         const gameBar = document.getElementById("ally-game-bar");
@@ -4014,8 +4083,9 @@ try {
         const grpQuick = document.getElementById("ally-grp-quick");
         const telCard = document.getElementById("ally-tel-card");
         const gameBar = document.getElementById("ally-game-bar");
+        const btnAutoAc = document.getElementById("ally-tel-ac");
+        const prim = items.find(el => el !== btnSync && el !== btnAutoAc && el !== grpQuick && el !== gameBar) || items.at(0);
 
-        const prim = items.find(el => el !== btnSync && el !== grpQuick && el !== gameBar) || items.at(0);
         if (prim) __allyEnfocarElemento(prim); else __allyLimpiarFoco();
     }
 
@@ -4443,7 +4513,7 @@ try {
                         break;
                     }
                     const grpQuick = document.getElementById("ally-grp-quick");
-                    if (cand.id === "ally-btn-sync-modos" && grpQuick && __allyEsEditable(grpQuick)) {
+                    if ((cand.id === "ally-btn-sync-modos" || cand.id === "ally-tel-ac") && grpQuick && __allyEsEditable(grpQuick)) {
                         __allyEnfocarElemento(grpQuick);
                     } else {
                         __allyEnfocarElemento(cand);
@@ -4458,14 +4528,14 @@ try {
 
         if (accion === "DOWN") {
             const tCardDn = document.getElementById("ally-tel-card");
-            if (act && (act.id === "ally-grp-quick" || act.id === "ally-btn-sync-modos") && tCardDn && __allyEsEditable(tCardDn)) {
+            if (act && (act.id === "ally-grp-quick" || act.id === "ally-btn-sync-modos" || act.id === "ally-tel-ac") && tCardDn && __allyEsEditable(tCardDn)) {
                 __allyEnfocarElemento(tCardDn);
                 reproducirSfx("nav");
                 return;
             }
             if (act && act.id === "ally-tel-card") {
                 const gBarDn = document.getElementById("ally-game-bar");
-                const destDn = (gBarDn && __allyEsEditable(gBarDn)) ? gBarDn : (items.find(e => e.id !== "ally-grp-quick" && e.id !== "ally-btn-sync-modos") || items.at(0));
+                const destDn = (gBarDn && __allyEsEditable(gBarDn)) ? gBarDn : (items.find(e => e.id !== "ally-grp-quick" && e.id !== "ally-btn-sync-modos" && e.id !== "ally-tel-ac") || items.at(0));
                 if (destDn) {
                     __allyEnfocarElemento(destDn);
                     reproducirSfx("nav");
@@ -4657,11 +4727,16 @@ try {
             } else {
                 const prevDlModo = estado.modo_descarga;
                 const prevDlAcc = estado.descarga_accion_fin;
+                const prevAutoAc = estado.auto_ac_bat;
                 Object.assign(estado, nuevo);
+                if (autoAcAplicando && autoAcEsperado !== null && Boolean(nuevo.auto_ac_bat) !== autoAcEsperado) {
+                    estado.auto_ac_bat = prevAutoAc;
+                }
                 if (Date.now() < (window.__allyDlAccionLock || 0) && window.__allyDlAccionValor) {
                     estado.descarga_accion_fin = window.__allyDlAccionValor;
                 }
             }
+
             finalizarBloqueoAplicando();
             actualizarUI();
 
@@ -4919,6 +4994,8 @@ async def procesar_comando_bridge(payload, responder_fn):
         await ejecutar_ally_async(cmd_args)
     elif cmd == "sync_modos":
         await ejecutar_ally_async(["sync_modos", str(payload.get("val", "1"))], modo="game")
+    elif cmd == "auto_ac_bat":
+        await ejecutar_ally_async(["auto_ac_bat", str(payload.get("val", "1"))], modo="game")
     elif cmd == "sonido_ui":
         await ejecutar_ally_async(["sonido_ui", str(payload.get("val", "1"))], modo="game")
     elif cmd == "proteccion_termica":

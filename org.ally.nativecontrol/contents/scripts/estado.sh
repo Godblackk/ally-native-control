@@ -221,6 +221,7 @@ fi
 # 8. Estado persistente desde /etc/ally-native-control.json
 extra_json=""
 prot_default=', "proteccion_termica": true'
+auto_ac_default=', "auto_ac_bat": false'
 if [ -r /etc/ally-native-control.json ]; then
     json_raw=$(</etc/ally-native-control.json)
     json_raw="${json_raw//$'\n'/}"
@@ -232,8 +233,12 @@ if [ -r /etc/ally-native-control.json ]; then
         case "$inner" in
             *'"proteccion_termica":'*) prot_default="" ;;
         esac
+        case "$inner" in
+            *'"auto_ac_bat":'*) auto_ac_default="" ;;
+        esac
     fi
 fi
+
 
 alerta_json=', "alerta_termica_activa": false'
 [ -e /run/ally-native-control/alerta_termica ] && alerta_json=', "alerta_termica_activa": true'
@@ -289,7 +294,7 @@ if [ -n "$BAT_DIR" ] && [ -r "$bat_path" ]; then
     [ "$bat_val" -le 85 ] 2>/dev/null && bat_json=', "bateria_80": true' || bat_json=', "bateria_80": false'
 fi
 
-sleep_dl_json=', "sleep_activo": false, "sleep_restante_seg": 0, "modo_descarga": false, "modo_viaje": false, "descarga_accion_fin": "suspend", "hw_tdp": "ok", "hw_fan": "ok", "hw_rgb": "ok", "hw_incompatible": false'
+sleep_dl_json="${auto_ac_default}"', "juego_perfil_activo": false, "sleep_activo": false, "sleep_restante_seg": 0, "modo_descarga": false, "modo_viaje": false, "descarga_accion_fin": "suspend", "hw_tdp": "ok", "hw_fan": "ok", "hw_rgb": "ok", "hw_incompatible": false'
 
 printf '{"modelo": "%s", "soporta_rgb": %s, "soporta_vib": %s, "cpu_mhz": %d, "gpu_mhz": %d, "cpu_uso": %d, "gpu_uso": %d, "cpu_rpm": %d, "gpu_rpm": %d, "temp": %d, "watts": "%s", "ac_conectado": %s, "bat_pct": %d, "bat_watts": "%s", "bat_tiempo": "%s", "gpu_min_mhz": %d, "gpu_max_mhz": %d%s%s%s%s%s%s%s%s%s, "daemon_ok": %s, "socket_ok": %s}\n' \
     "$modelo" "$soporta_rgb" "$soporta_vib" "$cpu_mhz" "$gpu_mhz" "$cpu_uso" "$gpu_uso" "$cpu_rpm" "$gpu_rpm" "$temp" "$watts" "$ac_conectado" "$bat_pct" "$bat_watts" "$bat_tiempo" "$gpu_min_mhz" "$gpu_max_mhz" \

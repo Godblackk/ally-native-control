@@ -90,13 +90,12 @@ def aplicar_hardware_async():
 COMANDOS_VALIDOS = {
     "estado", "perfil", "tdp", "boost", "bateria", "viaje", "smt", "gpu",
     "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan",
-    "rgb", "rgb_live", "rgb_tick", "sync_modos", "aplicar_modo",
+    "rgb", "rgb_live", "rgb_tick", "sync_modos", "auto_ac_bat", "aplicar_modo",
     "boot", "vibracion", "tactil", "ayuda", "set_juego_activo", "toggle_perfil_juego",
     "borrar_perfil_juego", "limpiar_huerfanos", "sonido_ui", "proteccion_termica",
     "sleep_timer", "forzar_cierre_juego", "modo_descarga", "reparar_hw",
     "exportar_backup", "importar_backup", "doctor", "logs"
 }
-
 
 
 CLAVES_PERFIL = (
@@ -843,7 +842,31 @@ def cargar_estado_sistema():
         datos["perfiles_modo"]["game"] = {}
     if not isinstance(datos.get("perfiles_juego"), dict):
         datos["perfiles_juego"] = {}
+    if not isinstance(datos.get("auto_ac_bat"), bool):
+        datos["auto_ac_bat"] = False
+
+    if not isinstance(datos.get("perfiles_energia_idle"), dict):
+        datos["perfiles_energia_idle"] = {}
+    for m_key in ("desktop", "game"):
+        if not isinstance(datos["perfiles_energia_idle"].get(m_key), dict):
+            datos["perfiles_energia_idle"][m_key] = {}
+        base_m = {k: copy.deepcopy(datos["perfiles_modo"][m_key][k]) for k in CLAVES_PERFIL if k in datos["perfiles_modo"][m_key]}
+        if not base_m:
+            base_m = {k: copy.deepcopy(datos[k]) for k in CLAVES_PERFIL if k in datos}
+        if not isinstance(datos["perfiles_energia_idle"][m_key].get("ac"), dict) or not datos["perfiles_energia_idle"][m_key]["ac"]:
+            datos["perfiles_energia_idle"][m_key]["ac"] = copy.deepcopy(base_m)
+        if not isinstance(datos["perfiles_energia_idle"][m_key].get("bateria"), dict) or not datos["perfiles_energia_idle"][m_key]["bateria"]:
+            bat_def = copy.deepcopy(base_m)
+            if bat_def:
+                bat_def["tdp"] = 12
+                bat_def["tdp_manual"] = True
+                bat_def["tdp_boost"] = False
+                bat_def["perfil"] = 0
+                bat_def["boost"] = False
+            datos["perfiles_energia_idle"][m_key]["bateria"] = bat_def
+
     return datos
+
 
 
 def escribir_json_atomico(ruta, datos, modo=0o644, compacto=False):
@@ -1044,6 +1067,8 @@ def volcar_estado_vivo_ram():
                         max_tdp_hw = max(30, min(65, vm))
 
             datos = {
+                "auto_ac_bat": bool(st_global.get("auto_ac_bat", False)),
+                "juego_perfil_activo": bool(obtener_perfil_juego_activo(st_global) is not None),
                 "sleep_activo": bool(SLEEP_FIN_MONOTONIC is not None and restante > 0),
                 "sleep_restante_seg": restante,
                 "sleep_accion": SLEEP_ACCION_FIN if (SLEEP_FIN_MONOTONIC is not None and restante > 0) else "suspend",
@@ -1205,13 +1230,30 @@ def guardar_estado_sistema(clave, valor):
     estado = cargar_estado_sistema()
     pj_activo = obtener_perfil_juego_activo(estado)
 
-    # Si hay un perfil de juego activo en modo game, aislar escritura solo a ese juego
+    # Prioridad 1: Perfil de juego activo en modo game
     if pj_activo is not None and clave in CLAVES_JUEGO:
         pj_activo[clave] = valor
         pj_activo["ultimo_uso"] = int(time.time())
         escribir_json_atomico(CONFIG_SISTEMA, estado)
+        volcar_estado_vivo_ram()
         return
 
+    # Prioridad 2: Auto AC/Batería activo (sin perfil de juego aplicado)
+    if estado.get("auto_ac_bat", False) and clave in CLAVES_PERFIL:
+        rama = "ac" if cargador_conectado() else "bateria"
+        idle = estado["perfiles_energia_idle"]
+        estado[clave] = valor
+        if estado.get("sync_modos", False):
+            idle["desktop"][rama][clave] = valor
+            idle["game"][rama][clave] = valor
+        else:
+            t = "game" if MODO_ACTUAL == "game" else "desktop"
+            idle[t][rama][clave] = valor
+        escribir_json_atomico(CONFIG_SISTEMA, estado)
+        volcar_estado_vivo_ram()
+        return
+
+    # Prioridad 3: Perfiles por modo tradicionales (Auto AC/Bat desactivado)
     perfiles = estado["perfiles_modo"]
     if estado.get("sync_modos", True):
         estado[clave] = valor
@@ -1226,6 +1268,8 @@ def guardar_estado_sistema(clave, valor):
             estado[clave] = valor
 
     escribir_json_atomico(CONFIG_SISTEMA, estado)
+    volcar_estado_vivo_ram()
+
 
 MODOS_HW_AURA = {
     "fijo": 0x00,
@@ -1552,10 +1596,17 @@ def validar_argumentos_cli(argv):
         return False, "Falta comando"
     return True, ""
 
+
 def resolver_config_efectiva(est=None):
     if est is None:
         est = cargar_estado_sistema()
-    base = dict(est if est.get("sync_modos", True) else est["perfiles_modo"].get(MODO_ACTUAL, est))
+    t = "game" if MODO_ACTUAL == "game" else "desktop"
+    if est.get("auto_ac_bat", False):
+        rama = "ac" if cargador_conectado() else "bateria"
+        fuente_base = est.get("perfiles_energia_idle", {}).get(t, {}).get(rama, {})
+        base = dict(fuente_base if fuente_base else est)
+    else:
+        base = dict(est if est.get("sync_modos", True) else est["perfiles_modo"].get(t, est))
     base["tactil"] = True
     for k in CLAVES_PERFIL:
         if k not in base and k in est:
@@ -1568,6 +1619,7 @@ def resolver_config_efectiva(est=None):
     elif JUEGO_ACTIVO_ID and TACTIL_JUEGO_RAM is not None:
         base["tactil"] = bool(TACTIL_JUEGO_RAM)
     return base
+
 
 
 
@@ -2251,6 +2303,10 @@ def vigilar_hardware():
     _prev_firma_mem = ""
     _prev_live_tuple = None
     _prev_ac_vigilancia = None
+    _ac_candidato = None
+    _ac_debounce_seg = 0.0
+    _ultimo_cambio_ac_mono = 0.0
+
 
     while DEMONIO_ACTIVO:
         t_wall_antes = time.time()
@@ -2383,8 +2439,32 @@ def vigilar_hardware():
             else:
                 est = _cache_cfg_data
 
-            st = resolver_config_efectiva(est)
             ac_actual = cargador_conectado()
+            if _prev_ac_vigilancia is None:
+                _prev_ac_vigilancia = ac_actual
+                _ac_candidato = ac_actual
+                _ac_debounce_seg = 0.0
+            elif ac_actual != _prev_ac_vigilancia:
+                if est.get("auto_ac_bat", False) and obtener_perfil_juego_activo(est) is None:
+                    if ac_actual != _ac_candidato:
+                        _ac_candidato = ac_actual
+                        _ac_debounce_seg = intervalo_tick
+                    else:
+                        _ac_debounce_seg += intervalo_tick
+                    if _ac_debounce_seg < 4.0 or (time.monotonic() - _ultimo_cambio_ac_mono) < 8.0:
+                        ac_actual = _prev_ac_vigilancia
+                    else:
+                        _ac_debounce_seg = 0.0
+                        _ultimo_cambio_ac_mono = time.monotonic()
+                else:
+                    _ac_candidato = ac_actual
+                    _ac_debounce_seg = 0.0
+            else:
+                _ac_candidato = ac_actual
+                _ac_debounce_seg = 0.0
+
+            st = resolver_config_efectiva(est)
+
             if MODO_VIAJE_ACTIVO:
                 if ac_actual:
                     _VIAJE_DESCONECTADO_CONTEO = 0
@@ -2529,6 +2609,7 @@ def vigilar_hardware():
 
             if necesita_restaurar and (time.monotonic() - ULTIMA_ACCION_MANUAL >= GRACIA_MANUAL_SEG):
                 restaurar_boot()
+                volcar_estado_vivo_ram()
 
         except Exception:
             pass
@@ -2771,13 +2852,13 @@ def _validar_bloque_perfil_estricto(raw_dict, claves_permitidas, max_tdp_hw):
 def sanitizar_respaldo(raw_data, max_tdp_hw=30):
     if not isinstance(raw_data, dict):
         return None
-    claves_raiz_conocidas = set(CLAVES_PERFIL) | {"sync_modos", "perfiles_modo", "perfiles_juego", "proteccion_termica", "sonido_ui", "mangohud_nivel"}
+    claves_raiz_conocidas = set(CLAVES_PERFIL) | {"sync_modos", "auto_ac_bat", "perfiles_modo", "perfiles_energia_idle", "perfiles_juego", "proteccion_termica", "sonido_ui", "mangohud_nivel"}
     if not any(k in claves_raiz_conocidas for k in raw_data.keys()):
         return None
     limpio = _validar_bloque_perfil_estricto(raw_data, CLAVES_PERFIL, max_tdp_hw)
     if limpio is None:
         return None
-    for k_bool in ("sync_modos", "proteccion_termica", "sonido_ui"):
+    for k_bool in ("sync_modos", "auto_ac_bat", "proteccion_termica", "sonido_ui"):
         if k_bool in raw_data:
             if not isinstance(raw_data[k_bool], bool):
                 return None
@@ -2798,6 +2879,23 @@ def sanitizar_respaldo(raw_data, max_tdp_hw=30):
         limpio["perfiles_modo"] = {"desktop": pm_desk, "game": pm_game}
     else:
         limpio["perfiles_modo"] = {"desktop": {}, "game": {}}
+
+    pei = raw_data.get("perfiles_energia_idle")
+    if pei is not None:
+        if not isinstance(pei, dict):
+            return None
+        pei_limpio = {}
+        for m_key in ("desktop", "game"):
+            sub_m = pei.get(m_key, {})
+            if not isinstance(sub_m, dict):
+                return None
+            b_ac = _validar_bloque_perfil_estricto(sub_m.get("ac", {}), CLAVES_PERFIL, max_tdp_hw)
+            b_bat = _validar_bloque_perfil_estricto(sub_m.get("bateria", {}), CLAVES_PERFIL, max_tdp_hw)
+            if b_ac is None or b_bat is None:
+                return None
+            pei_limpio[m_key] = {"ac": b_ac, "bateria": b_bat}
+        limpio["perfiles_energia_idle"] = pei_limpio
+
     pj_raw = raw_data.get("perfiles_juego")
     pj_limpio = {}
     if pj_raw is not None:
@@ -3157,7 +3255,7 @@ def ejecutar_cli():
         sys.exit(0)
 
     if ALERTA_TERMICA_ACTIVA:
-        if comando == "sync_modos":
+        if comando in ("sync_modos", "auto_ac_bat"):
             cancelar_alerta_termica(restaurar=True)
         elif comando in ("aplicar_modo", "set_juego_activo", "toggle_perfil_juego", "borrar_perfil_juego"):
             cancelar_alerta_termica(restaurar=False)
@@ -3165,7 +3263,7 @@ def ejecutar_cli():
             cancelar_alerta_termica(restaurar=False, esperar_enfriamiento=True)
 
     if MODO_DESCARGA_ACTIVO:
-        if comando == "sync_modos":
+        if comando in ("sync_modos", "auto_ac_bat"):
             sys.exit(0)
         elif comando in ("tdp", "perfil", "boost", "gpu", "guardar_curva", "auto", "ambos", "cpu_fan", "gpu_fan", "rgb", "rgb_live", "smt", "bateria", "viaje"):
             desactivar_modo_descarga(restaurar=True)
@@ -3216,6 +3314,7 @@ def ejecutar_cli():
                 atenuar_backlight_aviso_25()
             volcar_estado_vivo_ram()
         sys.exit(0)
+
     elif comando == "sync_modos" and args:
         activo = args.pop(0) == "1"
         est = cargar_estado_sistema()
@@ -3232,10 +3331,42 @@ def ejecutar_cli():
             est["perfiles_modo"][origen] = dict(maestro)
             est["perfiles_modo"][destino] = dict(maestro)
             est.update(maestro)
+            if isinstance(est.get("perfiles_energia_idle"), dict) and origen in est["perfiles_energia_idle"]:
+                est["perfiles_energia_idle"][destino] = copy.deepcopy(est["perfiles_energia_idle"][origen])
+                if est.get("auto_ac_bat", False):
+                    rama_act = "ac" if cargador_conectado() else "bateria"
+                    est.update(est["perfiles_energia_idle"][origen].get(rama_act, {}))
         escribir_json_atomico(CONFIG_SISTEMA, est)
         if activo:
             restaurar_boot()
+        volcar_estado_vivo_ram()
         sys.exit(0)
+    elif comando == "auto_ac_bat" and args:
+        activo = args.pop(0) == "1"
+        est = cargar_estado_sistema()
+        pj = obtener_perfil_juego_activo(est)
+        if pj is not None:
+            sys.exit(0)
+        est["auto_ac_bat"] = activo
+        origen = "game" if MODO_ACTUAL == "game" else "desktop"
+        destino = "desktop" if origen == "game" else "game"
+        if activo:
+            if est.get("sync_modos", False):
+                est["perfiles_energia_idle"][destino] = copy.deepcopy(est["perfiles_energia_idle"][origen])
+            rama_act = "ac" if cargador_conectado() else "bateria"
+            p_idle = (est.get("perfiles_energia_idle") or {}).get(origen, {}).get(rama_act, {})
+            if p_idle:
+                est.update(p_idle)
+        else:
+            p_modo = (est.get("perfiles_modo") or {}).get(origen, {})
+            if p_modo:
+                est.update(p_modo)
+        escribir_json_atomico(CONFIG_SISTEMA, est)
+        restaurar_boot()
+        volcar_estado_vivo_ram()
+        sys.exit(0)
+
+
     elif comando == "sonido_ui" and args:
         est = cargar_estado_sistema()
         est["sonido_ui"] = (args.pop(0) == "1")
@@ -3250,13 +3381,21 @@ def ejecutar_cli():
             if MODO_DESCARGA_ACTIVO:
                 desactivar_modo_descarga(restaurar=False)
         est = cargar_estado_sistema()
-        if not est.get("sync_modos", True):
+        if est.get("auto_ac_bat", False):
+            rama_act = "ac" if cargador_conectado() else "bateria"
+            p = est.get("perfiles_energia_idle", {}).get(objetivo, {}).get(rama_act, {})
+            if p:
+                est.update(p)
+                escribir_json_atomico(CONFIG_SISTEMA, est)
+        elif not est.get("sync_modos", True):
             p = est["perfiles_modo"].get(objetivo, {})
             if p:
                 est.update(p)
                 escribir_json_atomico(CONFIG_SISTEMA, est)
         restaurar_boot()
+        volcar_estado_vivo_ram()
         sys.exit(0)
+
     elif comando == "perfil" and args:
         ajustar_perfil(args.pop(0))
         sys.exit(0)
@@ -3325,7 +3464,7 @@ def ejecutar_cli():
     elif comando == "rgb_tick":
         if soporta_rgb() and not MODO_DESCARGA_ACTIVO:
             est = cargar_estado_sistema()
-            st = est if est.get("sync_modos", True) else est["perfiles_modo"].get(MODO_ACTUAL, est)
+            st = resolver_config_efectiva(est)
             m = st.get("rgb_modo", "fijo")
             br = int(st.get("rgb_brillo", 80))
             if m in ("bateria", "temp", "hora") and br > 0:
@@ -3418,6 +3557,7 @@ def ejecutar_cli():
                     JUEGO_ACTIVO_ID = None
             escribir_json_atomico(CONFIG_SISTEMA, est)
             aplicar_hardware_async()
+            volcar_estado_vivo_ram()
         sys.exit(0)
 
     elif comando == "borrar_perfil_juego" and args:
@@ -3430,6 +3570,7 @@ def ejecutar_cli():
                 if JUEGO_ACTIVO_ID == app_id:
                     JUEGO_ACTIVO_ID = None
                 aplicar_hardware_async()
+                volcar_estado_vivo_ram()
         sys.exit(0)
 
     elif comando == "limpiar_huerfanos" and args:

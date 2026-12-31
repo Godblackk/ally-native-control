@@ -44,6 +44,8 @@ PlasmoidItem {
     property string apuWatts: "0.0"
     property bool bloqueadoSync: false
     property bool syncModos: true
+    property bool autoAcBat: false
+    property bool bloqueadoAutoAc: false
     property bool soportaVib: true
     property bool vibActiva: true
     property int vibPct: 100
@@ -383,7 +385,7 @@ PlasmoidItem {
                 root.apuWatts = "0.0"
                 return true
             }
-            if (info.sync_modos === false && info.perfiles_modo && info.perfiles_modo.desktop) {
+            if (info.sync_modos === false && !info.auto_ac_bat && info.perfiles_modo && info.perfiles_modo.desktop) {
                 Object.assign(info, info.perfiles_modo.desktop)
             }
             if (info.modelo) root.tituloConsola = info.modelo
@@ -434,6 +436,7 @@ PlasmoidItem {
                 if (info.rgb_brillo !== undefined) root.rgbBrillo = info.rgb_brillo
                 if (info.rgb_vel !== undefined) root.rgbVel = info.rgb_vel
                 if (info.sync_modos !== undefined) root.syncModos = info.sync_modos
+                if (info.auto_ac_bat !== undefined && !root.bloqueadoAutoAc) root.autoAcBat = Boolean(info.auto_ac_bat)
                 if (info.smt !== undefined) root.smtActivo = info.smt
                 if (info.gpu_manual !== undefined) root.gpuManual = info.gpu_manual
                 if (info.gpu_max !== undefined) root.gpuMaxMhz = info.gpu_max
@@ -609,7 +612,7 @@ PlasmoidItem {
                     PlasmaComponents.Label {
                         id: lblSyncModos
                         anchors.centerIn: parent
-                        text: root.syncModos ? t("sync_on") : t("per_mode")
+                        text: root.syncModos ? ("🔗 " + t("sync_on")) : ("🔒 " + t("per_mode"))
                         font.pointSize: 7.5
                         font.bold: true
                         color: root.syncModos ? "#66c0f4" : "#f5b041"
@@ -642,8 +645,11 @@ PlasmoidItem {
                     radius: 5
                     implicitWidth: lblAcBat.implicitWidth + 14
                     implicitHeight: 20
-                    color: root.acConectado ? Qt.rgba(88/255, 214/255, 141/255, 0.18) : Qt.rgba(245/255, 176/255, 65/255, 0.18)
-                    border.color: root.acConectado ? "#58d68d" : "#f5b041"
+                    opacity: root.bloqueadoAutoAc ? 0.75 : 1.0
+                    color: root.autoAcBat
+                    ? Qt.rgba(245/255, 176/255, 65/255, 0.16)
+                    : Qt.rgba(56/255, 189/255, 248/255, 0.16)
+                    border.color: root.autoAcBat ? "#f5b041" : "#38bdf8"
                     border.width: 1
                     PlasmaComponents.Label {
                         id: lblAcBat
@@ -652,6 +658,26 @@ PlasmoidItem {
                         font.pointSize: 7.5
                         font.bold: true
                         color: root.acConectado ? "#58d68d" : "#f5b041"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: root.bloqueadoAutoAc ? Qt.BusyCursor : Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.bloqueadoAutoAc) return
+                                root.autoAcBat = !root.autoAcBat
+                                root.bloqueadoAutoAc = true
+                                ejecutarComando("auto_ac_bat " + (root.autoAcBat ? "1" : "0"))
+                                timerRefrescoAutoAc.restart()
+                        }
+                    }
+                    Timer {
+                        id: timerRefrescoAutoAc
+                        interval: 2500
+                        repeat: false
+                        onTriggered: {
+                            root.bloqueadoAutoAc = false
+                            ejecutarComando("estado")
+                        }
                     }
                 }
                 Rectangle {
