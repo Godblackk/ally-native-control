@@ -176,7 +176,8 @@
   * **Boost de CPU:** Activación y desactivación instantánea del *CPU Turbo Boost*.
   * **Control de Multi-Hilo (SMT):** Activación y desactivación en caliente de los hilos lógicos de la CPU (*Simultaneous Multithreading*) para optimizar juegos sensibles a latencia o ahorrar energía.
   * **Frecuencia Máxima de GPU (iGPU):** Modo automático o límite manual de reloj máximo de la gráfica integrada (`pp_od_clk_voltage`, de 800 MHz a 2700 MHz en pasos de 100 MHz) tanto en Escritorio como en Modo Juego.
-  * **Sincronización Inteligente (`Sincronizado` / `Por Modo`):** Sincroniza en tiempo real los perfiles de energía, TDP, GPU, SMT, ventiladores y RGB entre Escritorio y Modo Juego, o conserva ajustes independientes para cada entorno.
+  * **Sincronización Inteligente (`🔗 Sync` / `🔒 Por Modo`):** Sincroniza en tiempo real los perfiles de energía, TDP, GPU, SMT, ventiladores y RGB entre Escritorio y Modo Juego (**borde azul unificado**), o conserva ajustes independientes para cada entorno (**borde amarillo separado**).
+  * **Perfiles Automáticos AC / Batería (`🔌 AC` / `🔋 BAT`):** Separa automáticamente tus configuraciones entre **corriente alterna (`AC`)** y **batería (`BAT`)** tanto en Escritorio como en Modo Juego (`4` sub-perfiles independientes en `perfiles_energia_idle`), aplicando los cambios al instante al enchufar o desenchufar el cargador (con filtro anti-rebote de `4 s`) y respetando la jerarquía de prioridad estricta: **Perfil por Juego > Auto AC/Bat > Por Modo / Sync**.
 * **🎮 Integración Nativa con Modo Juego (Steam CEF + Overlay X11):**
   * Aparece integrado en el panel lateral de acceso rápido (QAM) dentro de Steam Big Picture / Modo Juego.
   * **Notificaciones Nativas X11:** Los avisos visuales y sonoros (WAV en memoria con cola de prioridad) se dibujan directamente sobre Gamescope mediante ventanas nativas X11 sin depender de las notificaciones internas de SteamUI *(nota: al mostrar un aviso durante ~4.5 s, Gamescope oculta temporalmente la telemetría de MangoHud por compartir la capa `GAMESCOPE_EXTERNAL_OVERLAY`)*.
@@ -197,7 +198,7 @@
   * **Telemetría Fluida y Desacoplada en Tiempo Real (`0.8 s`):** Uso (`%`) y frecuencias en GHz de CPU y GPU, temperatura de la APU con sincronización RGB dinámica, RPM de ambos ventiladores, consumo de la APU y estado de la batería mediante lectura directa en RAM sin bloquearse mientras ajustas deslizadores, además de soporte completo para los perfiles de hasta **35W** en **ROG Xbox Ally X**.
   * **Gráficas Históricas en Vivo (60 s) en Escritorio y QAM:** Al tocar o pulsar `A` sobre la tarjeta de telemetría tanto en **KDE Plasma** como en el **QAM de Modo Juego**, se despliega un panel flotante de 3 pestañas navegables con mando (`LB` / `RB` y cierre modal con `B`): **Térmica / W** (temperatura de APU + consumo de APU con curva superpuesta de potencia real de batería en descarga `-W` amarilla y carga `+W` celeste), **CPU / GPU** (uso en tiempo real de procesador y gráfica) y **RAM / VRAM** (memoria del sistema y VRAM dedicada asignada en GB), impulsado por un búfer circular en RAM (`/run/ally-native-control/history_60s.json`) con **0 % de sobrecarga** cuando está cerrado.
 * **📊 Telemetría Mejorada en Modo Juego (MangoHud Nivel 2):**
-  * Enriquece automáticamente el Nivel 2 del monitor de rendimiento de Gamescope con **temperaturas de CPU y GPU en tiempo real, uso de VRAM, consumo de batería en vatios (`W`) y reloj (`HH:MM`)** junto a los FPS y la gráfica de *frametime*, manteniendo intactos los niveles 1, 3 y 4 oficiales y limpiando la configuración automáticamente al desinstalar.
+  * Enriquece automáticamente el Nivel 2 del monitor de rendimiento de Gamescope con etiqueta limpia **`FPS`**, **temperaturas y consumo en vatios (`W`) de CPU y GPU en tiempo real, uso de VRAM, consumo total de batería (`W`) y reloj (`HH:MM`)** junto a la gráfica de *frametime*, manteniendo intactos los niveles 1, 3 y 4 oficiales y limpiando la configuración automáticamente al desinstalar.
 * **🌐 Soporte Multi-idioma Automático:**
   * Detecta automáticamente el idioma del sistema y adapta la interfaz de escritorio y Modo Juego en **Español, Inglés, Portugués, Francés, Alemán, Japonés y Chino Simplificado** *(con **Inglés** por defecto para cualquier otro idioma)*.
 * **🔒 Demon Persistente sin `sudo` y Protección Inteligente:**
@@ -221,6 +222,21 @@
   * **Exportación e Importación en 1 Toque (KDE Plasma):** Botón integrado (`💾`) en la barra de estado del widget de escritorio que despliega opciones rápidas para guardar toda tu configuración en un archivo `.json` o restaurarla al instante con confirmación visual en vivo.
   * **Validación Estricta de Esquema y Seguridad (`SO_PEERCRED`):** Antes de aplicar cambios en caliente al hardware, el demonio valida el propietario del archivo (`UID`), bloquea enlaces simbólicos y rutas protegidas del sistema, limita el tamaño a `512 KB` y verifica estrictamente tipos y rangos seguros de TDP, GPU, curvas de ventiladores, modos RGB y perfiles por juego (`perfiles_juego`), rechazando archivos corruptos o manipulados sin alterar la configuración activa.
   * **Sincronización Térmica RGB Unificada:** Los indicadores de temperatura de la APU, la vista previa RGB y los LEDs físicos de los joysticks comparten exactamente los mismos umbrales e histéresis (`48/46 °C`, `65/63 °C`, `75/73 °C`, `85/83 °C`, `90/88 °C`) en Escritorio y Modo Juego.
+
+---
+
+### 🎨 Guía Rápida de Iconos y Código de Colores (KDE Plasma y Gamescope)
+
+Tanto la barra superior del widget en **KDE Plasma 6** como las pastillas de cabecera del **QAM en Modo Juego** utilizan un sistema unificado de colores e iconos para indicar qué perfil gobierna el hardware en cada momento:
+
+| Indicador / Combinación | Color de Borde | Significado |
+| :--- | :--- | :--- |
+| **`🔗 Sync`** | **Azul** (`#38bdf8` / `#66c0f4`) | **Modo Unificado entre Entornos:** Escritorio y Modo Juego comparten exactamente los mismos ajustes. |
+| **`🔒 Por Modo`** | **Amarillo** (`#f5b041`) | **Modos Separados:** Escritorio y Modo Juego conservan configuraciones independientes. |
+| **`🔌 AC` / `🔋 BAT`** *(Borde Azul)* | **Azul** (`#38bdf8` / `#66c0f4`) | **`Auto AC/Bat` Desactivado:** Se usa un único perfil general sin importar si la consola está enchufada o en batería. |
+| **`🔌 AC` / `🔋 BAT`** *(Borde Amarillo)* | **Amarillo** (`#f5b041`) | **`Auto AC/Bat` Activado:** La consola cambia automáticamente entre tus perfiles guardados de **Corriente (`AC`)** y **Batería (`BAT`)**. |
+| **`🎮🔌` / `🎮🔋`** *(Solo Gamescope)* | **Morado** (`#a855f7`) | **Perfil Específico por Juego Activo:** Tiene prioridad máxima sobre `Auto AC/Bat` y `Sync / Por Modo`. El segundo icono indica si el juego está operando con **corriente (`🔌`)** o **batería (`🔋`)**. |
+| **`⏳`** *(Solo Gamescope)* | Dinámico | **Aplicando en Hardware:** El demonio está escribiendo el cambio de perfil en el sistema (con bloqueo anti-spam integrado). |
 
 ---
 

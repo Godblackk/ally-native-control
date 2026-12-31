@@ -2712,9 +2712,9 @@ def _leer_doctor_bridge_peer():
     return None
 
 def ejecutar_doctor_sistema():
-    print("==================================================")
-    print(f"  {detectar_modelo().upper()} - DIAGNOSTICO (DOCTOR)")
-    print("==================================================")
+    print("===================================================")
+    print(f"{detectar_modelo().upper()} - DIAGNOSTICO (DOCTOR)")
+    print("===================================================")
 
     # 1. Demonio Root y Socket
     sock_ok = os.path.exists(SOCKET_PATH)

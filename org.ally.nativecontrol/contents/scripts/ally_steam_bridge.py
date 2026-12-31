@@ -73,12 +73,15 @@ HUD_NIVEL_2_ALLY = (
     "hud_no_margin\n"
     "table_columns=20\n"
     "fps\n"
+    "fps_text=FPS\n"
     "frame_timing=1\n"
     "frametime=0\n"
     "cpu_stats\n"
     "cpu_temp\n"
+    "cpu_power\n"
     "gpu_stats\n"
     "gpu_temp\n"
+    "gpu_power\n"
     "ram\n"
     "vram\n"
     "battery\n"
@@ -1487,7 +1490,7 @@ try {
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px;">
                     <button id="ally-btn-sync-modos" style="display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 135px; height: 26px; padding: 3px 8px; box-sizing: border-box; border-radius: 6px; border: 1px solid #f5b041; background: rgba(245, 176, 65, 0.14); color: #f5b041; font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🔗 ${t("sync_on")}</button>
-                    <button id="ally-tel-ac" style="display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; width: 68px; min-width: 68px; height: 26px; padding: 3px 6px; box-sizing: border-box; border-radius: 6px; border: 1px solid #66c0f4; background: rgba(102, 192, 244, 0.16); color: #58d68d; font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap;">🔌 80%</button>
+                    <button id="ally-tel-ac" style="display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; width: 76px; min-width: 68px; height: 26px; padding: 3px 6px; box-sizing: border-box; border-radius: 6px; border: 1px solid #66c0f4; background: rgba(102, 192, 244, 0.16); color: #58d68d; font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap;">🔌 80%</button>
 
                 </div>
             </div>
@@ -2607,14 +2610,17 @@ try {
             };
         }
         if (btnPanicKill && normalViewEl && confirmViewEl) {
-            btnPanicKill.onclick = () => {
+          btnPanicKill.onclick = () => {
             confirmViewEl.style.display = "none";
             normalViewEl.style.display = "flex";
             cerrandoJuegoActivo = true;
             actualizarUI();
+            if (typeof __allyEnfocarPrimeroDePestana === "function") {
+              __allyEnfocarPrimeroDePestana();
+            }
             enviarComando({ cmd: "forzar_cierre_juego", app_id: estado.juego_activo_id });
             reproducirSfx("on");
-            };
+          };
         }
 
         function cerrarConfirmacionPanico() {
@@ -3152,7 +3158,7 @@ try {
 
 
             if (enJuegoPerfil) {
-                acEl.textContent = "🎮 " + pctBat + "%";
+                acEl.textContent = (estado.ac_conectado ? "🎮🔌 " : "🎮🔋 ") + pctBat + "%";
                 acEl.style.borderColor = "#a855f7";
                 acEl.style.background = "rgba(168, 85, 247, 0.18)";
                 acEl.style.color = "#d8b4fe";

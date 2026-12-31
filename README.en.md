@@ -156,7 +156,8 @@
   * **CPU Boost:** Instant toggle for *CPU Turbo Boost*.
   * **Multi-Threading Control (SMT):** Hot-toggle CPU logical threads (*Simultaneous Multithreading*) to optimize latency-sensitive games or save power.
   * **Max GPU Clock (iGPU):** Automatic mode or manual upper clock limit for the integrated graphics (`pp_od_clk_voltage`, from 800 MHz to 2700 MHz in 100 MHz steps) in both Desktop and Game Mode.
-  * **Smart Mode Sync (`Synced` / `Per Mode`):** Real-time bidirectional sync of power profiles, TDP, GPU, SMT, fans, and RGB between Desktop and Game Mode, or independent settings per environment.
+  * **Smart Mode Sync (`🔗 Sync` / `🔒 Per Mode`):** Real-time bidirectional sync of power profiles, TDP, GPU, SMT, fans, and RGB between Desktop and Game Mode (**unified blue border**), or independent settings per environment (**separated yellow border**).
+  * **Automatic AC / Battery Profiles (`🔌 AC` / `🔋 BAT`):** Automatically separates your settings between **AC power (`AC`)** and **battery (`BAT`)** across both Desktop and Game Mode (`4` isolated sub-profiles under `perfiles_energia_idle`), switching seamlessly upon plugging/unplugging the charger (with a `4 s` anti-bounce filter) while enforcing a strict 3-tier priority hierarchy: **Per-Game Profile > Auto AC/Bat > Per Mode / Sync**.
 * **🎮 Native Game Mode Integration (Steam CEF + X11 Overlay):**
   * Seamlessly integrated into the Quick Access Menu (QAM) inside Steam Big Picture / Game Mode.
   * **Native X11 Notifications:** Visual and sound alerts (in-memory WAV synthesis with priority queuing) are rendered directly over Gamescope via native X11 windows without relying on internal SteamUI notifications *(note: while displaying an alert for ~4.5 s, Gamescope temporarily hides MangoHud telemetry as both share the `GAMESCOPE_EXTERNAL_OVERLAY` layer)*.
@@ -177,7 +178,7 @@
   * **Smooth, Decoupled Real-Time Telemetry (`0.8 s`):** Live CPU and GPU utilization (`%`) and frequencies in GHz, APU temperature with dynamic RGB matching, fan RPM, APU power draw, and battery status read directly from RAM without stalling while dragging sliders, alongside full support for up to **35W** profiles on **ROG Xbox Ally X**.
   * **Live 60-Second Telemetry Graphs on Desktop & QAM:** Clicking or pressing `A` on the telemetry card in both **KDE Plasma** and the **Game Mode QAM** opens a 3-tab floating popover with full modal gamepad navigation (`LB` / `RB` tab switching and `B` close): **Thermal / W** (APU temperature + APU power draw overlaid with live battery wattage for `-W` yellow discharge and `+W` cyan charging), **CPU / GPU** (real-time processor and graphics utilization), and **RAM / VRAM** (system memory and dedicated VRAM usage in GB), backed by an in-RAM ring buffer (`/run/ally-native-control/history_60s.json`) with **zero overhead** when closed.
 * **📊 Enhanced Game Mode Telemetry (MangoHud Level 2):**
-  * Automatically upgrades Gamescope's Level 2 performance overlay with **real-time CPU & GPU temperatures, VRAM usage, battery wattage (`W`), and system clock (`HH:MM`)** alongside FPS and the frametime graph, while preserving official Levels 1, 3, and 4 and cleanly reverting upon uninstallation.
+  * Automatically upgrades Gamescope's Level 2 performance overlay with a clean **`FPS`** label, **real-time CPU & GPU temperatures and power draw (`W`), VRAM usage, total battery wattage (`W`), and system clock (`HH:MM`)** alongside the frametime graph, while preserving official Levels 1, 3, and 4 and cleanly reverting upon uninstallation.
 * **🌐 Automatic Multi-Language Support:**
   * Automatically detects your system language and adapts both the Desktop and Game Mode interfaces into **Spanish, English, Portuguese, French, German, Japanese, and Simplified Chinese** *(defaulting to **English** for any other language)*.
 * **🔒 `sudo`-less Background Daemon & Smart Protection:**
@@ -201,6 +202,21 @@
   * **One-Click Export & Import (KDE Plasma):** Compact backup button (`💾`) in the desktop widget status bar with inline options to export your entire configuration to a `.json` file or restore it live with instant visual confirmation.
   * **Strict Schema & Security Validation (`SO_PEERCRED`):** Before applying changes live to hardware, the daemon verifies file ownership (`UID`), blocks symlinks and protected system paths, enforces a `512 KB` size cap, and strictly validates types and safe ranges for TDP, GPU clocks, fan curves, RGB modes, and per-game profiles (`perfiles_juego`), rejecting corrupted or tampered files without touching your active configuration.
   * **Unified Thermal RGB Synchronization:** APU temperature readouts, RGB preview dots, and physical joystick LEDs share the exact same temperature thresholds and hysteresis (`48/46 °C`, `65/63 °C`, `75/73 °C`, `85/83 °C`, `90/88 °C`) across Desktop and Game Mode.
+
+---
+
+### 🎨 Quick Guide to Icons & Color Coding (KDE Plasma & Gamescope)
+
+Both the top bar in the **KDE Plasma 6** widget and the header pills in the **Game Mode QAM** share a unified color and icon language so you always know which profile is actively controlling the hardware:
+
+| Indicator / Combination | Border Color | Meaning |
+| :--- | :--- | :--- |
+| **`🔗 Sync`** | **Blue** (`#38bdf8` / `#66c0f4`) | **Unified Environment Mode:** Desktop and Game Mode share the exact same settings. |
+| **`🔒 Per Mode`** | **Yellow** (`#f5b041`) | **Separated Modes:** Desktop and Game Mode maintain independent configurations. |
+| **`🔌 AC` / `🔋 BAT`** *(Blue Border)* | **Blue** (`#38bdf8` / `#66c0f4`) | **`Auto AC/Bat` Off:** Uses a single general profile regardless of whether the handheld is plugged in or on battery. |
+| **`🔌 AC` / `🔋 BAT`** *(Yellow Border)* | **Yellow** (`#f5b041`) | **`Auto AC/Bat` On:** Automatically switches between dedicated **AC Power (`AC`)** and **Battery (`BAT`)** sub-profiles. |
+| **`🎮🔌` / `🎮🔋`** *(Gamescope only)* | **Purple** (`#a855f7`) | **Per-Game Profile Active:** Holds top priority over `Auto AC/Bat` and `Sync / Per Mode`. The second icon shows whether the active game is running on **AC power (`🔌`)** or **battery (`🔋`)**. |
+| **`⏳`** *(Gamescope only)* | Dynamic | **Applying to Hardware:** The root daemon is committing the profile transition (with built-in anti-spam lock). |
 
 ---
 
