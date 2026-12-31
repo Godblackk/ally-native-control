@@ -97,6 +97,7 @@ systemctl --user daemon-reload
 
 echo "[45%] $(msg 'Eliminando servicio de sistema y backend...' 'Removing system service and backend...')"
 sudo systemctl start ally-native-control.service 2>/dev/null || true
+sudo python3 /etc/ally-native-control/ally_native_control.py auto_ac_bat 0 2>/dev/null || true
 sudo python3 /etc/ally-native-control/ally_native_control.py perfil 1 2>/dev/null || true
 sudo python3 /etc/ally-native-control/ally_native_control.py auto 2>/dev/null || true
 sudo python3 /etc/ally-native-control/ally_native_control.py bateria 0 2>/dev/null || true

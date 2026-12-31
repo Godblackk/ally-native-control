@@ -174,8 +174,9 @@ printf '#!/usr/bin/env bash\nexec /usr/bin/python3 %s "$@"\n' "$ALLY_SCRIPT" | s
 sudo chmod 755 /usr/local/bin/ally-ctl
 
 if [ ! -f "$ALLY_CONFIG" ]; then
-    echo '{"sync_modos": true, "bateria_80": true, "perfiles_modo": {"desktop": {}, "game": {}}, "perfiles_juego": {}}' | sudo tee "$ALLY_CONFIG" >/dev/null
+    echo '{"sync_modos": true, "auto_ac_bat": false, "bateria_80": true, "perfiles_modo": {"desktop": {}, "game": {}}, "perfiles_energia_idle": {"desktop": {"ac": {}, "bateria": {}}, "game": {"ac": {}, "bateria": {}}}, "perfiles_juego": {}}' | sudo tee "$ALLY_CONFIG" >/dev/null
 fi
+
 sudo chown root:root "$ALLY_CONFIG"
 sudo chmod 644 "$ALLY_CONFIG"
 
