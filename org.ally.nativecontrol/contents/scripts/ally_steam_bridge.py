@@ -655,6 +655,14 @@ ICONO_X11_BGRA_48 = _cargar_icono_x11_bgra(ICONO_ALLY_PNG, 48, 48)
 
 
 def _obtener_textos_alertas():
+    claves_osd = (
+        "osd_ac_detected", "osd_bat_detected",
+        "osd_badge_sync", "osd_badge_per_mode",
+        "osd_badge_auto_power", "osd_badge_sync_power", "osd_badge_game",
+        "osd_body_game_on", "osd_body_game_cable",
+        "osd_body_sync_auto", "osd_body_permode_auto",
+        "osd_body_sync_syncpower", "osd_body_permode_syncpower",
+    )
     for cod in (LANG_UI, "en"):
         m_lang = re.search(rf'["\']?{cod}["\']?\s*:\s*\{{', JS_STRINGS_I18N)
         if m_lang:
@@ -662,7 +670,7 @@ def _obtener_textos_alertas():
             def _clave(k):
                 m = re.search(rf'["\']?{k}["\']?\s*:\s*["\']([^"\']+)["\']', sub)
                 return m.group(1) if m else k
-            return {
+            res = {
                 "thermal_title": _clave("toast_thermal_title"),
                 "thermal_body": _clave("toast_thermal_body"),
                 "sleep_title": _clave("toast_sleep_title"),
@@ -670,12 +678,20 @@ def _obtener_textos_alertas():
                 "poweroff_title": _clave("toast_poweroff_title"),
                 "poweroff_body": _clave("toast_poweroff_body"),
             }
-    return {
+            for k_osd in claves_osd:
+                res[k_osd] = _clave(k_osd)
+            return res
+    res_fb = {
         "thermal_title": "toast_thermal_title",
         "thermal_body": "toast_thermal_body",
         "sleep_title": "toast_sleep_title",
         "sleep_body": "toast_sleep_body",
+        "poweroff_title": "toast_poweroff_title",
+        "poweroff_body": "toast_poweroff_body",
     }
+    for k_osd in claves_osd:
+        res_fb[k_osd] = k_osd
+    return res_fb
 
 TEXTOS_ALERTAS = _obtener_textos_alertas()
 
@@ -5315,9 +5331,70 @@ _CACHE_BANNERS_BGRA = {}
 
 def _generar_banner_bgra(titulo, cuerpo, color_hex):
     w, h = 480, 84
-    max_txt_w = w - 80 - 16
     r_b, g_b, b_b = int(color_hex[1:3], 16), int(color_hex[3:5], 16), int(color_hex[5:7], 16)
     try:
+        import cairo, gi
+        gi.require_version("Pango", "1.0")
+        gi.require_version("PangoCairo", "1.0")
+        from gi.repository import Pango, PangoCairo
+
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        ctx = cairo.Context(surface)
+
+        ctx.set_source_rgba(26 / 255.0, 32 / 255.0, 41 / 255.0, 1.0)
+        ctx.rectangle(0, 0, w, h)
+        ctx.fill()
+
+        ctx.set_source_rgba(r_b / 255.0, g_b / 255.0, b_b / 255.0, 1.0)
+        ctx.rectangle(0, 0, 5, h)
+        ctx.fill()
+
+        ctx.set_source_rgba(51 / 255.0, 65 / 255.0, 85 / 255.0, 1.0)
+        ctx.set_line_width(1.0)
+        ctx.rectangle(0.5, 0.5, w - 1, h - 1)
+        ctx.stroke()
+
+        if ICONO_X11_BGRA_48:
+            ico_surf = cairo.ImageSurface.create_for_data(
+                bytearray(ICONO_X11_BGRA_48), cairo.FORMAT_ARGB32, 48, 48, 48 * 4
+            )
+            ctx.set_source_surface(ico_surf, 18, 18)
+            ctx.paint()
+
+        max_w = w - 88
+        layout_t = PangoCairo.create_layout(ctx)
+        layout_t.set_text(str(titulo), -1)
+        sz_t = 9.0
+        while sz_t >= 7.2:
+            layout_t.set_font_description(Pango.FontDescription(f"Noto Sans Bold {sz_t:.1f}"))
+            if layout_t.get_pixel_size()[0] <= max_w:
+                break
+            sz_t -= 0.3
+        layout_t.set_width(max_w * Pango.SCALE)
+        layout_t.set_ellipsize(Pango.EllipsizeMode.END)
+        ctx.set_source_rgba(1.0, 1.0, 1.0, 1.0)
+        ctx.move_to(80, 15)
+        PangoCairo.show_layout(ctx, layout_t)
+
+
+
+        layout_c = PangoCairo.create_layout(ctx)
+        layout_c.set_width((w - 92) * Pango.SCALE)
+        layout_c.set_wrap(Pango.WrapMode.WORD_CHAR)
+        layout_c.set_font_description(Pango.FontDescription("Noto Sans 8.5"))
+        layout_c.set_text(str(cuerpo), -1)
+        ctx.set_source_rgba(203 / 255.0, 213 / 255.0, 225 / 255.0, 1.0)
+        ctx.move_to(80, 36)
+        PangoCairo.show_layout(ctx, layout_c)
+
+        surface.flush()
+        return bytes(surface.get_data())
+    except Exception:
+        pass
+
+    # Fallback automático a PIL si en alguna distro minimalista faltara PangoCairo
+    try:
+        import textwrap
         from PIL import Image, ImageDraw, ImageFont
         im = Image.new("RGBA", (w, h), (26, 32, 41, 255))
         draw = ImageDraw.Draw(im)
@@ -5326,34 +5403,22 @@ def _generar_banner_bgra(titulo, cuerpo, color_hex):
         if ICONO_X11_BGRA_48:
             ico_pil = Image.frombytes("RGBA", (48, 48), ICONO_X11_BGRA_48, "raw", "BGRA")
             im.paste(ico_pil, (18, 18))
-
-        font_path = None
-        for fp in (
+        font_path = next((fp for fp in (
             "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
             "/usr/share/fonts/noto/NotoSans-Bold.ttf",
             "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-        ):
-            if os.path.isfile(fp):
-                font_path = fp
-                break
-
-        def _fit_font(txt, size_ini, size_min):
-            if not font_path:
-                return ImageFont.load_default()
-            for sz in range(size_ini, size_min - 1, -1):
-                f = ImageFont.truetype(font_path, sz)
-                if draw.textlength(str(txt), font=f) <= max_txt_w:
-                    return f
-            return ImageFont.truetype(font_path, size_min)
-
-        f_t = _fit_font(titulo, 15, 11)
-        f_c = _fit_font(cuerpo, 12, 9)
-        draw.text((80, 21), str(titulo), fill=(255, 255, 255, 255), font=f_t)
-        draw.text((80, 46), str(cuerpo), fill=(203, 213, 225, 255), font=f_c)
+        ) if os.path.isfile(fp)), None)
+        f_t = ImageFont.truetype(font_path, 12) if font_path else ImageFont.load_default()
+        f_c = ImageFont.truetype(font_path, 10) if font_path else ImageFont.load_default()
+        draw.text((80, 16), str(titulo), fill=(255, 255, 255, 255), font=f_t)
+        lineas = textwrap.wrap(str(cuerpo or ""), width=60)[:3]
+        for i, l in enumerate(lineas):
+            draw.text((80, 38 + i * 14), l, fill=(203, 213, 225, 255), font=f_c)
         return im.tobytes("raw", "BGRA")
     except Exception:
         return None
+
 
 
 def _asegurar_cache_banner(clave, titulo, cuerpo, color_hex):
@@ -5712,8 +5777,46 @@ def disparar_banner_steam(titulo, cuerpo, color_hex="#dc2626", prioridad=1, sfx_
         daemon=True,
     ).start()
 
+
+_ultimo_osd_perfil_seq = None
+
+def _armar_banner_osd_perfil(osd):
+    ev = str(osd.get("evento", ""))
+    en_ac = bool(osd.get("en_ac", True))
+    juego_on = bool(osd.get("juego_activo", False))
+    modo_sync = bool(osd.get("modo_sync", True))
+    auto_power = bool(osd.get("auto_ac_bat", False))
+
+    prefijo = ""
+    if ev == "cable":
+        prefijo = f"{TEXTOS_ALERTAS['osd_ac_detected' if en_ac else 'osd_bat_detected']} · "
+
+    if juego_on:
+        titulo = f"{prefijo}{TEXTOS_ALERTAS['osd_badge_game']}"
+        cuerpo = TEXTOS_ALERTAS["osd_body_game_cable" if ev == "cable" else "osd_body_game_on"]
+        return titulo, cuerpo, "#a855f7"
+
+    b_modo = TEXTOS_ALERTAS["osd_badge_sync" if modo_sync else "osd_badge_per_mode"]
+    b_pwr = TEXTOS_ALERTAS["osd_badge_auto_power" if auto_power else "osd_badge_sync_power"]
+    titulo = f"{prefijo}{b_modo} · {b_pwr}"
+
+    if modo_sync and auto_power:
+        k_body = "osd_body_sync_auto"
+    elif not modo_sync and auto_power:
+        k_body = "osd_body_permode_auto"
+    elif modo_sync and not auto_power:
+        k_body = "osd_body_sync_syncpower"
+    else:
+        k_body = "osd_body_permode_syncpower"
+
+    color_borde = "#f5b041" if (auto_power or not modo_sync) else "#38bdf8"
+    return titulo, TEXTOS_ALERTAS[k_body], color_borde
+
+
+
+
 async def sincronizar_alertas(targets, en_modo_juego=False):
-    global _alerta_termica_previa, _alerta_sueno_enviada
+    global _alerta_termica_previa, _alerta_sueno_enviada, _ultimo_osd_perfil_seq
     if not en_modo_juego:
         _alerta_termica_previa = False
         _alerta_sueno_enviada = False
@@ -5765,7 +5868,22 @@ async def sincronizar_alertas(targets, en_modo_juego=False):
     elif not sleep_activo or sleep_restante > 60:
         _alerta_sueno_enviada = False
 
-
+    osd = live.get("osd_perfil")
+    if isinstance(osd, dict):
+        seq = int(osd.get("seq", 0))
+        if _ultimo_osd_perfil_seq is None:
+            _ultimo_osd_perfil_seq = seq
+        elif seq > _ultimo_osd_perfil_seq:
+            _ultimo_osd_perfil_seq = seq
+            if not termica_activa and _banner_prioridad_activa < 1:
+                tit_osd, body_osd, col_osd = _armar_banner_osd_perfil(osd)
+                disparar_banner_steam(
+                    tit_osd,
+                    body_osd,
+                    col_osd,
+                    prioridad=0,
+                    sfx_clave="toast",
+                )
 
 
 def detectar_gamescope_activo():

@@ -869,23 +869,35 @@ def cargar_estado_sistema():
 
 
 
+_DIRS_CREADOS = set()
+
 def escribir_json_atomico(ruta, datos, modo=0o644, compacto=False):
     global _CFG_CACHE, _CFG_MTIME_NS
-    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+
+    directorio = os.path.dirname(ruta)
+    if directorio and directorio not in _DIRS_CREADOS:
+        os.makedirs(directorio, exist_ok=True)
+        _DIRS_CREADOS.add(directorio)
+
     tmp = f"{ruta}.tmp.{os.getpid()}"
-    with open(tmp, "w", encoding="utf-8") as f:
+
+    # Crea el archivo con los permisos exactos desde el inicio (evita os.chmod)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, modo)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         if compacto:
             json.dump(datos, f, separators=(",", ":"))
         else:
             json.dump(datos, f, indent=2)
-    os.chmod(tmp, modo)
+
     os.replace(tmp, ruta)
+
     if ruta == CONFIG_SISTEMA and isinstance(datos, dict):
         _CFG_CACHE = dict(datos)
         try:
             _CFG_MTIME_NS = os.stat(CONFIG_SISTEMA).st_mtime_ns
         except Exception:
             pass
+
 
 
 _CACHE_RUTAS_HW = {}
@@ -1043,6 +1055,56 @@ def leer_telemetrias_vivo_ram():
 
 
 
+
+_OSD_TIMER = None
+_OSD_EVENTO_PENDIENTE = None
+_OSD_LOCK = threading.Lock()
+_OSD_SEQ = 0
+_OSD_PAYLOAD_ACTUAL = None
+
+def encolar_osd_perfil(tipo_evento, delay_seg=0.8):
+    """
+    Cola de 1 espacio (último gana). Evita spam si se pulsan varios botones seguidos
+    o si el cargador PD renegocia. tipo_evento: 'cable' | 'juego' | 'modo'
+    """
+    global _OSD_TIMER, _OSD_EVENTO_PENDIENTE
+    with _OSD_LOCK:
+        if _OSD_EVENTO_PENDIENTE is None or tipo_evento in ("cable", "juego"):
+            _OSD_EVENTO_PENDIENTE = tipo_evento
+        if _OSD_TIMER is not None:
+            _OSD_TIMER.cancel()
+        _OSD_TIMER = threading.Timer(delay_seg, _despachar_osd_perfil)
+        _OSD_TIMER.daemon = True
+        _OSD_TIMER.start()
+
+def _despachar_osd_perfil():
+    global _OSD_TIMER, _OSD_EVENTO_PENDIENTE, _OSD_SEQ, _OSD_PAYLOAD_ACTUAL
+    with _OSD_LOCK:
+        evento = _OSD_EVENTO_PENDIENTE
+        _OSD_EVENTO_PENDIENTE = None
+        _OSD_TIMER = None
+    if not evento:
+        return
+    try:
+        est = cargar_estado_sistema()
+        with _OSD_LOCK:
+            _OSD_SEQ += 1
+            seq = _OSD_SEQ
+            _OSD_PAYLOAD_ACTUAL = {
+                "seq": seq,
+                "evento": evento,  # "cable" | "juego" | "modo"
+                "en_ac": bool(cargador_conectado()),
+                "juego_activo": bool(obtener_perfil_juego_activo(est) is not None),
+                "modo_sync": bool(est.get("sync_modos", True)),
+                "auto_ac_bat": bool(est.get("auto_ac_bat", False)),
+            }
+        volcar_estado_vivo_ram()
+    except Exception:
+        pass
+
+
+
+
 _RAM_LOCK = threading.Lock()
 def volcar_estado_vivo_ram():
     global _ULTIMO_LIVE_STATE
@@ -1122,6 +1184,7 @@ def volcar_estado_vivo_ram():
                 "proteccion_termica": bool(st_global.get("proteccion_termica", True)),
                 "sonido_ui": bool(st_global.get("sonido_ui", True)),
                 "perfiles_juego": st_global.get("perfiles_juego", {}),
+                "osd_perfil": dict(_OSD_PAYLOAD_ACTUAL) if _OSD_PAYLOAD_ACTUAL else None,
                 **leer_telemetrias_vivo_ram(),
             }
             if datos == _ULTIMO_LIVE_STATE:
@@ -2589,7 +2652,9 @@ def vigilar_hardware():
 
             if _prev_ac_vigilancia is not None and ac_actual != _prev_ac_vigilancia:
                 necesita_restaurar = True
+                encolar_osd_perfil("cable", delay_seg=0.1)  # Ya pasó la gracia PD de 3.0s arriba
             _prev_ac_vigilancia = ac_actual
+
 
             if _est_fan != "error":
                 if _hw_fan_cache is None or not os.path.exists(_hw_fan_cache):
@@ -3340,6 +3405,7 @@ def ejecutar_cli():
         if activo:
             restaurar_boot()
         volcar_estado_vivo_ram()
+        encolar_osd_perfil("modo", delay_seg=0.8)
         sys.exit(0)
     elif comando == "auto_ac_bat" and args:
         activo = args.pop(0) == "1"
@@ -3364,8 +3430,8 @@ def ejecutar_cli():
         escribir_json_atomico(CONFIG_SISTEMA, est)
         restaurar_boot()
         volcar_estado_vivo_ram()
+        encolar_osd_perfil("modo", delay_seg=0.8)
         sys.exit(0)
-
 
     elif comando == "sonido_ui" and args:
         est = cargar_estado_sistema()
@@ -3519,6 +3585,7 @@ def ejecutar_cli():
 
     elif comando == "set_juego_activo" and args:
         global TACTIL_JUEGO_RAM
+        tenia_pj = (obtener_perfil_juego_activo(cargar_estado_sistema()) is not None)
         raw_id = str(args.pop(0)).strip()
         TACTIL_JUEGO_RAM = None
         if raw_id == "none" or not raw_id.isdigit() or len(raw_id) > 20:
@@ -3527,6 +3594,8 @@ def ejecutar_cli():
             JUEGO_ACTIVO_ID = raw_id
         aplicar_hardware_async()
         volcar_estado_vivo_ram()
+        if (obtener_perfil_juego_activo(cargar_estado_sistema()) is not None) != tenia_pj:
+            encolar_osd_perfil("juego", delay_seg=0.6)
         sys.exit(0)
 
     elif comando == "toggle_perfil_juego" and len(args) >= 2:
@@ -3535,6 +3604,7 @@ def ejecutar_cli():
         es_steam = (str(args[2]).strip() == "1") if len(args) >= 3 else (len(app_id) <= 9)
         if app_id.isdigit() and len(app_id) <= 20:
             est = cargar_estado_sistema()
+            tenia_pj = (obtener_perfil_juego_activo(est) is not None)
             perfiles_j = est.setdefault("perfiles_juego", {})
             if activar:
                 if app_id not in perfiles_j:
@@ -3558,12 +3628,15 @@ def ejecutar_cli():
             escribir_json_atomico(CONFIG_SISTEMA, est)
             aplicar_hardware_async()
             volcar_estado_vivo_ram()
+            if (obtener_perfil_juego_activo(est) is not None) != tenia_pj:
+                encolar_osd_perfil("juego", delay_seg=0.6)
         sys.exit(0)
 
     elif comando == "borrar_perfil_juego" and args:
         app_id = str(args[0]).strip()
         if app_id.isdigit() and len(app_id) <= 20:
             est = cargar_estado_sistema()
+            tenia_pj = (obtener_perfil_juego_activo(est) is not None)
             if app_id in est.setdefault("perfiles_juego", {}):
                 est["perfiles_juego"].pop(app_id, None)
                 escribir_json_atomico(CONFIG_SISTEMA, est)
@@ -3571,6 +3644,8 @@ def ejecutar_cli():
                     JUEGO_ACTIVO_ID = None
                 aplicar_hardware_async()
                 volcar_estado_vivo_ram()
+                if (obtener_perfil_juego_activo(est) is not None) != tenia_pj:
+                    encolar_osd_perfil("juego", delay_seg=0.6)
         sys.exit(0)
 
     elif comando == "limpiar_huerfanos" and args:

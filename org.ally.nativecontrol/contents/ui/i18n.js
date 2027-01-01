@@ -120,7 +120,20 @@ var STRINGS = {
         graph_usage_gpu: "Uso GPU",
         graph_usage_cpu: "Uso CPU",
         graph_min: "Mín",
-        graph_max: "Máx"
+        graph_max: "Máx",
+        osd_ac_detected: "🔌 Se ha detectado el cargador",
+        osd_bat_detected: "🔋 Se ha detectado modo batería",
+        osd_badge_sync: "🔗 Modo Sync",
+        osd_badge_per_mode: "🔒 Por Modo",
+        osd_badge_auto_power: "⚡ Auto AC/Bat",
+        osd_badge_sync_power: "🔌/🔋 Sync Energía",
+        osd_badge_game: "🎮 Perfil por Juego",
+        osd_body_game_on: "Las configuraciones realizadas se guardarán en el perfil de este juego, independiente del modo de energía o entorno elegido.",
+        osd_body_game_cable: "Las configuraciones realizadas en el perfil de este juego se mantienen activas.",
+        osd_body_sync_auto: "Las configuraciones realizadas se aplican para conectado (🔌) o batería (🔋), sincronizadas en ambos entornos (Escritorio ↔ Game).",
+        osd_body_permode_auto: "Las configuraciones realizadas se aplican para conectado (🔌) o batería (🔋), separadas por entorno (Escritorio ↮ Game).",
+        osd_body_sync_syncpower: "Las configuraciones realizadas se mantienen iguales ya sea conectado (🔌) o en batería (🔋), en ambos entornos (Escritorio ↔ Game).",
+        osd_body_permode_syncpower: "Las configuraciones realizadas se mantienen iguales ya sea conectado (🔌) o en batería (🔋), pero separadas por entorno (Escritorio ↮ Game)."
     },
     en: {
         sync_on: "Sync ON",
@@ -241,7 +254,20 @@ var STRINGS = {
         graph_usage_gpu: "GPU Usage",
         graph_usage_cpu: "CPU Usage",
         graph_min: "Min",
-        graph_max: "Max"
+        graph_max: "Max",
+        osd_ac_detected: "🔌 Charger detected",
+        osd_bat_detected: "🔋 Battery mode detected",
+        osd_badge_sync: "🔗 Sync Mode",
+        osd_badge_per_mode: "🔒 Per Mode",
+        osd_badge_auto_power: "⚡ Auto AC/Bat",
+        osd_badge_sync_power: "🔌/🔋 Power Sync",
+        osd_badge_game: "🎮 Game Profile",
+        osd_body_game_on: "Changes made will be saved to this game's profile, independent of the selected power or environment mode.",
+        osd_body_game_cable: "Changes saved in this game's profile remain active.",
+        osd_body_sync_auto: "Changes made apply separately to AC power (🔌) or battery (🔋), synced across both environments (Desktop ↔ Game).",
+        osd_body_permode_auto: "Changes made apply separately to AC power (🔌) or battery (🔋), separated by environment (Desktop ↮ Game).",
+        osd_body_sync_syncpower: "Changes made stay the same on AC power (🔌) or battery (🔋), synced across both environments (Desktop ↔ Game).",
+        osd_body_permode_syncpower: "Changes made stay the same on AC power (🔌) or battery (🔋), but separated by environment (Desktop ↮ Game)."
     },
     pt: {
         sync_on: "Sync ON",
@@ -362,7 +388,20 @@ var STRINGS = {
         graph_usage_gpu: "Uso GPU",
         graph_usage_cpu: "Uso CPU",
         graph_min: "Mín",
-        graph_max: "Máx"
+        graph_max: "Máx",
+        osd_ac_detected: "🔌 Carregador detectado",
+        osd_bat_detected: "🔋 Modo bateria detectado",
+        osd_badge_sync: "🔗 Modo Sync",
+        osd_badge_per_mode: "🔒 Por Modo",
+        osd_badge_auto_power: "⚡ Auto AC/Bat",
+        osd_badge_sync_power: "🔌/🔋 Sync Energia",
+        osd_badge_game: "🎮 Perfil por Jogo",
+        osd_body_game_on: "As configurações feitas serão salvas no perfil deste jogo, independente do modo de energia ou ambiente escolhido.",
+        osd_body_game_cable: "As configurações feitas no perfil deste jogo permanecem ativas.",
+        osd_body_sync_auto: "As configurações feitas aplicam-se para conectado (🔌) ou bateria (🔋), sincronizadas em ambos os ambientes (Desktop ↔ Game).",
+        osd_body_permode_auto: "As configurações feitas aplicam-se para conectado (🔌) ou bateria (🔋), separadas por ambiente (Desktop ↮ Game).",
+        osd_body_sync_syncpower: "As configurações feitas mantêm-se iguais conectado (🔌) ou na bateria (🔋), em ambos os ambientes (Desktop ↔ Game).",
+        osd_body_permode_syncpower: "As configurações feitas mantêm-se iguais conectado (🔌) ou na bateria (🔋), mas separadas por ambiente (Desktop ↮ Game)."
     },
     fr: {
         sync_on: "Sync ON",
@@ -483,7 +522,20 @@ var STRINGS = {
         graph_usage_gpu: "Usage GPU",
         graph_usage_cpu: "Usage CPU",
         graph_min: "Min",
-        graph_max: "Max"
+        graph_max: "Max",
+        osd_ac_detected: "🔌 Chargeur détecté",
+        osd_bat_detected: "🔋 Mode batterie détecté",
+        osd_badge_sync: "🔗 Mode Sync",
+        osd_badge_per_mode: "🔒 Par Mode",
+        osd_badge_auto_power: "⚡ Auto AC/Bat",
+        osd_badge_sync_power: "🔌/🔋 Sync Énergie",
+        osd_badge_game: "🎮 Profil par Jeu",
+        osd_body_game_on: "Les réglages effectués seront enregistrés dans le profil de ce jeu, indépendamment du mode d'alimentation ou d'environnement.",
+        osd_body_game_cable: "Les réglages enregistrés dans le profil de ce jeu restent actifs.",
+        osd_body_sync_auto: "Les réglages effectués s'appliquent sur secteur (🔌) ou batterie (🔋), synchronisés entre les environnements (Bureau ↔ Game).",
+        osd_body_permode_auto: "Les réglages effectués s'appliquent sur secteur (🔌) ou batterie (🔋), séparés par environnement (Bureau ↮ Game).",
+        osd_body_sync_syncpower: "Les réglages effectués restent identiques sur secteur (🔌) ou batterie (🔋), synchronisés entre les environnements (Bureau ↔ Game).",
+        osd_body_permode_syncpower: "Les réglages effectués restent identiques sur secteur (🔌) ou batterie (🔋), mais séparés par environnement (Bureau ↮ Game)."
     },
     de: {
         sync_on: "Sync ON",
@@ -604,7 +656,20 @@ var STRINGS = {
         graph_usage_gpu: "GPU-Last",
         graph_usage_cpu: "CPU-Last",
         graph_min: "Min",
-        graph_max: "Max"
+        graph_max: "Max",
+        osd_ac_detected: "🔌 Ladegerät erkannt",
+        osd_bat_detected: "🔋 Akkumodus erkannt",
+        osd_badge_sync: "🔗 Sync-Modus",
+        osd_badge_per_mode: "🔒 Pro Modus",
+        osd_badge_auto_power: "⚡ Auto AC/Akku",
+        osd_badge_sync_power: "🔌/🔋 Energie-Sync",
+        osd_badge_game: "🎮 Spielprofil",
+        osd_body_game_on: "Vorgenommene Einstellungen werden im Profil dieses Spiels gespeichert, unabhängig vom Energie- oder Umgebungsmodus.",
+        osd_body_game_cable: "Die im Profil dieses Spiels gespeicherten Einstellungen bleiben aktiv.",
+        osd_body_sync_auto: "Vorgenommene Einstellungen gelten getrennt für Netzbetrieb (🔌) oder Akku (🔋), synchronisiert zwischen Desktop ↔ Game.",
+        osd_body_permode_auto: "Vorgenommene Einstellungen gelten getrennt für Netzbetrieb (🔌) oder Akku (🔋), getrennt nach Umgebung (Desktop ↮ Game).",
+        osd_body_sync_syncpower: "Vorgenommene Einstellungen bleiben im Netz- (🔌) und Akkubetrieb (🔋) gleich, synchronisiert zwischen Desktop ↔ Game.",
+        osd_body_permode_syncpower: "Vorgenommene Einstellungen bleiben im Netz- (🔌) und Akkubetrieb (🔋) gleich, aber getrennt nach Umgebung (Desktop ↮ Game)."
     },
     ja: {
         sync_on: "Sync ON",
@@ -725,7 +790,20 @@ var STRINGS = {
         graph_usage_gpu: "GPU使用率",
         graph_usage_cpu: "CPU使用率",
         graph_min: "最小",
-        graph_max: "最大"
+        graph_max: "最大",
+        osd_ac_detected: "🔌 充電器を検出しました",
+        osd_bat_detected: "🔋 バッテリーモードを検出しました",
+        osd_badge_sync: "🔗 同期モード",
+        osd_badge_per_mode: "🔒 モード別",
+        osd_badge_auto_power: "⚡ AC/バッテリー自動",
+        osd_badge_sync_power: "🔌/🔋 電源同期",
+        osd_badge_game: "🎮 ゲーム別プロファイル",
+        osd_body_game_on: "行った設定は、選択された電源や環境モードに関係なく、このゲームのプロファイルに保存されます。",
+        osd_body_game_cable: "このゲームのプロファイルに保存された設定が維持されます。",
+        osd_body_sync_auto: "行った設定はAC電源(🔌)とバッテリー(🔋)で別々に適用され、両環境(デスクトップ ↔ ゲーム)で同期されます。",
+        osd_body_permode_auto: "行った設定はAC電源(🔌)とバッテリー(🔋)で別々に適用され、環境ごと(デスクトップ ↮ ゲーム)に分離されます。",
+        osd_body_sync_syncpower: "行った設定はAC電源(🔌)でもバッテリー(🔋)でも同じものが維持され、両環境(デスクトップ ↔ ゲーム)で同期されます。",
+        osd_body_permode_syncpower: "行った設定はAC電源(🔌)でもバッテリー(🔋)でも同じものが維持されますが、環境ごと(デスクトップ ↮ ゲーム)に分離されます。"
     },
     zh: {
         sync_on: "Sync ON",
@@ -846,7 +924,20 @@ var STRINGS = {
         graph_usage_gpu: "GPU 占用",
         graph_usage_cpu: "CPU 占用",
         graph_min: "最低",
-        graph_max: "最高"
+        graph_max: "最高",
+        osd_ac_detected: "🔌 检测到电源适配器",
+        osd_bat_detected: "🔋 检测到电池模式",
+        osd_badge_sync: "🔗 同步模式",
+        osd_badge_per_mode: "🔒 按模式独立",
+        osd_badge_auto_power: "⚡ 自动 AC/电池",
+        osd_badge_sync_power: "🔌/🔋 电源同步",
+        osd_badge_game: "🎮 游戏独立配置",
+        osd_body_game_on: "所做的设置将保存在此游戏的配置文件中，不受所选电源或环境模式的影响。",
+        osd_body_game_cable: "此游戏配置文件中所做的设置保持生效。",
+        osd_body_sync_auto: "所做的设置分别应用于电源(🔌)或电池(🔋)，并在两个环境(桌面 ↔ 游戏)之间保持同步。",
+        osd_body_permode_auto: "所做的设置分别应用于电源(🔌)或电池(🔋)，并按环境(桌面 ↮ 游戏)独立保存。",
+        osd_body_sync_syncpower: "所做的设置在电源(🔌)或电池(🔋)下保持一致，并在两个环境(桌面 ↔ 游戏)之间保持同步。",
+        osd_body_permode_syncpower: "所做的设置在电源(🔌)或电池(🔋)下保持一致，并按环境(桌面 ↮ 游戏)独立保存。"
     }
 };
 
