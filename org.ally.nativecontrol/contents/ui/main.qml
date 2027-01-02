@@ -2607,7 +2607,7 @@ PlasmoidItem {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.graficaVista === 0 ? (t("graph_temp_apu") + ": " + parent.s1.act + " °C")
-                        : (root.graficaVista === 1 ? (t("graph_usage_gpu") + ": " + parent.s1.act + "%")
+                        : (root.graficaVista === 1 ? (t("graph_usage_cpu") + ": " + parent.s1.act + "%")
                         : ("RAM: " + parent.s1.act + " / " + root.histRamTotal + " GB"))
                         font.pointSize: 8; font.bold: true
                         color: root.graficaVista === 0 ? "#fb7185" : (root.graficaVista === 1 ? "#a855f7" : "#38bdf8")
@@ -2637,13 +2637,16 @@ PlasmoidItem {
                             ctx.clearRect(0, 0, width, height)
                             if (root.graficaVista === 0) {
                                 let v = root.histTemp.length > 0 ? (root.histTemp[root.histTemp.length - 1] + "°") : ""
-                                ventanaGraficas60s.dibujarLinea(ctx, root.histTemp, width, height, 30, 95, "#fb7185", "rgba(251, 113, 133, 0.18)", false, v)
+                                let p = ventanaGraficas60s.dibujarLinea(ctx, root.histTemp, width, height, 30, 95, "#f87171", "rgba(248, 113, 113, 0.18)", false, v)
+                                if (p) ventanaGraficas60s.dibujarPastilla(ctx, p, width, height)
                             } else if (root.graficaVista === 1) {
                                 let v = root.histGpuUso.length > 0 ? (root.histGpuUso[root.histGpuUso.length - 1] + "%") : ""
-                                ventanaGraficas60s.dibujarLinea(ctx, root.histGpuUso, width, height, 0, 100, "#a855f7", "rgba(168, 85, 247, 0.18)", false, v)
+                                let p = ventanaGraficas60s.dibujarLinea(ctx, root.histGpuUso, width, height, 0, 100, "#a855f7", "rgba(168, 85, 247, 0.18)", false, v)
+                                if (p) ventanaGraficas60s.dibujarPastilla(ctx, p, width, height)
                             } else {
                                 let v = root.histRamGb.length > 0 ? (root.histRamGb[root.histRamGb.length - 1] + "G") : ""
-                                ventanaGraficas60s.dibujarLinea(ctx, root.histRamGb, width, height, 0, root.histRamTotal, "#38bdf8", "rgba(56, 189, 248, 0.18)", false, v)
+                                let p = ventanaGraficas60s.dibujarLinea(ctx, root.histRamGb, width, height, 0, root.histRamTotal, "#38bdf8", "rgba(56, 189, 248, 0.18)", false, v)
+                                if (p) ventanaGraficas60s.dibujarPastilla(ctx, p, width, height)
                             }
                         }
                     }
@@ -2772,10 +2775,12 @@ PlasmoidItem {
                                 }
                             } else if (root.graficaVista === 1) {
                                 let v = root.histCpuUso.length > 0 ? (root.histCpuUso[root.histCpuUso.length - 1] + "%") : ""
-                                ventanaGraficas60s.dibujarLinea(ctx, root.histCpuUso, width, height, 0, 100, "#38bdf8", "rgba(56, 189, 248, 0.18)", false, v)
+                                let p = ventanaGraficas60s.dibujarLinea(ctx, root.histCpuUso, width, height, 0, 100, "#38bdf8", "rgba(56, 189, 248, 0.18)", false, v)
+                                if (p) ventanaGraficas60s.dibujarPastilla(ctx, p, width, height)
                             } else {
                                 let v = root.histVramGb.length > 0 ? (root.histVramGb[root.histVramGb.length - 1] + "G") : ""
-                                ventanaGraficas60s.dibujarLinea(ctx, root.histVramGb, width, height, 0, root.histVramTotal, "#facc15", "rgba(250, 204, 21, 0.18)", false, v)
+                                let p = ventanaGraficas60s.dibujarLinea(ctx, root.histVramGb, width, height, 0, root.histVramTotal, "#facc15", "rgba(250, 204, 21, 0.18)", false, v)
+                                if (p) ventanaGraficas60s.dibujarPastilla(ctx, p, width, height)
                             }
                         }
                     }
