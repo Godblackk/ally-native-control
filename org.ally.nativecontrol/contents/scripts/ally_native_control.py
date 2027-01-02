@@ -54,7 +54,6 @@ _HIDRAW_RGB_CACHE = None
 _PREV_RGB_INO = None
 _TACTIL_ID_CACHE = None
 _TACTIL_BUSCADO = False
-TACTIL_JUEGO_RAM = None
 TACTIL_OVERLAY_STEAM = False
 _HWMON_CACHE = {}
 _VIBRACION_CACHE = None
@@ -143,6 +142,32 @@ def detectar_modelo():
 def soporta_rgb():
     return HW_INFO["soporta_rgb"]
 
+
+TACTIL_RAM_FILE = "/run/ally-native-control/tactil_juego_ram"
+
+def _leer_tactil_ram():
+    try:
+        if os.path.exists(TACTIL_RAM_FILE):
+            v = open(TACTIL_RAM_FILE, "r").read().strip()
+            if v in ("0", "1"):
+                return v == "1"
+    except Exception:
+        pass
+    return None
+
+def _escribir_tactil_ram(val):
+    try:
+        if val is None:
+            if os.path.exists(TACTIL_RAM_FILE):
+                os.remove(TACTIL_RAM_FILE)
+        else:
+            os.makedirs(os.path.dirname(TACTIL_RAM_FILE), exist_ok=True)
+            with open(TACTIL_RAM_FILE, "w") as f:
+                f.write("1" if val else "0")
+    except Exception:
+        pass
+
+
 def soporta_vibracion():
     global _VIBRACION_CACHE
     if _VIBRACION_CACHE is not None:
@@ -217,10 +242,9 @@ def sincronizar_tactil_efectivo(est=None):
     st = resolver_config_efectiva(est)
     _aplicar_tactil_hw(bool(st.get("tactil", True)))
 
+
 def ajustar_tactil(valor):
-    global TACTIL_JUEGO_RAM
     habilitar = str(valor).strip() == "1"
-    # No permitir apagar el tactil fuera de Game Mode o sin juego activo
     if not habilitar and (MODO_ACTUAL != "game" or not JUEGO_ACTIVO_ID):
         habilitar = True
     est = cargar_estado_sistema()
@@ -229,10 +253,11 @@ def ajustar_tactil(valor):
         pj["tactil"] = habilitar
         pj["ultimo_uso"] = int(time.time())
         escribir_json_atomico(CONFIG_SISTEMA, est)
+        _escribir_tactil_ram(None)
     elif JUEGO_ACTIVO_ID:
-        TACTIL_JUEGO_RAM = habilitar
+        _escribir_tactil_ram(habilitar)
     else:
-        TACTIL_JUEGO_RAM = None
+        _escribir_tactil_ram(None)
     sincronizar_tactil_efectivo(est)
     volcar_estado_vivo_ram()
 
@@ -250,8 +275,6 @@ def leer_entero(ruta, defecto=0):
             return int(f.read().strip())
     except Exception:
         return defecto
-
-
 
 
 
@@ -338,11 +361,13 @@ def ajustar_vibracion(pct, activa=True, probar="", guardar=True):
         dir_hid = os.path.dirname(ruta_vib)
         ruta_apply = os.path.join(dir_hid, "apply_all")
         try:
-            with open(ruta_vib, "w") as f:
-                f.write(f"{hw_val} {hw_val}\n")
-            if os.path.exists(ruta_apply):
-                with open(ruta_apply, "w") as fa:
-                    fa.write("1\n")
+            objetivo_vib = f"{hw_val} {hw_val}"
+            if leer_texto(ruta_vib) != objetivo_vib:
+                with open(ruta_vib, "w") as f:
+                    f.write(f"{objetivo_vib}\n")
+                if os.path.exists(ruta_apply):
+                    with open(ruta_apply, "w") as fa:
+                        fa.write("1\n")
         except Exception:
             pass
 
@@ -655,10 +680,12 @@ def ajustar_bateria(limite_80):
     MODO_VIAJE_ACTIVO = False
     _VIAJE_DESCONECTADO_CONTEO = 0
     ruta = _ruta_umbral_bateria()
+    objetivo_bat = "80" if limite_80 == "1" else "100"
     if os.path.exists(ruta):
         try:
-            with open(ruta, "w") as f:
-                f.write("80" if limite_80 == "1" else "100")
+            if leer_texto(ruta) != objetivo_bat:
+                with open(ruta, "w") as f:
+                    f.write(objetivo_bat)
         except Exception:
             pass
     guardar_estado_sistema("bateria_80", limite_80 == "1")
@@ -1558,7 +1585,7 @@ def calcular_color_dinamico(modo, r_base=0, g_base=210, b_base=255):
     return (int(r_base), int(g_base), int(b_base))
 
 
-def restaurar_boot():
+def restaurar_boot(forzar=True):
     if MODO_DESCARGA_ACTIVO:
         return
     if not os.path.exists(CONFIG_SISTEMA):
@@ -1567,74 +1594,113 @@ def restaurar_boot():
     if not estado:
         return
 
+    prev = {}
+    if not forzar and os.path.exists(LIVE_STATE_RUN):
+        try:
+            with open(LIVE_STATE_RUN, "r", encoding="utf-8") as f:
+                data_prev = json.load(f)
+                if isinstance(data_prev, dict):
+                    prev = data_prev
+        except Exception:
+            prev = {}
+    aplicar_todo = forzar or (len(prev) == 0)
 
     with _SALUD_LOCK:
         _est_tdp = HW_SALUD.get("tdp")
         _est_fan = HW_SALUD.get("fan")
         _est_rgb = HW_SALUD.get("rgb")
 
-
     if MODO_VIAJE_ACTIVO:
-        ajustar_modo_viaje("1")
+        if aplicar_todo or not prev.get("modo_viaje", False):
+            ajustar_modo_viaje("1")
     elif "bateria_80" in estado:
-        ajustar_bateria("1" if estado["bateria_80"] else "0")
+        bat_obj = bool(estado["bateria_80"])
+        if aplicar_todo or prev.get("modo_viaje", False) or bool(prev.get("bateria_80")) != bat_obj:
+            ajustar_bateria("1" if bat_obj else "0")
 
     if _est_tdp != "error":
-        if estado.get("tdp_manual") and "tdp" in estado:
-            ajustar_tdp(estado["tdp"], estado.get("tdp_boost", False))
-            time.sleep(0.5)
-        else:
-            if "perfil" in estado:
-                ajustar_perfil(estado["perfil"])
+        tdp_man = bool(estado.get("tdp_manual", False))
+        if tdp_man and "tdp" in estado:
+            tdp_val = int(estado["tdp"])
+            tdp_bst = bool(estado.get("tdp_boost", False))
+            if aplicar_todo or not bool(prev.get("tdp_manual", False)) or int(prev.get("tdp", -1)) != tdp_val or bool(prev.get("tdp_boost", False)) != tdp_bst:
+                ajustar_tdp(tdp_val, tdp_bst)
+                time.sleep(0.5)
+        elif "perfil" in estado:
+            perf_val = int(estado["perfil"])
+            if aplicar_todo or bool(prev.get("tdp_manual", False)) or int(prev.get("perfil", -1)) != perf_val:
+                ajustar_perfil(perf_val)
                 time.sleep(0.5)
 
         if "boost" in estado:
-            ajustar_boost("1" if estado["boost"] else "0")
+            bst_val = bool(estado["boost"])
+            if aplicar_todo or bool(prev.get("boost")) != bst_val:
+                ajustar_boost("1" if bst_val else "0")
         if "smt" in estado:
-            ajustar_smt("1" if estado["smt"] else "0")
-        if estado.get("gpu_manual"):
-            ajustar_gpu(True, estado.get("gpu_max"))
-        else:
-            ajustar_gpu(False, estado.get("gpu_max"))
-
+            smt_val = bool(estado["smt"])
+            if aplicar_todo or bool(prev.get("smt", True)) != smt_val:
+                ajustar_smt("1" if smt_val else "0")
+        gpu_man = bool(estado.get("gpu_manual", False))
+        gpu_max = estado.get("gpu_max")
+        if aplicar_todo or bool(prev.get("gpu_manual", False)) != gpu_man or (gpu_man and prev.get("gpu_max") != gpu_max):
+            ajustar_gpu(gpu_man, gpu_max)
 
     if _est_fan != "error":
         carpeta_curva = buscar_hwmon("asus_custom_fan_curve")
         if carpeta_curva:
             modo_fan = estado.get("modo_fan", "auto")
-            if modo_fan == "auto":
-                cambiar_modo(carpeta_curva, "auto")
-            elif modo_fan == "manual":
-                if estado.get("vincular_fans", True):
-                    pct = max(0, min(100, int(estado.get("fan_pct", 50))))
-                    aplicar_puntos_separados(carpeta_curva, [pct] * 8, [pct] * 8)
-                else:
-                    cpu_pct = max(0, min(100, int(estado.get("cpu_pct", estado.get("fan_pct", 50)))))
-                    gpu_pct = max(0, min(100, int(estado.get("gpu_pct", estado.get("fan_pct", 50)))))
-                    aplicar_puntos_separados(carpeta_curva, [cpu_pct] * 8, [gpu_pct] * 8)
-            elif modo_fan == "curva" and "curva" in estado:
-                puntos = estado["curva"]
-                if len(puntos) == 8:
-                    aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), puntos)
+            cambio_fan = (
+                aplicar_todo
+                or prev.get("modo_fan") != modo_fan
+                or prev.get("vincular_fans") != estado.get("vincular_fans")
+                or prev.get("fan_pct") != estado.get("fan_pct")
+                or prev.get("cpu_pct") != estado.get("cpu_pct")
+                or prev.get("gpu_pct") != estado.get("gpu_pct")
+                or prev.get("curva") != estado.get("curva")
+            )
+            if cambio_fan:
+                if modo_fan == "auto":
+                    cambiar_modo(carpeta_curva, "auto")
+                elif modo_fan == "manual":
+                    if estado.get("vincular_fans", True):
+                        pct = max(0, min(100, int(estado.get("fan_pct", 50))))
+                        aplicar_puntos_separados(carpeta_curva, [pct] * 8, [pct] * 8)
+                    else:
+                        cpu_pct = max(0, min(100, int(estado.get("cpu_pct", estado.get("fan_pct", 50)))))
+                        gpu_pct = max(0, min(100, int(estado.get("gpu_pct", estado.get("fan_pct", 50)))))
+                        aplicar_puntos_separados(carpeta_curva, [cpu_pct] * 8, [gpu_pct] * 8)
+                elif modo_fan == "curva" and "curva" in estado:
+                    puntos = estado["curva"]
+                    if len(puntos) == 8:
+                        aplicar_puntos(carpeta_curva, ("pwm1", "pwm2"), puntos)
 
-    if _est_rgb != "error":
-        if soporta_rgb():
-            modo_rgb = estado.get("rgb_modo", "fijo")
-            rgb_vals = estado.get("rgb", [255, 0, 0])
-            brillo_rgb = estado.get("rgb_brillo", 80)
-            activo_rgb = estado.get("rgb_activo", True)
-            vel_rgb = estado.get("rgb_vel", 2)
+    if _est_rgb != "error" and soporta_rgb():
+        modo_rgb = estado.get("rgb_modo", "fijo")
+        rgb_vals = estado.get("rgb", [255, 0, 0])
+        brillo_rgb = estado.get("rgb_brillo", 80)
+        activo_rgb = estado.get("rgb_activo", True)
+        vel_rgb = estado.get("rgb_vel", 2)
+        cambio_rgb = (
+            aplicar_todo
+            or not os.path.exists(CACHE_TICK_FILE)
+            or prev.get("rgb_modo") != modo_rgb
+            or prev.get("rgb") != rgb_vals
+            or prev.get("rgb_brillo") != brillo_rgb
+            or prev.get("rgb_activo") != activo_rgb
+            or prev.get("rgb_vel") != vel_rgb
+        )
+        if cambio_rgb:
             rc, gc, bc = calcular_color_dinamico(modo_rgb, *rgb_vals)
             m_hw, v_hw = resolver_modo_vel(modo_rgb, vel_rgb)
             escribir_led_rgb(rc, gc, bc, brillo_rgb if activo_rgb else 0, modo_hw=m_hw if activo_rgb else 0, vel=v_hw)
 
-        ajustar_vibracion(
-            estado.get("vib_pct", estado.get("vib_izq", 100)),
-            estado.get("vib_activa", True),
-            guardar=False,
-        )
+    vib_pct = estado.get("vib_pct", estado.get("vib_izq", 100))
+    vib_act = bool(estado.get("vib_activa", True))
+    if aplicar_todo or bool(prev.get("vib_activa", True)) != vib_act or int(prev.get("vib_pct", 100)) != int(vib_pct):
+        ajustar_vibracion(vib_pct, vib_act, guardar=False)
 
     sincronizar_tactil_efectivo(estado)
+
 
 
 def registrar_actividad_manual():
@@ -1661,6 +1727,7 @@ def validar_argumentos_cli(argv):
 
 
 def resolver_config_efectiva(est=None):
+
     if est is None:
         est = cargar_estado_sistema()
     t = "game" if MODO_ACTUAL == "game" else "desktop"
@@ -1679,8 +1746,9 @@ def resolver_config_efectiva(est=None):
         for k in CLAVES_JUEGO:
             if k in pj:
                 base[k] = pj[k]
-    elif JUEGO_ACTIVO_ID and TACTIL_JUEGO_RAM is not None:
-        base["tactil"] = bool(TACTIL_JUEGO_RAM)
+    elif JUEGO_ACTIVO_ID and _leer_tactil_ram() is not None:
+        base["tactil"] = bool(_leer_tactil_ram())
+
     return base
 
 
@@ -1802,6 +1870,7 @@ def forzar_cierre_juego_root(appid):
     aid = str(appid or JUEGO_ACTIVO_ID or "").strip()
     if not aid or aid == "none":
         return
+
     protegidos = {
         "gamescope", "steam", "steamwebhelper", "mangoapp",
         "pipewire", "wireplumber", "systemd", "kwin_wayland", "plasmashell"
@@ -1851,7 +1920,9 @@ def forzar_cierre_juego_root(appid):
             pass
 
     JUEGO_ACTIVO_ID = ""
+    _escribir_tactil_ram(None)
     restaurar_boot()
+
 
 
 def leer_bateria_vivo():
@@ -3403,10 +3474,12 @@ def ejecutar_cli():
                     est.update(est["perfiles_energia_idle"][origen].get(rama_act, {}))
         escribir_json_atomico(CONFIG_SISTEMA, est)
         if activo:
-            restaurar_boot()
+            restaurar_boot(forzar=False)
         volcar_estado_vivo_ram()
         encolar_osd_perfil("modo", delay_seg=0.8)
         sys.exit(0)
+
+
     elif comando == "auto_ac_bat" and args:
         activo = args.pop(0) == "1"
         est = cargar_estado_sistema()
@@ -3428,10 +3501,11 @@ def ejecutar_cli():
             if p_modo:
                 est.update(p_modo)
         escribir_json_atomico(CONFIG_SISTEMA, est)
-        restaurar_boot()
+        restaurar_boot(forzar=False)
         volcar_estado_vivo_ram()
         encolar_osd_perfil("modo", delay_seg=0.8)
         sys.exit(0)
+
 
     elif comando == "sonido_ui" and args:
         est = cargar_estado_sistema()
@@ -3458,9 +3532,11 @@ def ejecutar_cli():
             if p:
                 est.update(p)
                 escribir_json_atomico(CONFIG_SISTEMA, est)
-        restaurar_boot()
+        restaurar_boot(forzar=False)
         volcar_estado_vivo_ram()
         sys.exit(0)
+
+
 
     elif comando == "perfil" and args:
         ajustar_perfil(args.pop(0))
@@ -3527,6 +3603,8 @@ def ejecutar_cli():
             ajustar_tactil(sub_t)
         sys.exit(0)
 
+
+
     elif comando == "rgb_tick":
         if soporta_rgb() and not MODO_DESCARGA_ACTIVO:
             est = cargar_estado_sistema()
@@ -3584,19 +3662,20 @@ def ejecutar_cli():
             aplicar_puntos_separados(carpeta_curva, [c_pct] * 8, [g_pct] * 8)
 
     elif comando == "set_juego_activo" and args:
-        global TACTIL_JUEGO_RAM
         tenia_pj = (obtener_perfil_juego_activo(cargar_estado_sistema()) is not None)
         raw_id = str(args.pop(0)).strip()
-        TACTIL_JUEGO_RAM = None
+        _escribir_tactil_ram(None)
+
         if raw_id == "none" or not raw_id.isdigit() or len(raw_id) > 20:
             JUEGO_ACTIVO_ID = None
         else:
             JUEGO_ACTIVO_ID = raw_id
-        aplicar_hardware_async()
+        restaurar_boot(forzar=False)
         volcar_estado_vivo_ram()
         if (obtener_perfil_juego_activo(cargar_estado_sistema()) is not None) != tenia_pj:
             encolar_osd_perfil("juego", delay_seg=0.6)
         sys.exit(0)
+
 
     elif comando == "toggle_perfil_juego" and len(args) >= 2:
         app_id = str(args[0]).strip()
@@ -3623,14 +3702,15 @@ def ejecutar_cli():
             else:
                 if app_id in perfiles_j:
                     perfiles_j[app_id]["activo"] = False
-                if JUEGO_ACTIVO_ID == app_id:
-                    JUEGO_ACTIVO_ID = None
+                _escribir_tactil_ram(None)
             escribir_json_atomico(CONFIG_SISTEMA, est)
-            aplicar_hardware_async()
+            restaurar_boot(forzar=False)
+            sincronizar_tactil_efectivo(est)
             volcar_estado_vivo_ram()
             if (obtener_perfil_juego_activo(est) is not None) != tenia_pj:
                 encolar_osd_perfil("juego", delay_seg=0.6)
         sys.exit(0)
+
 
     elif comando == "borrar_perfil_juego" and args:
         app_id = str(args[0]).strip()
@@ -3642,11 +3722,13 @@ def ejecutar_cli():
                 escribir_json_atomico(CONFIG_SISTEMA, est)
                 if JUEGO_ACTIVO_ID == app_id:
                     JUEGO_ACTIVO_ID = None
-                aplicar_hardware_async()
+                restaurar_boot(forzar=False)
                 volcar_estado_vivo_ram()
                 if (obtener_perfil_juego_activo(est) is not None) != tenia_pj:
                     encolar_osd_perfil("juego", delay_seg=0.6)
         sys.exit(0)
+
+
 
     elif comando == "limpiar_huerfanos" and args:
         ids_instalados = {x.strip() for x in args[0].split(",") if x.strip().isdigit()}

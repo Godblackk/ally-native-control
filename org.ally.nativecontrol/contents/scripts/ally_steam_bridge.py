@@ -758,6 +758,8 @@ try {
     let aplicandoPerfilJuego = false;
     let timerAplicandoJuego = null;
     let tsInicioAplicando = 0;
+    let perfilJuegoEsperado = null;
+    let perfilJuegoConfirmando = false;
     let cerrandoJuegoActivo = false;
     let cerrandoJuegoTimer = null;
     let ultimoToqueIconoJuego = 0;
@@ -840,24 +842,33 @@ try {
     }
 
 
-    function iniciarBloqueoAplicando() {
+    function iniciarBloqueoAplicando(esperado = null) {
         aplicandoPerfilJuego = true;
         tsInicioAplicando = Date.now();
+        perfilJuegoEsperado = esperado;
+        perfilJuegoConfirmando = false;
         if (timerAplicandoJuego) clearTimeout(timerAplicandoJuego);
         timerAplicandoJuego = setTimeout(() => {
             aplicandoPerfilJuego = false;
+            perfilJuegoEsperado = null;
+            perfilJuegoConfirmando = false;
             actualizarUI();
-        }, 5000);
+        }, 4000);
     }
-    function finalizarBloqueoAplicando() {
-        if (!aplicandoPerfilJuego) return;
+    function finalizarBloqueoAplicando(nuevoEstado = null) {
+        if (!aplicandoPerfilJuego || perfilJuegoConfirmando) return;
+        if (nuevoEstado && perfilJuegoEsperado !== null && Boolean(nuevoEstado.juego_perfil_activo) !== Boolean(perfilJuegoEsperado)) {
+            return;
+        }
+        perfilJuegoConfirmando = true;
         if (timerAplicandoJuego) clearTimeout(timerAplicandoJuego);
         timerAplicandoJuego = setTimeout(() => {
             aplicandoPerfilJuego = false;
+            perfilJuegoEsperado = null;
+            perfilJuegoConfirmando = false;
             actualizarUI();
         }, 1000);
     }
-
 
     let estado = {
         modelo: "Ally X Native Control",
@@ -2744,7 +2755,7 @@ try {
                 const nuevoAct = !estado.juego_perfil_activo;
                 estado.juego_perfil_activo = nuevoAct;
                 if (nuevoAct) estado.juego_tiene_perfil = true;
-                iniciarBloqueoAplicando();
+                iniciarBloqueoAplicando(nuevoAct);
                 actualizarUI();
                 const items = typeof __allyObtenerItemsNivel === "function" ? __allyObtenerItemsNivel() : [];
                 const idx = items.indexOf(btnGameToggle);
@@ -2765,7 +2776,7 @@ try {
                 if (!estado.juego_activo_id) return;
                 estado.juego_perfil_activo = false;
                 estado.juego_tiene_perfil = false;
-                iniciarBloqueoAplicando();
+                iniciarBloqueoAplicando(nuevoAct);
                 actualizarUI();
                 const items = typeof __allyObtenerItemsNivel === "function" ? __allyObtenerItemsNivel() : [];
                 const idx = items.indexOf(btnGameToggle);
@@ -3566,7 +3577,7 @@ try {
             } else {
                 gameBar.classList.remove("ally-game-bar-applying");
             }
-            const barActiva = (hayJuego || cerrandoJuegoActivo) && !autoAcAplicando;
+            const barActiva = hayJuego && !cerrandoJuegoActivo && !autoAcAplicando;
             gameBar.style.opacity = barActiva ? "1" : "0.45";
             gameBar.style.pointerEvents = barActiva ? "auto" : "none";
             gameBar.style.borderColor = "rgba(255,255,255,0.08)";
@@ -4759,7 +4770,7 @@ try {
                 }
             }
 
-            finalizarBloqueoAplicando();
+            finalizarBloqueoAplicando(nuevo);
             actualizarUI();
 
         } catch (e) {}
@@ -5016,8 +5027,13 @@ async def procesar_comando_bridge(payload, responder_fn):
         await ejecutar_ally_async(cmd_args)
     elif cmd == "sync_modos":
         await ejecutar_ally_async(["sync_modos", str(payload.get("val", "1"))], modo="game")
+        st_str = await asyncio.to_thread(leer_estado_str)
+        await responder_fn(st_str)
     elif cmd == "auto_ac_bat":
         await ejecutar_ally_async(["auto_ac_bat", str(payload.get("val", "1"))], modo="game")
+        st_str = await asyncio.to_thread(leer_estado_str)
+        await responder_fn(st_str)
+
     elif cmd == "sonido_ui":
         await ejecutar_ally_async(["sonido_ui", str(payload.get("val", "1"))], modo="game")
     elif cmd == "proteccion_termica":
@@ -5096,6 +5112,8 @@ async def procesar_comando_bridge(payload, responder_fn):
                 asyncio.create_task(_push_ram_al_abrir())
             elif val_t == "overlay_off":
                 GRAFICAS_QAM_ABIERTAS = False
+            await ejecutar_ally_async(["tactil", val_t], modo="game")
+
 
 
 
@@ -5735,7 +5753,7 @@ def _renderizar_banner_x11(titulo, cuerpo, color_hex, prioridad, sfx_clave, cach
 
             ev_buf = ctypes.create_string_buffer(192)
             x_fd = x11.XConnectionNumber(dpy)
-            fin = time.monotonic() + 4.5
+            fin = time.monotonic() + 5.5
             while time.monotonic() < fin:
                 if _banner_cancelar_ev.is_set():
                     break
@@ -5820,6 +5838,7 @@ async def sincronizar_alertas(targets, en_modo_juego=False):
     if not en_modo_juego:
         _alerta_termica_previa = False
         _alerta_sueno_enviada = False
+        _ultimo_osd_perfil_seq = None
         _CACHE_BANNERS_BGRA.clear()
         return
 
@@ -5884,6 +5903,8 @@ async def sincronizar_alertas(targets, en_modo_juego=False):
                     prioridad=0,
                     sfx_clave="toast",
                 )
+    elif _ultimo_osd_perfil_seq is None:
+        _ultimo_osd_perfil_seq = 0
 
 
 def detectar_gamescope_activo():
