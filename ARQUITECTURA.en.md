@@ -129,6 +129,7 @@ Dynamically detects `/sys/bus/hid/devices/*0B05*/vibration_intensity`:
 ### 2.6. Per-Game Touchscreen Control (`i2c_hid_acpi`)
 Dynamically identifies the touch digitizer node under `/sys/bus/i2c/devices/` (`ELAN` / `NVTK` bound to `i2c_hid_acpi`) when the daemon starts:
 * **Per-`AppID` Isolation (`perfiles_juegos`):** Allows disabling the touchscreen (`"touchscreen": false`) exclusively for individual games by writing the bus ID to `/sys/bus/i2c/drivers/i2c_hid_acpi/unbind`, preventing accidental touches during gameplay without affecting Desktop Mode or other titles.
+* **Ephemeral RAM disablement (`tactil_juego_ram`):** Allows disabling the touchscreen during any active game session without an enabled per-game profile via `/run/ally-native-control/tactil_juego_ram`, automatically deleted when switching or exiting the game.
 * **Automatic Re-Enable Rules (Fail-Safe & Virtual Keyboard):** Applies `unbind` immediately upon game launch and automatically runs `bind` when opening the Steam overlay (`QAM` / `MainMenu`), whenever Steam's **Virtual Keyboard (`Layout_*` / `DefaultTheme`)** or **modal text-input dialogs (`Submit / Cancel`)** appear in CEF while typing in-game (polling at `0.12 s` while open for near-instant touch re-lock upon dismissal), when exiting the game, switching to a title without touch lock, or inside `preparar_hardware_suspension()` prior to entering `s2idle`.
 
 ---
@@ -168,6 +169,7 @@ Stores all user preferences via atomic writes (`tempfile` + `os.replace`) to pre
   1. **Tier 1 — Per-Game Profile (`perfiles_juego[<AppID>]`):** Top priority whenever a tracked game is running with its profile enabled (`activo: true`), pausing and locking `Auto AC/Bat` and `Sync / Per Mode` controls in the UI.
   2. **Tier 2 — Automatic AC/Battery Profiles (`auto_ac_bat: true` → `perfiles_energia_idle`):** Isolates 4 complete sub-profiles (`desktop.ac`, `desktop.bateria`, `game.ac`, `game.bateria`), honoring `sync_modos` when active and filtering rapid charger plug/unplug events via a `4.0 s` debounce.
   3. **Tier 3 — General Mode Profiles (`auto_ac_bat: false` → `perfiles_modo`):** Applies `perfiles_modo.desktop` or `perfiles_modo.game` regardless of power source.
+* **Hot Differential Application (`restaurar_boot(forzar=False)`):** Diffs effective settings against `/run/ally-native-control/live_state.json` in RAM and checks `sysfs` nodes (`ajustar_bateria`, `ajustar_vibracion`) prior to writing, skipping redundant EC writes (`~1.0 s`) and cutting mode/profile transitions down to `~31 ms`, while keeping `forzar=True` for boot and system resume.
 
 ### 4.2. `systemd` Services & Power Hooks
 * **`ally-native-control.service`:** System-level `systemd` service running as `root` (`Before=shutdown.target`, `TimeoutStopSec=3s`) to manage the Unix socket, monitor AC/thermal state, and reset GPU/fans to auto upon `SIGTERM`.

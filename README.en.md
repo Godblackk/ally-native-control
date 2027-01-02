@@ -163,9 +163,10 @@
   * **Native X11 Notifications:** Visual and sound alerts (in-memory WAV synthesis with priority queuing) are rendered directly over Gamescope via native X11 windows without relying on internal SteamUI notifications *(note: while displaying an alert for ~4.5 s, Gamescope temporarily hides MangoHud telemetry as both share the `GAMESCOPE_EXTERNAL_OVERLAY` layer)*.
   * Full controller navigation using either the built-in handheld controls or external gamepads.
   * **Instant QAM Mounting (`0 ms`) & Zero-Flicker Telemetry:** Background pre-mounting inside the QAM with single-shot injection, an authenticated ephemeral local WebSocket, and embedded initial hardware state from the very first frame.
-* **🎮 Isolated Per-Game Profiles (`perfiles_juegos`):**
-  * Automatically detects the active Steam title (ignoring helper launchers such as Rockstar, EA, or Ubisoft) and stores independent TDP, CPU, GPU, fan curve, RGB, vibration, and **per-game touchscreen lock (`i2c_hid_acpi`)** settings right from game launch, with automatic touch unlock whenever the Steam overlay, **Virtual Keyboard**, or modal text-input dialogs are open.
-  * Safe QAM sub-section (`A` lands directly on the `ON/OFF` toggle, `B` exits) with a dynamic `Applying...` indicator tied to real hardware confirmation plus a `1 s` anti-spam guard.
+* **🎮 Isolated Per-Game Profiles (`perfiles_juego`):**
+  * Automatically detects the active Steam game (ignoring auxiliary launchers such as Rockstar, EA, or Ubisoft) and saves independent settings for TDP, CPU, GPU, fans, RGB, haptics, and **touchscreen disablement (`i2c_hid_acpi`)** from game launch, automatically re-enabling touch when opening Quick Access, the **Steam virtual keyboard**, or modal text dialogs.
+  * Also allows disabling the touchscreen **temporarily in RAM** during any active game session without creating or enabling a per-game profile, automatically restoring it on game exit.
+  * Safe QAM sub-section (`A` jumps directly to the `ON/OFF` switch, `B` exits) with a dynamic `Applying...` indicator tied to real hardware confirmation plus a `1 s` anti-spam buffer.
 * **🔊 Native UI Sound Effects (Steam Deck UI):**
     * Instantly plays official Steam Big Picture sound effects when navigating, switching tabs, adjusting sliders, or reaching limits, featuring a quick persistent global mute button (`sonido_ui`) that survives reboots, shutdowns, and suspend cycles, powered by a new native audio engine without external processes for instant feedback.
 * **❄️ Custom Fan Curves:**

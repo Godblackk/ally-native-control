@@ -130,6 +130,7 @@ Detecta dinámicamente `/sys/bus/hid/devices/*0B05*/vibration_intensity`:
 ### 2.6. Control de Pantalla Táctil por Juego (`i2c_hid_acpi`)
 Identifica dinámicamente al iniciar el demonio el nodo del digitalizador táctil en `/sys/bus/i2c/devices/` (`ELAN` / `NVTK` bajo `i2c_hid_acpi`):
 * **Aislamiento por `AppID` (`perfiles_juegos`):** Permite desactivar la pantalla táctil (`"touchscreen": false`) de forma exclusiva en juegos individuales mediante escritura en `/sys/bus/i2c/drivers/i2c_hid_acpi/unbind`, evitando toques accidentales durante partidas sin afectar el escritorio ni otros títulos.
+* **Desactivación temporal en RAM (`tactil_juego_ram`):** Permite apagar la pantalla táctil durante cualquier partida activa sin perfil de juego habilitado mediante `/run/ally-native-control/tactil_juego_ram`, eliminándose automáticamente al cambiar o cerrar el juego.
 * **Reglas de reactivación automática (Fail-safe y Teclado Virtual):** Aplica `unbind` desde el primer fotograma al lanzar el título y ejecuta `bind` automáticamente al abrir el menú rápido (`QAM` / `MainMenu`), al desplegarse el **teclado virtual de Steam (`Layout_*` / `DefaultTheme`)** o sus **diálogos modales de entrada de texto (`Enviar / Cancelar`)** en CEF (con sondeo acelerado de `0.12 s` mientras el teclado está abierto para restaurar el bloqueo al instante tras cerrarlo), al cerrar el título, al cambiar a un juego sin bloqueo táctil o dentro de `preparar_hardware_suspension()` antes de entrar en `s2idle`.
 
 ---
@@ -169,6 +170,7 @@ Guarda todas las preferencias del usuario mediante escritura atómica (`tempfile
   1. **Nivel 1 — Perfil por Juego (`perfiles_juego[<AppID>]`):** Prioridad absoluta mientras el juego esté en ejecución y tenga su perfil activado (`activo: true`), pausando y bloqueando en interfaz los conmutadores `Auto AC/Bat` y `Sync / Por Modo`.
   2. **Nivel 2 — Perfiles Automáticos AC/Batería (`auto_ac_bat: true` → `perfiles_energia_idle`):** Aísla 4 sub-perfiles completos (`desktop.ac`, `desktop.bateria`, `game.ac`, `game.bateria`) respetando `sync_modos` cuando está habilitado y filtrando cambios rápidos del cargador mediante *debounce* (`4.0 s`).
   3. **Nivel 3 — Perfiles Generales (`auto_ac_bat: false` → `perfiles_modo`):** Aplica `perfiles_modo.desktop` o `perfiles_modo.game` sin distinción de fuente de energía.
+* **Aplicación Diferencial en Caliente (`restaurar_boot(forzar=False)`):** Compara la configuración efectiva contra `/run/ally-native-control/live_state.json` en RAM e inspecciona los nodos `sysfs` (`ajustar_bateria`, `ajustar_vibracion`) antes de escribir, evitando reescrituras redundantes en el EC (`~1.0 s`) y reduciendo las transiciones de modo/perfil a `~31 ms`, reservando `forzar=True` para arranque y despertar de suspensión (`resume`).
 
 ### 4.2. Servicios `systemd` y Hooks de Energía
 * **`ally-native-control.service`:** Servicio `systemd` que corre como `root` con `Before=shutdown.target` y `TimeoutStopSec=3s` para gestionar el socket Unix, monitorear el cargador y temperatura, y restablecer GPU/ventiladores en automático al recibir `SIGTERM`.
