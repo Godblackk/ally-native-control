@@ -180,6 +180,7 @@
   * **Live 60-Second Telemetry Graphs on Desktop & QAM:** Clicking or pressing `A` on the telemetry card in both **KDE Plasma** and the **Game Mode QAM** opens a 3-tab floating popover with full modal gamepad navigation (`LB` / `RB` tab switching and `B` close): **Thermal / W** (APU temperature + APU power draw overlaid with live battery wattage for `-W` yellow discharge and `+W` cyan charging), **CPU / GPU** (real-time processor and graphics utilization), and **RAM / VRAM** (system memory and dedicated VRAM usage in GB), backed by an in-RAM ring buffer (`/run/ally-native-control/history_60s.json`) with **zero overhead** when closed.
 * **📊 Enhanced Game Mode Telemetry (MangoHud Level 2):**
   * Automatically upgrades Gamescope's Level 2 performance overlay with a clean **`FPS`** label, **real-time CPU & GPU temperatures and power draw (`W`), VRAM usage, total battery wattage (`W`), and system clock (`HH:MM`)** alongside the frametime graph, while preserving official Levels 1, 3, and 4 and cleanly reverting upon uninstallation.
+  * **Unified Thermal RGB Synchronization:** APU temperature readouts, RGB preview dots, and physical joystick LEDs share the exact same temperature thresholds and hysteresis (`48/46 °C`, `65/63 °C`, `75/73 °C`, `85/83 °C`, `90/88 °C`) across Desktop and Game Mode.
 * **🌐 Automatic Multi-Language Support:**
   * Automatically detects your system language and adapts both the Desktop and Game Mode interfaces into **Spanish, English, Portuguese, French, German, Japanese, and Simplified Chinese** *(defaulting to **English** for any other language)*.
 * **🔒 `sudo`-less Background Daemon & Smart Protection:**
@@ -202,7 +203,6 @@
 * **💾 Configuration Backup & Restore (Export / Import):**
   * **One-Click Export & Import (KDE Plasma):** Compact backup button (`💾`) in the desktop widget status bar with inline options to export your entire configuration to a `.json` file or restore it live with instant visual confirmation.
   * **Strict Schema & Security Validation (`SO_PEERCRED`):** Before applying changes live to hardware, the daemon verifies file ownership (`UID`), blocks symlinks and protected system paths, enforces a `512 KB` size cap, and strictly validates types and safe ranges for TDP, GPU clocks, fan curves, RGB modes, and per-game profiles (`perfiles_juego`), rejecting corrupted or tampered files without touching your active configuration.
-  * **Unified Thermal RGB Synchronization:** APU temperature readouts, RGB preview dots, and physical joystick LEDs share the exact same temperature thresholds and hysteresis (`48/46 °C`, `65/63 °C`, `75/73 °C`, `85/83 °C`, `90/88 °C`) across Desktop and Game Mode.
 
 ---
 

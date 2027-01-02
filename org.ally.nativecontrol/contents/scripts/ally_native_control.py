@@ -1238,7 +1238,7 @@ def verificar_salud_hardware(actualizar_ram=True):
     # 3. RGB + Vibración
     with _RGB_LOCK:
         _HIDRAW_RGB_CACHE = None
-        rgb_ok = (not soporta_rgb()) or (_obtener_hidraw_rgb() is not None)
+        rgb_ok = (not soporta_rgb()) or (_obtener_hidraw_rgb() is not None) or os.path.exists("/sys/class/leds/ally:rgb:joystick_rings")
     _VIBRACION_CACHE = None
     vib_ok = soporta_vibracion() or (len(glob.glob("/sys/bus/hid/devices/*0B05*/vibration_intensity")) > 0)
     rgb_vib_ok = rgb_ok if soporta_rgb() else vib_ok
@@ -1259,23 +1259,12 @@ def verificar_salud_hardware(actualizar_ram=True):
 
 def _hilo_reparar_subsistema(sub):
     global _HIDRAW_RGB_CACHE, _VIBRACION_CACHE, _PREV_RGB_INO
-    t_inicio = time.monotonic()
-
     try:
         if sub == "rgb":
             with _RGB_LOCK:
                 _HIDRAW_RGB_CACHE = None
                 _PREV_RGB_INO = None
             _VIBRACION_CACHE = None
-            # Si sigue sin aparecer el hidraw, recargar hid_asus de forma segura
-            if soporta_rgb() and _obtener_hidraw_rgb() is None:
-                subprocess.run(["modprobe", "-r", "hid_asus"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.0, check=False)
-                time.sleep(0.35)
-                subprocess.run(["modprobe", "hid_asus"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.0, check=False)
-                for _ in range(15):
-                    if _obtener_hidraw_rgb() is not None:
-                        break
-                    time.sleep(0.2)
             with CMD_LOCK:
                 est = cargar_estado_sistema()
                 st = resolver_config_efectiva(est)
@@ -1306,14 +1295,7 @@ def _hilo_reparar_subsistema(sub):
     except Exception:
         pass
 
-    # Garantizar al menos 1.0s de giro mínimo visual
-    transcurrido = time.monotonic() - t_inicio
-    if transcurrido < 1.0:
-        time.sleep(1.0 - transcurrido)
 
-    with _SALUD_LOCK:
-        HW_SALUD[sub] = "alerta"
-    verificar_salud_hardware(actualizar_ram=True)
 
 
 def guardar_estado_sistema(clave, valor):
@@ -1426,7 +1408,6 @@ def _enviar_trama_hid(dev, pkt_init, pkt_color, pkt_apply, pkt_save, actualizar_
         os.close(fd)
 
 
-
 def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2, actualizar_energia=True):
     global _HIDRAW_RGB_CACHE
     if not soporta_rgb():
@@ -1438,20 +1419,37 @@ def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2, actualizar_energi
     with _RGB_LOCK:
         dev = _obtener_hidraw_rgb()
         if not dev:
+            led_sys = "/sys/class/leds/ally:rgb:joystick_rings"
+            if os.path.exists(led_sys):
+                try:
+                    max_b = 255
+                    if os.path.exists(f"{led_sys}/max_brightness"):
+                        with open(f"{led_sys}/max_brightness", "r") as f:
+                            max_b = int(f.read().strip())
+                    brillo_sys = int(round((pct / 100.0) * max_b))
+                    if os.path.exists(f"{led_sys}/multi_intensity"):
+                        with open(f"{led_sys}/multi_intensity", "w") as f:
+                            f.write(f"{int(r)} {int(g)} {int(b)}")
+                    with open(f"{led_sys}/brightness", "w") as f:
+                        f.write(str(brillo_sys))
+                    return True
+                except Exception:
+                    return False
             return False
+
         factor = pct / 100.0
         r_c, g_c, b_c = calibrar_color_mcu(r, g, b)
         r_out = int(round(r_c * factor))
         g_out = int(round(g_c * factor))
         b_out = int(round(b_c * factor))
-        modo_efectivo = 0x00 if pct == 0 else modo_hw
-        vel_byte = VELOCIDADES_AURA.get(int(vel), 0xE0)
+        nodo_efectivo = 0x00 if pct == 0 else modo_hw
+        vol_byte = VELOCIDADES_AURA.get(int(vel), 0xE0)
 
         pkt_init = bytearray(64)
-        pkt_init[:15] = b"\x5AASUS Tech.Inc."
+        pkt_init[:15] = b"\x5aASUS Tech.Inc."
 
         pkt_color = bytearray(64)
-        pkt_color[:12] = bytes([0x5A, 0xB3, 0x00, modo_efectivo, r_out, g_out, b_out, vel_byte, 0x00, 0x00, 0x00, 0x00])
+        pkt_color[:12] = bytes([0x5A, 0xB3, 0x00, nodo_efectivo, r_out, g_out, b_out, vol_byte, 0x00, 0x00, 0x00, 0x00])
 
         pkt_apply = bytearray(64)
         pkt_apply[:2] = bytes([0x5A, 0xB5])
@@ -1473,6 +1471,7 @@ def escribir_led_rgb(r, g, b, brillo_pct, modo_hw=0x00, vel=2, actualizar_energi
                 except Exception:
                     _HIDRAW_RGB_CACHE = None
         return False
+
 
 
 def ajustar_rgb(modo, r, g, b, brillo_pct, activo=True, vel=2):

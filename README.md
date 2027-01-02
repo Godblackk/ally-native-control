@@ -200,6 +200,7 @@
   * **Gráficas Históricas en Vivo (60 s) en Escritorio y QAM:** Al tocar o pulsar `A` sobre la tarjeta de telemetría tanto en **KDE Plasma** como en el **QAM de Modo Juego**, se despliega un panel flotante de 3 pestañas navegables con mando (`LB` / `RB` y cierre modal con `B`): **Térmica / W** (temperatura de APU + consumo de APU con curva superpuesta de potencia real de batería en descarga `-W` amarilla y carga `+W` celeste), **CPU / GPU** (uso en tiempo real de procesador y gráfica) y **RAM / VRAM** (memoria del sistema y VRAM dedicada asignada en GB), impulsado por un búfer circular en RAM (`/run/ally-native-control/history_60s.json`) con **0 % de sobrecarga** cuando está cerrado.
 * **📊 Telemetría Mejorada en Modo Juego (MangoHud Nivel 2):**
   * Enriquece automáticamente el Nivel 2 del monitor de rendimiento de Gamescope con etiqueta limpia **`FPS`**, **temperaturas y consumo en vatios (`W`) de CPU y GPU en tiempo real, uso de VRAM, consumo total de batería (`W`) y reloj (`HH:MM`)** junto a la gráfica de *frametime*, manteniendo intactos los niveles 1, 3 y 4 oficiales y limpiando la configuración automáticamente al desinstalar.
+  * **Sincronización Térmica RGB Unificada:** Los indicadores de temperatura de la APU, la vista previa RGB y los LEDs físicos de los joysticks comparten exactamente los mismos umbrales e histéresis (`48/46 °C`, `65/63 °C`, `75/73 °C`, `85/83 °C`, `90/88 °C`) en Escritorio y Modo Juego.
 * **🌐 Soporte Multi-idioma Automático:**
   * Detecta automáticamente el idioma del sistema y adapta la interfaz de escritorio y Modo Juego en **Español, Inglés, Portugués, Francés, Alemán, Japonés y Chino Simplificado** *(con **Inglés** por defecto para cualquier otro idioma)*.
 * **🔒 Demon Persistente sin `sudo` y Protección Inteligente:**
@@ -222,8 +223,7 @@
 * **💾 Respaldo y Restauración de Configuración (Exportar / Importar):**
   * **Exportación e Importación en 1 Toque (KDE Plasma):** Botón integrado (`💾`) en la barra de estado del widget de escritorio que despliega opciones rápidas para guardar toda tu configuración en un archivo `.json` o restaurarla al instante con confirmación visual en vivo.
   * **Validación Estricta de Esquema y Seguridad (`SO_PEERCRED`):** Antes de aplicar cambios en caliente al hardware, el demonio valida el propietario del archivo (`UID`), bloquea enlaces simbólicos y rutas protegidas del sistema, limita el tamaño a `512 KB` y verifica estrictamente tipos y rangos seguros de TDP, GPU, curvas de ventiladores, modos RGB y perfiles por juego (`perfiles_juego`), rechazando archivos corruptos o manipulados sin alterar la configuración activa.
-  * **Sincronización Térmica RGB Unificada:** Los indicadores de temperatura de la APU, la vista previa RGB y los LEDs físicos de los joysticks comparten exactamente los mismos umbrales e histéresis (`48/46 °C`, `65/63 °C`, `75/73 °C`, `85/83 °C`, `90/88 °C`) en Escritorio y Modo Juego.
-
+ 
 ---
 
 ### 🎨 Guía Rápida de Iconos y Código de Colores (KDE Plasma y Gamescope)
